@@ -1,0 +1,43 @@
+---
+import Page from '../layouts/Page.astro';
+
+export const prerender = false;
+
+const t = Astro.url.searchParams.get('t') ?? '';
+const valid = /^[A-Za-z0-9_-]{43}$/.test(t);
+---
+
+<Page
+  title="Unsubscribe"
+  description="Unsubscribe from Eolian waitlist emails."
+  eyebrow="Waitlist"
+  heading="Leave <em>the list.</em>"
+  lede={
+    valid
+      ? 'One click and we stop writing. Your address stays only as a record that you asked us to stop, until you ask us to delete it.'
+      : 'This unsubscribe link looks incomplete. Open it again from the email, or write to us and we will remove you by hand.'
+  }
+  noindex
+>
+  <section class="wrap py-12 md:py-20">
+    {valid ? (
+      <form
+        method="post"
+        action="/api/waitlist/unsubscribe"
+        class="flex flex-col gap-3 sm:flex-row"
+      >
+        <input type="hidden" name="t" value={t} />
+        <button type="submit" class="btn btn-solid">
+          Unsubscribe me
+        </button>
+        <a href="/" class="btn btn-line">
+          Keep me on the list
+        </a>
+      </form>
+    ) : (
+      <a href="/" class="btn btn-line">
+        Back to the home page
+      </a>
+    )}
+  </section>
+</Page>
