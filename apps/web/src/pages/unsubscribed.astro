@@ -1,0 +1,37 @@
+---
+import Page from '../layouts/Page.astro';
+
+export const prerender = false;
+
+const state = Astro.url.searchParams.get('state');
+const copy =
+  state === 'invalid'
+    ? {
+        heading: 'That link <em>did not work.</em>',
+        lede: 'We could not match it to an address. Write to us and we will remove you by hand.',
+      }
+    : state === 'error'
+      ? {
+          heading: 'Something <em>went wrong.</em>',
+          lede: 'We could not process that right now. Please try the link again in a few minutes.',
+        }
+      : {
+          heading: 'You are <em>off the list.</em>',
+          lede: 'Done. We will not email you again. If you change your mind, you can join again any time.',
+        };
+---
+
+<Page
+  title="Unsubscribed"
+  description="Unsubscribe from Eolian waitlist emails."
+  eyebrow="Waitlist"
+  heading={copy.heading}
+  lede={copy.lede}
+  noindex
+>
+  <section class="wrap py-12 md:py-20">
+    <a href="/" class="btn btn-line">
+      Back to the home page
+    </a>
+  </section>
+</Page>
