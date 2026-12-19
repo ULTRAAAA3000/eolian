@@ -1,5 +1,5 @@
-// Adds `is-visible` to [data-reveal] / terminal blocks as they scroll into view.
-const targets = document.querySelectorAll<HTMLElement>('[data-reveal], [data-terminal]');
+// Adds `is-visible` to [data-reveal], .seq and .draw blocks as they scroll into view.
+const targets = document.querySelectorAll<HTMLElement>('[data-reveal], .seq, .draw');
 if ('IntersectionObserver' in window) {
   const io = new IntersectionObserver(
     (entries) => {

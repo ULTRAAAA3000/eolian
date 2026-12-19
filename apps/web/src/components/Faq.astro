@@ -2,46 +2,39 @@
 const items = [
   {
     q: 'What is Eolian?',
-    a: 'A cloud CMS with no admin panel. You connect an AI agent over MCP and manage your site by asking it.',
+    a: 'A cloud CMS without an admin panel. You connect an AI agent over MCP and manage the site by telling it what to change.',
   },
   {
     q: 'Which AI tools work with it?',
-    a: 'Any client that supports the Model Context Protocol, such as Claude or Cursor.',
+    a: 'Anything that supports the Model Context Protocol, for example Claude or Cursor.',
   },
   {
     q: 'Can I undo a change?',
-    a: 'Yes. Every edit is recorded as a commit, so you can roll back to an earlier version.',
+    a: 'Yes. Every edit is a commit, so you can go back to any earlier version.',
   },
   {
     q: 'Am I locked in?',
-    a: 'No. Your site can be exported as a standard git repository and hosted anywhere.',
+    a: 'No. The site exports as a normal git repository that you can host anywhere.',
   },
-  { q: 'Is Site Doctor free?', a: 'Yes. Run it on any domain without signing up.' },
+  { q: 'Is Site Doctor free?', a: 'Yes, and it needs no account. It reads only public DNS, registry and HTTP data.' },
   {
-    q: 'When can I get access?',
-    a: 'Eolian is in early development. Join the waitlist and we will email you when it opens.',
+    q: 'When can I get in?',
+    a: 'Not yet. It is early. Join the waitlist and you will get one email when it opens.',
   },
 ];
 ---
 
-<section id="faq" class="py-20 sm:py-28">
-  <div class="mx-auto max-w-3xl px-5">
-    <h2 data-reveal class="text-3xl font-semibold tracking-tight sm:text-4xl">
-      Questions
-    </h2>
-    <div class="mt-8 divide-y divide-line border-y border-line">
-      {items.map((it, i) => (
-        <details data-reveal style={`--i:${i}`} class="group py-1">
-          <summary class="flex min-h-14 cursor-pointer items-center justify-between gap-4 text-left text-lg font-medium">
+<section id="faq" class="border-t border-rule py-20 md:py-32">
+  <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+    <h2 data-reveal class="display text-5xl md:col-span-4 md:text-6xl">Questions</h2>
+    <div class="md:col-span-7 md:col-start-6">
+      {items.map((it) => (
+        <details data-reveal class="border-t border-ink last:border-b">
+          <summary class="flex min-h-16 cursor-pointer items-center justify-between gap-6 py-3 text-lg font-medium">
             {it.q}
-            <span
-              class="faq-icon text-2xl leading-none text-brand-600 transition-transform duration-300"
-              aria-hidden="true"
-            >
-              +
-            </span>
+            <span class="faq-icon font-serif text-3xl leading-none text-brand-deep transition-transform duration-300" aria-hidden="true">+</span>
           </summary>
-          <p class="pb-4 leading-relaxed text-muted">{it.a}</p>
+          <p class="max-w-[52ch] pb-6 leading-relaxed text-ink-soft">{it.a}</p>
         </details>
       ))}
     </div>

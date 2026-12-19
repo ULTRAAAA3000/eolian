@@ -1,105 +1,197 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
 
+/*
+ * Design tokens. The palette comes from the ribbon-E logo: one blue, one navy,
+ * and a warm paper ground so the blue is the only loud thing on the page.
+ */
 @theme {
+  --color-paper: #f3f0e8;
+  --color-paper-deep: #e8e4d9;
+  --color-ink: #121a2b;
+  --color-ink-soft: #4b5568;
+  --color-rule: #cfc9ba;
+  --color-night: #0d1424;
+  --color-night-soft: #9aa6bd;
   --color-brand: #00a6ff;
-  --color-brand-600: #0088d6;
-  --color-brand-50: #eaf7ff;
-  --color-navy: #1b2433;
-  --color-navy-900: #0f1623;
-  --color-ink: #1b2433;
-  --color-muted: #5b6678;
-  --color-line: #e3e8ef;
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --color-brand-deep: #0071b3;
+  --color-ok: #2f7d55;
+  --color-warn: #a86400;
+  --color-bad: #b4372c;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 5rem;
+  background: var(--color-paper);
 }
 body {
-  background: #fff;
+  background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-feature-settings: 'ss01', 'cv11';
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
 }
+::selection {
+  background: var(--color-brand);
+  color: var(--color-night);
+}
+:focus-visible {
+  outline: 2px solid var(--color-brand-deep);
+  outline-offset: 3px;
+}
 
-/* Scroll reveal: elements start hidden only when JS is on (html.js). */
+/* Type. Serif for voice, sans for reading, mono for anything machine-made. */
+.display {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+.display em {
+  font-style: italic;
+  color: var(--color-brand-deep);
+}
+.on-dark .display em,
+.display.on-dark em {
+  color: var(--color-brand);
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+/* Page grid: 4 columns on phones, 12 from md. Margin is generous on purpose. */
+.wrap {
+  width: 100%;
+  max-width: 78rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+@media (min-width: 768px) {
+  .wrap {
+    padding-inline: 2.5rem;
+  }
+}
+
+/* Buttons: square-ish, no pills, no glow. */
+.btn {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0 1.4rem;
+  border: 1px solid var(--color-ink);
+  border-radius: 2px;
+  font-weight: 500;
+  font-size: 0.95rem;
+  transition:
+    background-color 0.18s,
+    color 0.18s,
+    transform 0.18s;
+}
+.btn-solid {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.btn-solid:hover {
+  background: var(--color-brand-deep);
+  border-color: var(--color-brand-deep);
+}
+.btn-line:hover {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+.btn .arrow {
+  transition: transform 0.2s;
+}
+.btn:hover .arrow {
+  transform: translateX(3px);
+}
+
+/* Motion. Only transform and opacity. */
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(14px);
   transition:
-    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  transition-delay: calc(var(--i, 0) * 80ms);
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 90ms);
 }
 .js [data-reveal].is-visible {
   opacity: 1;
   transform: none;
 }
-
-/* Hero ambient motion (transform/opacity only, cheap on phones). */
-@keyframes float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -12px, 0);
-  }
-}
-@keyframes drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(18px, 10px, 0) scale(1.06);
-  }
-}
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
+.anim-rise {
+  animation: rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 100ms);
+}
 @keyframes blink {
   50% {
     opacity: 0;
   }
 }
-.anim-float {
-  animation: float 7s ease-in-out infinite;
-}
-.anim-drift {
-  animation: drift 14s ease-in-out infinite;
-}
-.anim-rise {
-  animation: rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--i, 0) * 110ms);
-}
 .caret {
-  animation: blink 1s steps(1) infinite;
+  display: inline-block;
+  width: 0.55ch;
+  height: 1.1em;
+  vertical-align: -0.2em;
+  background: var(--color-brand);
+  animation: blink 1.1s steps(1) infinite;
 }
 
-/* Terminal lines appear one by one once visible. */
-.js .term-line {
+/* Scripted terminal / chat: lines appear in sequence once the block is visible. */
+.js .seq > * {
   opacity: 0;
   transform: translateY(6px);
 }
-.js .is-visible .term-line,
-.js .term-line.is-visible {
+.js .seq.is-visible > * {
   opacity: 1;
   transform: none;
   transition:
-    opacity 0.5s ease,
-    transform 0.5s ease;
-  transition-delay: calc(var(--i, 0) * 450ms + 300ms);
+    opacity 0.45s ease,
+    transform 0.45s ease;
+  transition-delay: calc(var(--i, 0) * 650ms + 250ms);
+}
+
+/* Ribbon stroke that draws itself (hero + footer marks). */
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.js .draw path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.js .draw.is-visible path {
+  animation: draw 1.6s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 180ms);
 }
 
 details > summary {
@@ -116,14 +208,16 @@ details[open] .faq-icon {
   html {
     scroll-behavior: auto;
   }
-  .anim-float,
-  .anim-drift,
   .anim-rise,
-  .caret {
+  .caret,
+  .js .draw.is-visible path {
     animation: none !important;
   }
+  .js .draw path {
+    stroke-dashoffset: 0 !important;
+  }
   .js [data-reveal],
-  .js .term-line {
+  .js .seq > * {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
