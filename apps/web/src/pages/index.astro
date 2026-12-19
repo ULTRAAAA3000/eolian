@@ -1,17 +1,24 @@
 ---
-import '../styles/global.css';
+import Base from '../layouts/Base.astro';
+import Header from '../components/Header.astro';
+import Hero from '../components/Hero.astro';
+import HowItWorks from '../components/HowItWorks.astro';
+import Features from '../components/Features.astro';
+import DoctorTeaser from '../components/DoctorTeaser.astro';
+import Waitlist from '../components/Waitlist.astro';
+import Faq from '../components/Faq.astro';
+import Footer from '../components/Footer.astro';
 ---
 
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Eolian</title>
-  </head>
-  <body class="grid min-h-screen place-items-center bg-slate-950 text-slate-100">
-    <main class="text-center">
-      <h1 class="text-4xl font-semibold tracking-tight">Eolian</h1>
-      <p class="mt-2 text-slate-400">Coming soon.</p>
-    </main>
-  </body>
-</html>
+<Base>
+  <Header />
+  <main>
+    <Hero />
+    <HowItWorks />
+    <Features />
+    <DoctorTeaser />
+    <Waitlist />
+    <Faq />
+  </main>
+  <Footer />
+</Base>

@@ -1,0 +1,23 @@
+---
+const year = new Date().getFullYear();
+---
+
+<footer class="border-t border-line py-10">
+  <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 text-sm text-muted sm:flex-row">
+    <a href="/" class="flex items-center gap-2 font-semibold text-ink">
+      <img src="/logo-mark.svg" alt="" width="24" height="24" class="h-6 w-6" loading="lazy" />{' '}
+      Eolian
+    </a>
+    <p>
+      © {year} Eolian ·{' '}
+      <a
+        href="https://WYSB.eu"
+        target="_blank"
+        rel="noopener"
+        class="underline-offset-4 transition hover:text-ink hover:underline"
+      >
+        Powered by WYSB
+      </a>
+    </p>
+  </div>
+</footer>
