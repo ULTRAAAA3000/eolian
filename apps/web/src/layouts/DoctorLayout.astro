@@ -1,0 +1,55 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f5f8ff" />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={canonical} />
+  </head>
+  <body class="min-h-screen bg-[#f5f8ff] text-[#0b1b3a] antialiased">
+    <header class="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 sm:px-6">
+      <a href="/" class="flex min-h-11 items-center gap-2 font-semibold tracking-tight">
+        <svg viewBox="0 0 32 32" class="h-7 w-7" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#0b1b3a"></rect>
+          <path
+            d="M10 9h13M10 16h9M10 23h13"
+            stroke="#5b8cff"
+            stroke-width="3.2"
+            stroke-linecap="round"
+            fill="none"
+          ></path>
+        </svg>
+        <span>Eolian</span>
+      </a>
+      <nav class="flex items-center gap-1 text-sm font-medium text-[#44577e]">
+        <a href="#mcp" class="flex min-h-11 items-center rounded-lg px-3 hover:text-[#0b1b3a]">
+          Use with AI
+        </a>
+      </nav>
+    </header>
+    <slot />
+    <footer class="mx-auto max-w-5xl px-4 pt-6 pb-10 text-sm text-[#6a7b9c] sm:px-6">
+      <p>
+        Site Doctor reads only public DNS, registry and HTTP data. Nothing about your domain’s owner
+        is collected or stored.
+      </p>
+    </footer>
+  </body>
+</html>
