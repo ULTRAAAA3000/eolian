@@ -1,62 +1,63 @@
 ---
-const features = [
-  {
-    title: 'No admin panel',
-    text: 'There is no dashboard to log into. Your AI agent is the interface, from your editor or chat.',
-    icon: 'M4 6h16M4 12h10M4 18h6',
-  },
-  {
-    title: 'Every edit is a commit',
-    text: 'Full history of who changed what and when, with one-step rollback to any earlier state.',
-    icon: 'M12 3v6m0 6v6M12 9a3 3 0 100 6 3 3 0 000-6z',
-  },
-  {
-    title: 'Portable by design',
-    text: 'Export your site as a standard git repository and host it anywhere. No lock-in.',
-    icon: 'M12 4v12m0 0l-4-4m4 4l4-4M5 20h14',
-  },
-  {
-    title: 'Free Site Doctor',
-    text: 'Check DNS, SSL, HTTP and more for any domain and get a clear list of what to fix.',
-    icon: 'M5 12l4 4 10-10',
-  },
+// Commit graph for the main illustration: [label, x] on a single branch, one revert arc.
+const commits = [
+  { x: 28, y: 90, msg: 'Add pricing page' },
+  { x: 118, y: 90, msg: 'Update hours' },
+  { x: 208, y: 90, msg: 'Rewrite about' },
+  { x: 298, y: 90, msg: 'Swap hero photo' },
 ];
 ---
 
-<section id="features" class="py-20 sm:py-28">
-  <div class="mx-auto max-w-6xl px-5">
-    <div data-reveal class="max-w-2xl">
-      <p class="text-sm font-semibold uppercase tracking-wider text-brand-600">Features</p>
-      <h2 class="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-        Built for sites that AI builds and maintains.
+<section id="features" class="on-dark bg-night py-20 text-paper md:py-32">
+  <div class="wrap">
+    <div data-reveal class="max-w-3xl">
+      <p class="eyebrow !text-night-soft">What it is built on</p>
+      <h2 class="display mt-4 text-5xl md:text-7xl">
+        A site is just files. <em>Treat it that way.</em>
       </h2>
     </div>
-    <div class="mt-12 grid gap-5 sm:grid-cols-2">
-      {features.map((f, i) => (
-        <article
-          data-reveal
-          style={`--i:${i % 2}`}
-          class="group rounded-2xl border border-line p-6 transition hover:border-brand/50 hover:shadow-xl hover:shadow-brand/10"
-        >
-          <div class="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-600 transition-transform group-hover:scale-110">
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d={f.icon} />
-            </svg>
-          </div>
-          <h3 class="mt-4 text-xl font-semibold">{f.title}</h3>
-          <p class="mt-2 leading-relaxed text-muted">{f.text}</p>
+
+    <div class="mt-14 grid gap-px border border-white/15 bg-white/15 md:mt-20 md:grid-cols-12">
+      <article data-reveal class="bg-night p-6 md:col-span-7 md:p-10">
+        <p class="font-mono text-xs text-brand">01</p>
+        <h3 class="display mt-3 text-4xl md:text-5xl">Every edit is a commit.</h3>
+        <p class="mt-4 max-w-[46ch] leading-relaxed text-night-soft">
+          Who changed what, when, and why is written down automatically. Roll back one change or the
+          whole afternoon.
+        </p>
+        <svg viewBox="0 0 340 150" class="draw mt-10 w-full max-w-lg text-brand" fill="none" role="img" aria-label="A line of four commits with the last one reverted">
+          <path d="M28 90H298" stroke="currentColor" stroke-width="1.5" pathLength="1" />
+          <path d="M298 90C298 30 208 30 208 90" stroke="#ff8f86" stroke-width="1.5" stroke-dasharray="4 4" style="stroke-dasharray:none" pathLength="1" />
+          {commits.map((c) => (
+            <>
+              <circle cx={c.x} cy={c.y} r="5" fill="#0d1424" stroke="currentColor" stroke-width="1.5" />
+              <text x={c.x} y={c.y + 28} text-anchor="middle" fill="#9aa6bd" font-size="8" font-family="Geist Mono Variable, monospace">
+                {c.msg.split(' ')[0]}
+              </text>
+            </>
+          ))}
+          <text x="253" y="22" text-anchor="middle" fill="#ff8f86" font-size="8" font-family="Geist Mono Variable, monospace">rolled back</text>
+        </svg>
+      </article>
+
+      <div class="grid gap-px md:col-span-5">
+        <article data-reveal style="--i:1" class="bg-night p-6 md:p-10">
+          <p class="font-mono text-xs text-brand">02</p>
+          <h3 class="display mt-3 text-4xl">No admin panel.</h3>
+          <p class="mt-3 leading-relaxed text-night-soft">
+            Nobody has to learn a dashboard, and nobody has to maintain one. The agent is the
+            interface, and it is already open in your editor.
+          </p>
         </article>
-      ))}
+        <article data-reveal style="--i:2" class="bg-night p-6 md:p-10">
+          <p class="font-mono text-xs text-brand">03</p>
+          <h3 class="display mt-3 text-4xl">Leave any day.</h3>
+          <p class="mt-3 leading-relaxed text-night-soft">
+            Export the whole site as a plain git repository and host it wherever you like. We would
+            rather earn the renewal than trap you.
+          </p>
+        </article>
+      </div>
     </div>
   </div>
 </section>

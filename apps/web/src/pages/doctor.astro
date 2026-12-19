@@ -10,186 +10,133 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
   title="Site Doctor — find out why your website isn’t working | Eolian"
   description="Free domain and website diagnostics: registration, nameservers, DNS, redirects, HTTPS and email records, with step-by-step fixes and a prompt for your AI agent."
 >
-  <main class="mx-auto max-w-5xl px-4 pb-10 sm:px-6">
-    <section class="pt-6 pb-8 text-center sm:pt-14">
-      <p class="mx-auto inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-semibold tracking-wide text-[#2f5fe0] uppercase shadow-sm ring-1 ring-[#dbe5ff]">
-        Site Doctor · free
-      </p>
-      <h1 class="mx-auto mt-4 max-w-2xl text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-5xl">
-        Why isn’t my website working?
+  <main>
+    <section class="wrap pb-10 pt-10 md:pb-16 md:pt-20">
+      <p class="eyebrow anim-rise">Site Doctor · free · no account</p>
+      <h1 class="display anim-rise mt-5 max-w-[16ch] text-[3.25rem] sm:text-7xl lg:text-[7rem]" style="--i:1">
+        Why isn’t my website <em>working?</em>
       </h1>
-      <p class="mx-auto mt-3 max-w-xl text-base text-[#44577e] text-pretty sm:text-lg">
-        Enter a domain. We check registration, DNS, redirects, HTTPS and email, then tell you
-        exactly what to fix.
-      </p>
-
-      <form
-        id="doctor-form"
-        class="mx-auto mt-7 flex max-w-xl flex-col gap-3 sm:flex-row"
-        novalidate
-      >
-        <label for="domain" class="sr-only">
-          Domain
-        </label>
-        <input
-          id="domain"
-          name="domain"
-          type="text"
-          inputmode="url"
-          autocomplete="off"
-          autocapitalize="none"
-          autocorrect="off"
-          spellcheck="false"
-          placeholder="example.com"
-          maxlength="253"
-          class="h-12 min-w-0 rounded-xl sm:flex-1 border border-[#cfdcfa] bg-white px-4 text-base text-[#0b1b3a] shadow-sm outline-none placeholder:text-[#9aa9c7] focus:border-[#2f6bff] focus:ring-4 focus:ring-[#2f6bff]/15"
-        />
-        <button
-          id="submit"
-          type="submit"
-          class="h-12 rounded-xl bg-[#2f6bff] px-6 text-base font-semibold text-white shadow-[0_6px_16px_-6px_rgba(47,107,255,0.7)] transition active:scale-[0.98] enabled:hover:bg-[#2559d9] disabled:opacity-60"
-        >
-          Check domain
-        </button>
-      </form>
-      <p
-        id="form-error"
-        role="alert"
-        class="mx-auto mt-3 hidden max-w-xl text-sm font-medium text-[#c0392b]"
-      ></p>
+      <div class="mt-10 grid gap-8 md:grid-cols-12">
+        <p class="anim-rise max-w-[36ch] text-lg leading-snug md:col-span-4" style="--i:2">
+          Give us a domain. We check registration, DNS, redirects, HTTPS and email, then tell you
+          exactly what to change.
+        </p>
+        <div class="anim-rise md:col-span-7 md:col-start-6" style="--i:3">
+          <form id="doctor-form" class="flex border-b-2 border-ink" novalidate>
+            <label for="domain" class="sr-only">Domain</label>
+            <input
+              id="domain"
+              name="domain"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="example.com"
+              maxlength="253"
+              class="min-h-14 min-w-0 flex-1 bg-transparent font-serif text-3xl outline-none placeholder:text-ink-soft/40 sm:text-4xl"
+            />
+            <button
+              id="submit"
+              type="submit"
+              class="min-h-14 shrink-0 pl-4 text-base font-medium transition-colors enabled:hover:text-brand-deep disabled:opacity-50"
+            >
+              Check →
+            </button>
+          </form>
+          <p id="form-error" role="alert" class="mt-3 hidden text-sm font-medium text-bad"></p>
+        </div>
+      </div>
     </section>
 
     <section id="scanning" class="hidden" aria-live="polite">
-      <div class="mx-auto max-w-xl rounded-2xl bg-white p-5 shadow-sm ring-1 ring-[#e3ebff] sm:p-6">
-        <div class="flex items-center gap-3">
-          <span class="scan-pulse" aria-hidden="true"></span>
-          <p class="font-semibold">
-            Examining <span id="scan-domain" class="break-all"></span>
-          </p>
+      <div class="wrap pb-12">
+        <div class="border border-ink bg-white p-5 md:ml-[calc(41.66%+0.5rem)] md:p-6">
+          <div class="flex items-center gap-3">
+            <span class="scan-pulse" aria-hidden="true"></span>
+            <p class="font-medium">Examining <span id="scan-domain" class="break-all font-mono text-sm"></span></p>
+          </div>
+          <ul id="scan-steps" class="mt-4 space-y-2 font-mono text-[0.8rem] text-ink-soft">
+            <li>Registration and nameservers</li>
+            <li>DNS records</li>
+            <li>Redirects and website response</li>
+            <li>HTTPS, email and indexing</li>
+          </ul>
         </div>
-        <ul id="scan-steps" class="mt-4 space-y-2 text-sm text-[#44577e]">
-          <li>Registration and nameservers</li>
-          <li>DNS records</li>
-          <li>Redirects and website response</li>
-          <li>HTTPS, email and indexing</li>
-        </ul>
       </div>
     </section>
 
-    <section id="result" class="hidden" aria-live="polite">
-      <div class="grid gap-4 md:grid-cols-[18rem_1fr]">
-        <div class="self-start rounded-2xl bg-white p-5 text-center shadow-sm ring-1 ring-[#e3ebff] sm:p-6">
-          <div class="relative mx-auto h-44 w-44">
-            <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90" aria-hidden="true">
-              <circle
-                cx="60"
-                cy="60"
-                r="52"
-                fill="none"
-                stroke="#e8eefc"
-                stroke-width="10"
-              ></circle>
-              <circle
-                id="ring"
-                cx="60"
-                cy="60"
-                r="52"
-                fill="none"
-                stroke="#2f6bff"
-                stroke-width="10"
-                stroke-linecap="round"
-                stroke-dasharray="326.73"
-                stroke-dashoffset="326.73"
-              ></circle>
-            </svg>
-            <div class="absolute inset-0 grid place-content-center">
-              <span id="score" class="text-5xl font-semibold tabular-nums">
-                0
-              </span>
-              <span class="text-xs font-medium text-[#6a7b9c]">out of 100</span>
+    <section id="result" class="hidden border-t border-ink" aria-live="polite">
+      <div class="wrap grid gap-10 py-10 md:grid-cols-12 md:gap-8 md:py-14">
+        <div class="md:col-span-4">
+          <div class="md:sticky md:top-24">
+            <p id="result-domain" class="font-mono text-sm break-all"></p>
+            <div class="relative mt-4 h-44 w-44">
+              <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90" aria-hidden="true">
+                <circle cx="60" cy="60" r="54" fill="none" stroke="#d9d3c3" stroke-width="3"></circle>
+                <circle id="ring" cx="60" cy="60" r="54" fill="none" stroke="#0071b3" stroke-width="3" stroke-dasharray="339.29" stroke-dashoffset="339.29"></circle>
+              </svg>
+              <div class="absolute inset-0 grid place-content-center text-center">
+                <span id="score" class="font-serif text-7xl leading-none tabular-nums">0</span>
+                <span class="eyebrow mt-1">of 100</span>
+              </div>
             </div>
+            <p id="grade" class="mt-5 inline-block border px-3 py-1 font-mono text-xs uppercase tracking-wider"></p>
+            <p id="counts" class="mt-3 text-sm text-ink-soft"></p>
+            <p id="delta" class="mt-3 hidden border-l-2 border-ok pl-3 text-sm font-medium text-ok"></p>
+            <button id="recheck" type="button" class="btn btn-line mt-6 w-full disabled:opacity-50 md:w-auto">
+              Re-check
+            </button>
+            <p id="cached-note" class="mt-2 hidden text-xs text-ink-soft"></p>
           </div>
-          <p id="grade" class="mt-3 inline-block rounded-full px-3 py-1 text-sm font-semibold"></p>
-          <p id="result-domain" class="mt-2 text-sm font-medium break-all text-[#44577e]"></p>
-          <p id="counts" class="mt-1 text-sm text-[#6a7b9c]"></p>
-          <p
-            id="delta"
-            class="mt-3 hidden rounded-lg bg-[#eaf8f1] px-3 py-2 text-sm font-medium text-[#0e7a4d]"
-          ></p>
-          <button
-            id="recheck"
-            type="button"
-            class="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#cfdcfa] bg-white px-4 text-sm font-semibold text-[#2f5fe0] transition active:scale-[0.98] enabled:hover:bg-[#f0f5ff] disabled:opacity-60"
-          >
-            Re-check
-          </button>
-          <p id="cached-note" class="mt-2 hidden text-xs text-[#6a7b9c]"></p>
         </div>
 
-        <div class="min-w-0 space-y-4">
-          <div
-            id="prompt-card"
-            class="hidden rounded-2xl bg-[#0b1b3a] p-4 text-white shadow-sm sm:p-5"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 space-y-8 md:col-span-8">
+          <div id="prompt-card" class="on-dark hidden bg-night p-5 text-paper sm:p-6">
+            <div class="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <h2 class="font-semibold">Let your AI agent fix it</h2>
-                <p class="text-sm text-[#b9c7e8]">
-                  Paste this into Claude, ChatGPT, Cursor or any agent.
-                </p>
+                <h2 class="display text-3xl">Hand it to your <em>agent.</em></h2>
+                <p class="mt-2 text-sm text-night-soft">Paste this into Claude, ChatGPT, Cursor or any agent.</p>
               </div>
-              <button
-                id="copy-prompt"
-                type="button"
-                class="h-11 rounded-xl bg-[#5b8cff] px-4 text-sm font-semibold text-[#06122b] transition active:scale-[0.98] hover:bg-[#7aa1ff]"
-              >
-                Copy prompt for your AI agent
+              <button id="copy-prompt" type="button" class="btn !border-brand bg-brand text-night hover:bg-paper">
+                Copy prompt
               </button>
             </div>
-            <pre
-              id="prompt-text"
-              class="mt-3 max-h-40 overflow-auto rounded-xl bg-[#13264d] p-3 text-xs leading-relaxed whitespace-pre-wrap text-[#d7e1fa]"
-            ></pre>
+            <pre id="prompt-text" class="mt-4 max-h-40 overflow-auto border border-white/15 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-night-soft"></pre>
           </div>
-          <ul id="findings" class="space-y-3"></ul>
+          <ul id="findings" class="border-t border-ink"></ul>
         </div>
       </div>
     </section>
 
-    <section id="mcp" class="mt-14 scroll-mt-4">
-      <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-[#e3ebff] sm:p-8">
-        <h2 class="text-xl font-semibold tracking-tight sm:text-2xl">
-          Use Site Doctor from your AI assistant
-        </h2>
-        <p class="mt-2 text-[#44577e]">
-          Connect our public MCP server (no account, no API key) and ask: “Check why example.com
-          isn’t loading and fix it.”
-        </p>
-        <ul class="mt-3 flex flex-wrap gap-2 text-sm">
-          <li>
-            <code class="rounded bg-[#eef3ff] px-2 py-1">doctor_check</code>
-          </li>
-          <li>
-            <code class="rounded bg-[#eef3ff] px-2 py-1">doctor_fix_plan</code>
-          </li>
-          <li>
-            <code class="rounded bg-[#eef3ff] px-2 py-1">doctor_recheck</code>
-          </li>
-        </ul>
-        <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+    <section id="mcp" class="on-dark scroll-mt-4 bg-night py-16 text-paper md:py-24">
+      <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+        <div class="md:col-span-5">
+          <p class="eyebrow !text-night-soft">For agents</p>
+          <h2 class="display mt-4 text-4xl md:text-6xl">Use it from your <em>assistant.</em></h2>
+          <p class="mt-5 max-w-[40ch] text-night-soft">
+            Connect the public MCP server (no account, no key) and ask: “Check why example.com isn’t
+            loading and fix it.”
+          </p>
+          <ul class="mt-5 flex flex-wrap gap-2 font-mono text-xs">
+            <li class="border border-white/20 px-2 py-1">doctor_check</li>
+            <li class="border border-white/20 px-2 py-1">doctor_fix_plan</li>
+            <li class="border border-white/20 px-2 py-1">doctor_recheck</li>
+          </ul>
+        </div>
+        <div class="min-w-0 space-y-6 md:col-span-6 md:col-start-7">
           <div class="min-w-0">
-            <h3 class="text-sm font-semibold">Claude Code</h3>
-            <pre class="mt-2 rounded-xl bg-[#0b1b3a] p-3 text-xs break-all whitespace-pre-wrap text-[#d7e1fa]"><code>{claudeCli}</code></pre>
-            <p class="mt-2 text-xs text-[#6a7b9c]">
+            <h3 class="eyebrow !text-night-soft">Claude Code</h3>
+            <pre class="mt-2 border border-white/15 p-3 font-mono text-xs break-all whitespace-pre-wrap"><code>{claudeCli}</code></pre>
+            <p class="mt-2 text-xs text-night-soft">
               Claude.ai / Desktop: Settings → Connectors → Add custom connector → paste the URL{' '}
-              <span class="font-medium break-all text-[#44577e]">{mcpUrl}</span>.
+              <span class="break-all text-paper">{mcpUrl}</span>.
             </p>
           </div>
           <div class="min-w-0">
-            <h3 class="text-sm font-semibold">
-              Cursor (<code>~/.cursor/mcp.json</code>)
-            </h3>
-            <pre class="mt-2 overflow-x-auto rounded-xl bg-[#0b1b3a] p-3 text-xs text-[#d7e1fa]"><code>{cursorJson}</code></pre>
+            <h3 class="eyebrow !text-night-soft">Cursor · <code class="normal-case">~/.cursor/mcp.json</code></h3>
+            <pre class="mt-2 overflow-x-auto border border-white/15 p-3 font-mono text-xs"><code>{cursorJson}</code></pre>
           </div>
         </div>
       </div>
@@ -228,29 +175,29 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
   const STATUS: Record<FindingStatus, { label: string; cls: string; icon: string }> = {
     passed: {
       label: 'Passed',
-      cls: 'bg-[#e6f7ef] text-[#0e7a4d]',
+      cls: 'text-ok',
       icon: '<path d="M5 12.5l4.2 4.2L19 7" />',
     },
     warning: {
       label: 'Warning',
-      cls: 'bg-[#fff4de] text-[#a05a00]',
+      cls: 'text-warn',
       icon: '<path d="M12 8v5M12 16.5v.5" />',
     },
     failed: {
       label: 'Failed',
-      cls: 'bg-[#fde8e6] text-[#c0392b]',
+      cls: 'text-bad',
       icon: '<path d="M7 7l10 10M17 7L7 17" />',
     },
     skipped: {
       label: 'Skipped',
-      cls: 'bg-[#eef1f7] text-[#6a7b9c]',
+      cls: 'text-ink-soft',
       icon: '<path d="M6 12h12" />',
     },
   };
   const GRADE_CLS: Record<PublicReport['grade'], { badge: string; ring: string }> = {
-    healthy: { badge: 'bg-[#e6f7ef] text-[#0e7a4d]', ring: '#12a36b' },
-    needs_attention: { badge: 'bg-[#fff4de] text-[#a05a00]', ring: '#e09a1a' },
-    broken: { badge: 'bg-[#fde8e6] text-[#c0392b]', ring: '#e0463a' },
+    healthy: { badge: 'border-ok text-ok', ring: '#2f7d55' },
+    needs_attention: { badge: 'border-warn text-warn', ring: '#a86400' },
+    broken: { badge: 'border-bad text-bad', ring: '#b4372c' },
   };
 
   function setBusy(busy: boolean) {
@@ -271,7 +218,7 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
     let i = 0;
     const paint = () =>
       steps.forEach((li, n) => {
-        li.className = n < i ? 'text-[#0e7a4d]' : n === i ? 'font-semibold text-[#0b1b3a]' : '';
+        li.className = n < i ? 'text-ok' : n === i ? 'font-semibold text-ink' : '';
       });
     paint();
     clearInterval(stepTimer);
@@ -328,7 +275,7 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
     const g = GRADE_CLS[report.grade];
     const grade = $('grade');
     grade.textContent = GRADE_LABEL[report.grade];
-    grade.className = `mt-3 inline-block rounded-full px-3 py-1 text-sm font-semibold ${g.badge}`;
+    grade.className = `mt-5 inline-block border px-3 py-1 font-mono text-xs uppercase tracking-wider ${g.badge}`;
     const s = report.summary;
     $('counts').textContent = `${s.passed} passed · ${s.warning} warnings · ${s.failed} failed`;
 
@@ -360,25 +307,25 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
         const st = STATUS[f.status];
         const open = f.status === 'failed' || f.status === 'warning';
         const steps = f.fix
-          ? `<div class="mt-4"><p class="text-xs font-semibold tracking-wide text-[#6a7b9c] uppercase">How to fix</p>
-             <ol class="mt-2 list-decimal space-y-2 pl-5 text-sm text-[#2b3d63]">${f.fix.steps
+          ? `<div class="mt-4"><p class="eyebrow">How to fix</p>
+             <ol class="mt-2 list-decimal space-y-2 pl-5 text-sm text-ink">${f.fix.steps
                .map((x) => `<li>${esc(x)}</li>`)
                .join('')}</ol></div>`
           : '';
-        return `<li class="finding rounded-2xl bg-white shadow-sm ring-1 ring-[#e3ebff]" style="--i:${idx}">
+        return `<li class="finding border-b border-rule" style="--i:${idx}">
           <details ${open ? 'open' : ''}>
-            <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 p-4">
-              <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full ${st.cls}">
-                <svg viewBox="0 0 24 24" class="h-4.5 w-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${st.icon}</svg>
+            <summary class="flex min-h-16 cursor-pointer list-none items-center gap-4 py-3">
+              <span class="grid h-9 w-9 shrink-0 place-items-center border border-current ${st.cls}">
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" aria-hidden="true">${st.icon}</svg>
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block font-semibold">${esc(f.title)}</span>
-                <span class="block text-xs font-medium text-[#6a7b9c]">${st.label} · ${esc(f.ruleId)}</span>
+                <span class="block text-lg font-medium leading-tight">${esc(f.title)}</span>
+                <span class="mt-0.5 block font-mono text-[0.7rem] uppercase tracking-wider text-ink-soft"><span class="${st.cls}">${st.label}</span> · ${esc(f.ruleId)}</span>
               </span>
-              <svg viewBox="0 0 24 24" class="chev h-5 w-5 shrink-0 text-[#9aa9c7]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              <svg viewBox="0 0 24 24" class="chev h-5 w-5 shrink-0 text-ink-soft" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             </summary>
-            <div class="px-4 pb-4 pl-4 sm:pl-[3.75rem]">
-              <p class="text-sm text-[#2b3d63]">${esc(f.message)}</p>${steps}
+            <div class="pb-6 sm:pl-[3.25rem]">
+              <p class="max-w-[60ch] text-[0.95rem] leading-relaxed">${esc(f.message)}</p>${steps}
             </div>
           </details>
         </li>`;
@@ -391,7 +338,7 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
   function animateScore(score: number, color: string) {
     const ring = document.getElementById('ring') as unknown as SVGCircleElement;
     const label = $('score');
-    const C = 326.73;
+    const C = 339.29;
     ring.setAttribute('stroke', color);
     const target = C * (1 - score / 100);
     if (reduceMotion()) {
@@ -451,14 +398,13 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
   .scan-pulse {
     width: 0.75rem;
     height: 0.75rem;
-    border-radius: 9999px;
-    background: #2f6bff;
-    box-shadow: 0 0 0 0 rgba(47, 107, 255, 0.5);
+    background: #0071b3;
+    box-shadow: 0 0 0 0 rgba(0, 113, 179, 0.5);
     animation: pulse 1.4s ease-out infinite;
   }
   @keyframes pulse {
     to {
-      box-shadow: 0 0 0 14px rgba(47, 107, 255, 0);
+      box-shadow: 0 0 0 14px rgba(0, 113, 179, 0);
     }
   }
   @keyframes rise {

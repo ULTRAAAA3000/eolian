@@ -2,22 +2,23 @@
 const year = new Date().getFullYear();
 ---
 
-<footer class="border-t border-line py-10">
-  <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 text-sm text-muted sm:flex-row">
-    <a href="/" class="flex items-center gap-2 font-semibold text-ink">
-      <img src="/logo-mark.svg" alt="" width="24" height="24" class="h-6 w-6" loading="lazy" />{' '}
-      Eolian
-    </a>
-    <p>
-      © {year} Eolian ·{' '}
-      <a
-        href="https://WYSB.eu"
-        target="_blank"
-        rel="noopener"
-        class="underline-offset-4 transition hover:text-ink hover:underline"
-      >
-        Powered by WYSB
+<footer class="on-dark bg-night pt-16 text-paper md:pt-24">
+  <div class="wrap">
+    <p class="display max-w-[16ch] text-5xl md:text-7xl">Websites that <em>tend themselves.</em></p>
+    <div class="mt-14 grid gap-8 border-t border-white/15 py-8 text-sm text-night-soft md:grid-cols-12">
+      <a href="/" class="flex items-center gap-2.5 text-paper md:col-span-4">
+        <img src="/logo-mark.svg" alt="" width="28" height="28" class="h-7 w-7" loading="lazy" />
+        <span class="font-serif text-2xl leading-none">Eolian</span>
       </a>
-    </p>
+      <nav class="flex gap-6 md:col-span-4" aria-label="Footer">
+        <a href="/doctor" class="hover:text-paper">Site Doctor</a>
+        <a href="/#waitlist" class="hover:text-paper">Waitlist</a>
+        <a href="/#faq" class="hover:text-paper">FAQ</a>
+      </nav>
+      <p class="md:col-span-4 md:text-right">
+        © {year} Eolian ·{' '}
+        <a href="https://WYSB.eu" target="_blank" rel="noopener" class="underline underline-offset-4 hover:text-paper">Powered by WYSB</a>
+      </p>
+    </div>
   </div>
 </footer>
