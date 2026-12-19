@@ -13,24 +13,35 @@ const tone = { pass: 'text-ok', fail: 'text-bad', warn: 'text-warn' } as const;
   <div class="wrap grid items-start gap-12 md:grid-cols-12 md:gap-8">
     <div data-reveal class="md:col-span-5">
       <p class="eyebrow">Free, today</p>
-      <h2 class="display mt-4 text-5xl md:text-7xl">Site <em>Doctor</em></h2>
+      <h2 class="display mt-4 text-5xl md:text-7xl">
+        Site <em>Doctor</em>
+      </h2>
       <p class="mt-6 max-w-[38ch] text-lg leading-snug">
         Type a domain and see what is wrong with it: registration, DNS, redirects, HTTPS, email.
         Every problem comes with the exact fix, or a prompt your AI agent can run.
       </p>
-      <a href="/doctor" class="btn btn-solid mt-8">Check a domain <span class="arrow" aria-hidden="true">→</span></a>
+      <a href="/doctor" class="btn btn-solid mt-8">
+        Check a domain{' '}
+        <span class="arrow" aria-hidden="true">
+          →
+        </span>
+      </a>
     </div>
 
     <figure data-reveal style="--i:1" class="md:col-span-6 md:col-start-7">
       <div class="border border-ink bg-white">
         <div class="flex items-baseline justify-between border-b border-ink px-5 py-4">
           <span class="font-mono text-sm">example.com</span>
-          <span class="font-serif text-4xl leading-none">72<span class="font-sans text-sm text-ink-soft">/100</span></span>
+          <span class="font-serif text-4xl leading-none">
+            72<span class="font-sans text-sm text-ink-soft">/100</span>
+          </span>
         </div>
         <ul class="divide-y divide-rule">
           {rows.map((r) => (
             <li class="flex gap-4 px-5 py-3.5 text-[0.95rem]">
-              <span class={`w-4 shrink-0 text-center font-mono ${tone[r.s as keyof typeof tone]}`}>{mark[r.s as keyof typeof mark]}</span>
+              <span class={`w-4 shrink-0 text-center font-mono ${tone[r.s as keyof typeof tone]}`}>
+                {mark[r.s as keyof typeof mark]}
+              </span>
               <span>{r.t}</span>
             </li>
           ))}

@@ -24,7 +24,9 @@ const links = [
           {l.label}
         </a>
       ))}
-      <a href={`${home}#waitlist`} class="btn btn-solid !min-h-10 !px-4 !text-sm">Join waitlist</a>
+      <a href={`${home}#waitlist`} class="btn btn-solid !min-h-10 !px-4 !text-sm">
+        Join waitlist
+      </a>
     </nav>
     <button
       type="button"
@@ -34,15 +36,32 @@ const links = [
       aria-label="Toggle menu"
       class="grid h-11 w-11 place-items-center md:hidden"
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        aria-hidden="true"
+      >
         <path d="M3 8h18M3 16h12" />
       </svg>
     </button>
   </div>
-  <nav id="mobile-menu" data-nav-menu class="wrap hidden border-t border-rule pb-5 pt-2 md:hidden" aria-label="Mobile">
+  <nav
+    id="mobile-menu"
+    data-nav-menu
+    class="wrap hidden border-t border-rule pb-5 pt-2 md:hidden"
+    aria-label="Mobile"
+  >
     {links.map((l) => (
-      <a href={l.href} class="block border-b border-rule/60 py-3.5 font-serif text-2xl">{l.label}</a>
+      <a href={l.href} class="block border-b border-rule/60 py-3.5 font-serif text-2xl">
+        {l.label}
+      </a>
     ))}
-    <a href={`${home}#waitlist`} class="btn btn-solid mt-5 w-full">Join the waitlist</a>
+    <a href={`${home}#waitlist`} class="btn btn-solid mt-5 w-full">
+      Join the waitlist
+    </a>
   </nav>
 </header>
