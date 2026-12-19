@@ -1,0 +1,47 @@
+---
+const points = [
+  [
+    'Scoped access',
+    'An agent gets a token for one site, with the permissions you chose. It cannot see other sites or your account.',
+  ],
+  [
+    'Checked before it ships',
+    'Edits are validated against the Site Spec. A malformed or out-of-bounds change is rejected instead of published.',
+  ],
+  [
+    'Everything is a commit',
+    'There is no silent edit. The history shows what changed, when, and which token did it.',
+  ],
+  [
+    'Small data footprint',
+    'We collect an email for the waitlist and nothing else on this site. Site Doctor reads only public data and stores no personal data.',
+  ],
+  [
+    'European company',
+    'Eolian is operated from the Czech Republic and handled under the GDPR. Privacy and terms are published as drafts.',
+  ],
+];
+---
+
+<section class="on-dark border-t border-rule bg-night py-20 text-paper md:py-32">
+  <div class="wrap grid gap-12 md:grid-cols-12 md:gap-8">
+    <div data-reveal class="md:col-span-4">
+      <p class="eyebrow !text-night-soft">Security and privacy</p>
+      <h2 class="display mt-4 text-5xl md:text-6xl">
+        Give an agent the <em>least it needs.</em>
+      </h2>
+      <p class="mt-6 max-w-[34ch] leading-relaxed text-night-soft">
+        This is how Eolian is designed. The core is not built yet, so treat it as intent and hold us
+        to it at launch.
+      </p>
+    </div>
+    <dl class="md:col-span-7 md:col-start-6">
+      {points.map((p) => (
+        <div data-reveal class="border-t border-white/20 py-6 first:border-t-0 first:pt-0">
+          <dt class="text-lg font-medium">{p[0]}</dt>
+          <dd class="mt-1.5 max-w-[52ch] leading-relaxed text-night-soft">{p[1]}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</section>

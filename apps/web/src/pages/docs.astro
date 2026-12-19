@@ -1,0 +1,135 @@
+---
+import Page from '../layouts/Page.astro';
+import Cta from '../components/Cta.astro';
+
+const claudeCode = 'claude mcp add --transport http eolian-doctor https://eolian.app/mcp';
+const cursor = `{
+  "mcpServers": {
+    "eolian-doctor": {
+      "url": "https://eolian.app/mcp"
+    }
+  }
+}`;
+const spec = `{
+  "version": 1,
+  "site": { "name": "Corner Bakery", "locale": "en" },
+  "pages": [
+    {
+      "id": "contact",
+      "path": "/contact",
+      "fields": {
+        "hours": { "type": "string", "max": 120 },
+        "phone": { "type": "string", "pattern": "^\\\\+?[0-9 ]+$" }
+      }
+    }
+  ]
+}`;
+const toc = [
+  ['start', 'Getting started'],
+  ['doctor-mcp', 'Site Doctor over MCP'],
+  ['cms-mcp', 'Eolian MCP (planned)'],
+  ['spec', 'Site Spec overview'],
+  ['export', 'Git export (planned)'],
+];
+---
+
+<Page
+  title="Docs"
+  description="Eolian docs: getting started, connecting Claude or Cursor over MCP, the Site Spec format and git export."
+  eyebrow="Docs · early"
+  heading="How to <em>connect and use</em> Eolian."
+  lede="These docs describe what exists today and mark what does not. The CMS is not open yet, so the live part is Site Doctor."
+>
+  <section class="py-14 md:py-24">
+    <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+      <nav aria-label="On this page" class="md:sticky md:top-24 md:col-span-3 md:self-start">
+        <p class="eyebrow">On this page</p>
+        <ul class="mt-3 space-y-1">
+          {toc.map(([id, l]) => (
+            <li>
+              <a href={`#${id}`} class="block py-1.5 text-ink-soft hover:text-ink">
+                {l}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div class="prose md:col-span-8 md:col-start-5">
+        <h2 id="start" class="!mt-0">
+          Getting started
+        </h2>
+        <p>
+          Eolian is a cloud CMS with no admin panel. You connect an AI agent over the Model Context
+          Protocol and manage the site by asking. Today you can do two things:
+        </p>
+        <ol>
+          <li>
+            Check any domain on the <a href="/doctor">Site Doctor page</a>, no account needed.
+          </li>
+          <li>Connect Site Doctor to your agent, below.</li>
+        </ol>
+        <p>
+          The CMS itself is not open. <a href="/#waitlist">Join the waitlist</a> to hear when it is.
+        </p>
+
+        <h2 id="doctor-mcp">Site Doctor over MCP</h2>
+        <p>
+          The endpoint is <code>https://eolian.app/mcp</code> (Streamable HTTP, no authentication).
+          It provides three tools: <code>doctor_check</code> runs a diagnosis,
+          <code>doctor_fix_plan</code> returns ordered steps to repair what it found, and
+          <code>doctor_recheck</code> runs it again after you have made changes.
+        </p>
+        <h3>Claude</h3>
+        <p>
+          In Claude on the web or desktop, open <strong>Settings → Connectors</strong>, add a custom
+          connector and paste the URL above. In Claude Code, run:
+        </p>
+        <pre><code>{claudeCode}</code></pre>
+        <h3>Cursor</h3>
+        <p>
+          Add this to <code>.cursor/mcp.json</code> in a project, or to{' '}
+          <code>~/.cursor/mcp.json</code>
+          for all projects:
+        </p>
+        <pre><code>{cursor}</code></pre>
+        <p>
+          Then ask something like “Run Site Doctor on example.com and fix what you can”. Menus move
+          around between versions of these apps, so if a label differs, look for the MCP or
+          connectors settings.
+        </p>
+
+        <h2 id="cms-mcp">
+          Eolian MCP <span class="tag text-ink-soft">planned</span>
+        </h2>
+        <p>
+          The CMS will have its own MCP endpoint per site. Connecting will work the same way, with a
+          site-scoped token instead of a public URL. The tools are meant to be
+          <code>get_site_spec</code>, <code>get_page</code>, <code>edit_page</code>,
+          <code>list_history</code> and <code>rollback</code>. Names may change. See
+          <a href="/how-it-works">How it works</a>.
+        </p>
+
+        <h2 id="spec">
+          Site Spec overview <span class="tag text-ink-soft">draft</span>
+        </h2>
+        <p>
+          The Site Spec is a JSON file at the root of the site. It lists pages and the fields each
+          page has, with types and limits. Edits that do not match it are rejected, which is what
+          keeps an agent inside the lines. This is a sketch of the idea, not a final format:
+        </p>
+        <pre><code>{spec}</code></pre>
+        <p>Content itself lives next to the spec as plain JSON and Markdown files, one per page.</p>
+
+        <h2 id="export">
+          Git export <span class="tag text-ink-soft">planned</span>
+        </h2>
+        <p>
+          You will be able to clone the site, with its full history, as an ordinary git repository.
+          Export will be free and available at any time.
+        </p>
+      </div>
+    </div>
+  </section>
+  <Cta />
+</Page>

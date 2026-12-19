@@ -1,0 +1,91 @@
+---
+import Page from '../layouts/Page.astro';
+import Cta from '../components/Cta.astro';
+
+const checks = [
+  ['Domain registration', 'Is the domain registered, and when does it expire?'],
+  ['Nameservers', 'Do the delegated nameservers exist and answer?'],
+  ['Address records', 'Do A and AAAA records point somewhere that responds?'],
+  ['Apex and www', 'Does www redirect to the main domain, or the other way, consistently?'],
+  ['HTTPS', 'Does the site answer over HTTPS, and is the redirect from HTTP in place?'],
+  ['CAA', 'Is certificate issuance restricted to authorities you chose?'],
+  ['Email records', 'Are SPF and related records present so mail is less likely to land in spam?'],
+  ['Indexing', 'Is the site accidentally telling search engines to stay away?'],
+  ['Hosting provider', 'Which provider appears to serve the site, from public signals?'],
+];
+---
+
+<Page
+  title="Site Doctor"
+  description="Site Doctor is a free diagnostic for domains: registration, DNS, redirects, HTTPS and email. Every problem comes with a fix or an agent prompt."
+  eyebrow="Free · no account"
+  heading="Find out what is wrong with a <em>domain.</em>"
+  lede="Type a domain. Get a score, a list of findings, and for every problem the exact fix, or a prompt your AI agent can run."
+>
+  <section class="py-14 md:py-24">
+    <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+      <div data-reveal class="md:col-span-5">
+        <a href="/doctor" class="btn btn-solid w-full sm:w-auto">
+          Check a domain{' '}
+          <span class="arrow" aria-hidden="true">
+            →
+          </span>
+        </a>
+        <p class="mt-4 max-w-[38ch] text-sm leading-relaxed text-ink-soft">
+          It reads public DNS, registry and HTTP data only. It does not log in anywhere and does not
+          store personal data from the registry.
+        </p>
+      </div>
+      <ul data-reveal style="--i:1" class="border border-ink bg-white md:col-span-7">
+        {checks.map(([t, d]) => (
+          <li class="grid gap-1 border-b border-rule px-5 py-4 last:border-b-0 sm:grid-cols-[11rem_1fr] sm:gap-4">
+            <span class="font-medium">{t}</span>
+            <span class="text-ink-soft">{d}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="border-t border-rule bg-paper-deep py-16 md:py-28">
+    <div class="wrap grid gap-12 md:grid-cols-12 md:gap-8">
+      <div data-reveal class="md:col-span-5">
+        <p class="eyebrow">Three ways in</p>
+        <h2 class="display mt-4 text-4xl md:text-6xl">
+          Browser, API, <em>agent.</em>
+        </h2>
+      </div>
+      <div class="prose md:col-span-6 md:col-start-7">
+        <p>
+          <strong>In the browser:</strong> use the <a href="/doctor">Site Doctor page</a>. No
+          account.
+        </p>
+        <p>
+          <strong>Over HTTP:</strong> send a POST request.
+        </p>
+        <pre><code>curl -X POST https://eolian.app/api/doctor \
+  -H "content-type: application/json" \
+  -d '&#123;"domain":"example.com"&#125;'</code></pre>
+        <p>
+          <strong>From an AI agent:</strong> add the MCP endpoint
+          <code>https://eolian.app/mcp</code>. It offers <code>doctor_check</code>,
+          <code>doctor_fix_plan</code> and <code>doctor_recheck</code>. See the
+          <a href="/docs#doctor-mcp">docs</a>.
+        </p>
+        <h3>Limits you should know about</h3>
+        <ul>
+          <li>Requests are rate limited to keep the service free for everyone.</li>
+          <li>Certificate expiry is not read yet, because Workers cannot inspect certificates.</li>
+          <li>
+            It does not read <code>robots.txt</code> yet.
+          </li>
+          <li>A score is a summary, not a guarantee. Read the findings.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+  <Cta
+    heading="Doctor is the start."
+    text="Eolian itself, the CMS your agent edits, is still being built. Join the waitlist to hear when it opens."
+  />
+</Page>

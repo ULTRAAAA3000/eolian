@@ -1,0 +1,47 @@
+---
+const items = [
+  {
+    name: 'Gladnod',
+    does: 'Cookie consent banner',
+    text: 'A consent banner you would otherwise paste in and forget. The plan is for your agent to add and configure it as part of the site.',
+  },
+  {
+    name: 'Vane',
+    does: 'Social scheduling',
+    text: 'Scheduled posts for the channels you use. The plan is a new page or product announcement that can turn into a post in one ask.',
+  },
+  {
+    name: 'Visora',
+    does: 'Images',
+    text: 'Image generation and handling for the pictures a site needs. The plan is for the agent to request an image and place it, with a commit.',
+  },
+];
+---
+
+<section class="border-t border-rule py-20 md:py-32">
+  <div class="wrap">
+    <div data-reveal class="max-w-3xl">
+      <p class="eyebrow">Partner products</p>
+      <h2 class="display mt-4 text-5xl md:text-6xl">
+        Built next to <em>friends.</em>
+      </h2>
+      <p class="mt-6 max-w-[56ch] leading-relaxed text-ink-soft">
+        Gladnod, Vane and Visora are separate products from our partners. Eolian does not depend on
+        them and they do not depend on Eolian. We plan to connect them, and none of the connections
+        below exist yet.
+      </p>
+    </div>
+    <ul class="mt-12 grid gap-px border border-ink bg-ink md:grid-cols-3">
+      {items.map((i, n) => (
+        <li data-reveal style={`--i:${n}`} class="bg-paper p-6 md:p-8">
+          <p class="flex items-center justify-between">
+            <span class="font-serif text-4xl leading-none">{i.name}</span>
+            <span class="tag text-ink-soft">Planned</span>
+          </p>
+          <p class="mt-3 font-mono text-xs uppercase tracking-wider text-brand-deep">{i.does}</p>
+          <p class="mt-4 leading-relaxed text-ink-soft">{i.text}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>

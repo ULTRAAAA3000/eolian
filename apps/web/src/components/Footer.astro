@@ -1,4 +1,6 @@
 ---
+import { FOOTER_GROUPS } from '../lib/site';
+
 const year = new Date().getFullYear();
 ---
 
@@ -7,33 +9,44 @@ const year = new Date().getFullYear();
     <p class="display max-w-[16ch] text-5xl md:text-7xl">
       Websites that <em>tend themselves.</em>
     </p>
-    <div class="mt-14 grid gap-8 border-t border-white/15 py-8 text-sm text-night-soft md:grid-cols-12">
-      <a href="/" class="flex items-center gap-2.5 text-paper md:col-span-4">
-        <img src="/logo-mark.svg" alt="" width="28" height="28" class="h-7 w-7" loading="lazy" />
-        <span class="font-serif text-2xl leading-none">Eolian</span>
-      </a>
-      <nav class="flex gap-6 md:col-span-4" aria-label="Footer">
-        <a href="/doctor" class="hover:text-paper">
-          Site Doctor
+    <div class="mt-14 grid gap-10 border-t border-white/15 pt-8 text-sm text-night-soft md:grid-cols-12">
+      <div class="md:col-span-5">
+        <a href="/" class="flex items-center gap-2.5 text-paper">
+          <img src="/logo-mark.svg" alt="" width="28" height="28" class="h-7 w-7" loading="lazy" />
+          <span class="font-serif text-2xl leading-none">Eolian</span>
         </a>
-        <a href="/#waitlist" class="hover:text-paper">
-          Waitlist
-        </a>
-        <a href="/#faq" class="hover:text-paper">
-          FAQ
-        </a>
+        <p class="mt-4 max-w-[34ch] leading-relaxed">
+          A cloud CMS with no admin panel, managed by your AI agent over MCP. Early access, built in
+          the open.
+        </p>
+      </div>
+      <nav class="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7" aria-label="Footer">
+        {FOOTER_GROUPS.map((g) => (
+          <div>
+            <p class="font-mono text-[0.7rem] uppercase tracking-wider text-paper">{g.title}</p>
+            <ul class="mt-3 space-y-2.5">
+              {g.links.map((l) => (
+                <li>
+                  <a href={l.href} class="inline-block py-0.5 hover:text-paper">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </nav>
-      <p class="md:col-span-4 md:text-right">
-        © {year} Eolian ·{' '}
-        <a
-          href="https://WYSB.eu"
-          target="_blank"
-          rel="noopener"
-          class="underline underline-offset-4 hover:text-paper"
-        >
-          Powered by WYSB
-        </a>
-      </p>
     </div>
+    <p class="mt-12 flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-white/15 py-6 text-sm text-night-soft">
+      <span>© {year} Eolian</span>
+      <a
+        href="https://WYSB.eu"
+        target="_blank"
+        rel="noopener"
+        class="underline underline-offset-4 hover:text-paper"
+      >
+        Powered by WYSB
+      </a>
+    </p>
   </div>
 </footer>

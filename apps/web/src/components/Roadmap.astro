@@ -1,0 +1,38 @@
+---
+const stages = [
+  {
+    state: 'Live',
+    tone: 'text-ok',
+    name: 'Site Doctor',
+    text: 'Free domain diagnostics in the browser, over an HTTP API, and as an MCP server.',
+  },
+  {
+    state: 'Building',
+    tone: 'text-warn',
+    name: 'Core and MCP editing',
+    text: 'Sites as git repositories, the Site Spec, and the MCP tools that read and edit a site.',
+  },
+  {
+    state: 'Planned',
+    tone: 'text-ink-soft',
+    name: 'Publishing and export',
+    text: 'Hosting on Cloudflare, custom domains, one-step rollback, and git export.',
+  },
+  {
+    state: 'Planned',
+    tone: 'text-ink-soft',
+    name: 'Partner integrations',
+    text: 'Gladnod, Vane and Visora connections, and paid AI features.',
+  },
+];
+---
+
+<ol class="mt-12 grid gap-px border border-ink bg-ink md:grid-cols-4">
+  {stages.map((s, n) => (
+    <li data-reveal style={`--i:${n}`} class="bg-paper p-6">
+      <span class={`tag ${s.tone}`}>{s.state}</span>
+      <h3 class="mt-4 text-xl font-medium tracking-tight">{s.name}</h3>
+      <p class="mt-2 leading-relaxed text-ink-soft">{s.text}</p>
+    </li>
+  ))}
+</ol>

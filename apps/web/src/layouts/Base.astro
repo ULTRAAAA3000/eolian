@@ -3,12 +3,16 @@ import '../styles/global.css';
 interface Props {
   title?: string;
   description?: string;
+  /** Keep a draft or utility page out of search results. */
+  noindex?: boolean;
 }
 const {
   title = 'Eolian — Your site, on your say-so.',
+  noindex = false,
   description = 'A cloud CMS with no admin panel. Connect Claude or Cursor over MCP and manage your site by asking. Every edit is a commit you can roll back.',
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL('/og.png', Astro.site);
 ---
 
 <!doctype html>
@@ -24,6 +28,13 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Eolian" />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    {noindex && <meta name="robots" content="noindex" />}
     <meta property="og:url" content={canonical} />
     <script is:inline>
       document.documentElement.classList.add('js');
