@@ -48,13 +48,36 @@ export function computeScore(findings: Finding[], rules: Rule[] = defaultRules):
   return criticalFailed ? Math.min(raw, CRITICAL_SCORE_CAP) : raw;
 }
 
+/**
+ * The scan is inconclusive when we could not talk to any DNS resolver (every HTTP probe
+ * depends on it too) or when no rule could be evaluated. Reporting a score then would
+ * present "we could not look" as "your site is broken".
+ */
+export function inconclusiveReason(obs: Observation, findings: Finding[]): string | undefined {
+  const dnsDown = Object.values(obs.dns.apex).every((r) => !r.ok);
+  if (dnsDown) return 'Our DNS lookups failed, so the domain could not be examined.';
+  if (findings.every((f) => f.status === 'skipped'))
+    return 'None of the checks could be completed.';
+  return undefined;
+}
+
 export function buildReport(obs: Observation, rules: Rule[] = defaultRules): Report {
-  const findings = runRules(obs, rules);
+  let findings = runRules(obs, rules);
+  const unknown = inconclusiveReason(obs, findings);
+  if (unknown) {
+    findings = findings.map(({ ruleId, title }) => ({
+      ruleId,
+      title,
+      status: 'skipped' as const,
+      message: 'Not checked: the scan could not be completed. Please try again.',
+    }));
+  }
   const score = computeScore(findings, rules);
   const summary: Report['summary'] = { passed: 0, warning: 0, failed: 0, skipped: 0 };
   for (const f of findings) summary[f.status]++;
-  const grade: Report['grade'] =
-    summary.failed > 0 && score < BROKEN_THRESHOLD
+  const grade: Report['grade'] = unknown
+    ? 'unknown'
+    : summary.failed > 0 && score < BROKEN_THRESHOLD
       ? 'broken'
       : score >= HEALTHY_THRESHOLD && summary.failed === 0
         ? 'healthy'
@@ -67,6 +90,7 @@ export function buildReport(obs: Observation, rules: Rule[] = defaultRules): Rep
     grade,
     summary,
     findings,
+    ...(unknown ? { notice: unknown } : {}),
     observation: obs,
   };
 }

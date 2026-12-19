@@ -245,7 +245,10 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
       icon: '<path d="M6 12h12" />',
     },
   };
-  const GRADE_CLS: Record<PublicReport['grade'], { badge: string; ring: string }> = {
+  const GRADE_CLS: Record<
+    Exclude<PublicReport['grade'], 'unknown'>,
+    { badge: string; ring: string }
+  > = {
     healthy: { badge: 'border-ok text-ok', ring: '#2f7d55' },
     needs_attention: { badge: 'border-warn text-warn', ring: '#a86400' },
     broken: { badge: 'border-bad text-bad', ring: '#b4372c' },
@@ -309,9 +312,22 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
       }
       current = data.report.domain;
       input.value = current;
+      if (data.report.grade === 'unknown') {
+        // We could not look: say so instead of showing a misleading score.
+        stopScanning();
+        result.classList.add('hidden');
+        showError(
+          `Could not check ${current}: ${data.report.notice ?? 'the scan could not be completed'} This is not a verdict on your site. Please try again in a minute.`,
+        );
+        return;
+      }
       history.replaceState(null, '', `?domain=${encodeURIComponent(current)}`);
       stopScanning();
-      render(data.report, data.previous ?? null, Boolean(data.cached) && fresh);
+      render(
+        data.report as Parameters<typeof render>[0],
+        data.previous ?? null,
+        Boolean(data.cached) && fresh,
+      );
     } catch {
       showError('Network error. Check your connection and try again.');
       stopScanning();
@@ -320,7 +336,11 @@ const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl
     }
   }
 
-  function render(report: PublicReport, previous: PublicReport | null, throttled: boolean) {
+  function render(
+    report: PublicReport & { grade: keyof typeof GRADE_CLS },
+    previous: PublicReport | null,
+    throttled: boolean,
+  ) {
     result.classList.remove('hidden');
     $('result-domain').textContent = report.domain;
     const g = GRADE_CLS[report.grade];

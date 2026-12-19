@@ -298,7 +298,8 @@ export async function safeFetch(startUrl: string, deps: SafeFetchDeps): Promise<
       const timer = setTimeout(() => ctrl.abort(), remaining);
       let res: Response;
       try {
-        res = await deps.fetch(key, {
+        const doFetch = deps.fetch;
+        res = await doFetch(key, {
           method: 'GET',
           redirect: 'manual',
           signal: ctrl.signal,

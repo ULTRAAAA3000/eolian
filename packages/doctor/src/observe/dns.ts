@@ -119,7 +119,8 @@ export class DnsClient {
     for (const endpoint of this.endpoints) {
       try {
         const url = `${endpoint}?name=${encodeURIComponent(name)}&type=${type}`;
-        const res = await this.opts.fetch(url, {
+        const doFetch = this.opts.fetch;
+        const res = await doFetch(url, {
           headers: { accept: 'application/dns-json' },
           signal: AbortSignal.timeout(this.timeoutMs),
         });

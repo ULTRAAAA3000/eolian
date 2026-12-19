@@ -7,6 +7,7 @@ export const GRADE_LABEL: Record<PublicReport['grade'], string> = {
   healthy: 'Healthy',
   needs_attention: 'Needs attention',
   broken: 'Broken',
+  unknown: 'Could not check',
 };
 
 /** Findings that need action, most severe first. */
@@ -19,6 +20,9 @@ export function actionable(report: PublicReport): Finding[] {
 /** Short Markdown summary used as the human-readable half of MCP tool results. */
 export function summarize(report: PublicReport): string {
   const s = report.summary;
+  if (report.grade === 'unknown') {
+    return `Site Doctor could not check ${report.domain}: ${report.notice ?? 'the scan could not be completed'}. This is not a verdict on the site; try again in a minute.`;
+  }
   const lines = [
     `Site Doctor report for ${report.domain}`,
     `Score: ${report.score}/100 (${GRADE_LABEL[report.grade]}) — ${s.passed} passed, ${s.warning} warnings, ${s.failed} failed${s.skipped ? `, ${s.skipped} skipped` : ''}`,
@@ -32,6 +36,7 @@ export function summarize(report: PublicReport): string {
 
 /** Ordered, copy-pasteable fix plan (Markdown). */
 export function fixPlan(report: PublicReport): string {
+  if (report.grade === 'unknown') return summarize(report);
   const items = actionable(report);
   if (!items.length) {
     return `No fixes needed for ${report.domain}: score ${report.score}/100, nothing failed or needs a warning fix.`;
@@ -53,6 +58,7 @@ export function fixPlan(report: PublicReport): string {
  * wording must work standalone (the agent has no other context).
  */
 export function agentPrompt(report: PublicReport): string {
+  if (report.grade === 'unknown') return summarize(report);
   const items = actionable(report);
   const lines = [
     `You are helping me fix configuration problems found by Eolian Site Doctor for the domain ${report.domain} (score ${report.score}/100).`,

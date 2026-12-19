@@ -106,7 +106,8 @@ async function callTool(
   if (name === 'doctor_recheck') {
     const o = await runDoctor(domain, client, deps, { fresh: true });
     if (!o.ok) return outcomeError(o);
-    const diff = o.previous ? diffReports(o.previous, o.report) : null;
+    const diff =
+      o.previous && o.report.grade !== 'unknown' ? diffReports(o.previous, o.report) : null;
     const head = o.cached
       ? ''
       : diff
