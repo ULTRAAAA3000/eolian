@@ -25,18 +25,54 @@ const commits = [
           Who changed what, when, and why is written down automatically. Roll back one change or the
           whole afternoon.
         </p>
-        <svg viewBox="0 0 340 150" class="draw mt-10 w-full max-w-lg text-brand" fill="none" role="img" aria-label="A line of four commits with the last one reverted">
+        <svg
+          viewBox="0 0 340 150"
+          class="draw mt-10 w-full max-w-lg text-brand"
+          fill="none"
+          role="img"
+          aria-label="A line of four commits with the last one reverted"
+        >
           <path d="M28 90H298" stroke="currentColor" stroke-width="1.5" pathLength="1" />
-          <path d="M298 90C298 30 208 30 208 90" stroke="#ff8f86" stroke-width="1.5" stroke-dasharray="4 4" style="stroke-dasharray:none" pathLength="1" />
+          <path
+            d="M298 90C298 30 208 30 208 90"
+            stroke="#ff8f86"
+            stroke-width="1.5"
+            stroke-dasharray="4 4"
+            style="stroke-dasharray:none"
+            pathLength="1"
+          />
           {commits.map((c) => (
             <>
-              <circle cx={c.x} cy={c.y} r="5" fill="#0d1424" stroke="currentColor" stroke-width="1.5" />
-              <text x={c.x} y={c.y + 28} text-anchor="middle" fill="#9aa6bd" font-size="8" font-family="Geist Mono Variable, monospace">
+              <circle
+                cx={c.x}
+                cy={c.y}
+                r="5"
+                fill="#0d1424"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <text
+                x={c.x}
+                y={c.y + 28}
+                text-anchor="middle"
+                fill="#9aa6bd"
+                font-size="8"
+                font-family="Geist Mono Variable, monospace"
+              >
                 {c.msg.split(' ')[0]}
               </text>
             </>
           ))}
-          <text x="253" y="22" text-anchor="middle" fill="#ff8f86" font-size="8" font-family="Geist Mono Variable, monospace">rolled back</text>
+          <text
+            x="253"
+            y="22"
+            text-anchor="middle"
+            fill="#ff8f86"
+            font-size="8"
+            font-family="Geist Mono Variable, monospace"
+          >
+            rolled back
+          </text>
         </svg>
       </article>
 

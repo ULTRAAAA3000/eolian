@@ -16,7 +16,10 @@ const items = [
     q: 'Am I locked in?',
     a: 'No. The site exports as a normal git repository that you can host anywhere.',
   },
-  { q: 'Is Site Doctor free?', a: 'Yes, and it needs no account. It reads only public DNS, registry and HTTP data.' },
+  {
+    q: 'Is Site Doctor free?',
+    a: 'Yes, and it needs no account. It reads only public DNS, registry and HTTP data.',
+  },
   {
     q: 'When can I get in?',
     a: 'Not yet. It is early. Join the waitlist and you will get one email when it opens.',
@@ -26,13 +29,20 @@ const items = [
 
 <section id="faq" class="border-t border-rule py-20 md:py-32">
   <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
-    <h2 data-reveal class="display text-5xl md:col-span-4 md:text-6xl">Questions</h2>
+    <h2 data-reveal class="display text-5xl md:col-span-4 md:text-6xl">
+      Questions
+    </h2>
     <div class="md:col-span-7 md:col-start-6">
       {items.map((it) => (
         <details data-reveal class="border-t border-ink last:border-b">
           <summary class="flex min-h-16 cursor-pointer items-center justify-between gap-6 py-3 text-lg font-medium">
             {it.q}
-            <span class="faq-icon font-serif text-3xl leading-none text-brand-deep transition-transform duration-300" aria-hidden="true">+</span>
+            <span
+              class="faq-icon font-serif text-3xl leading-none text-brand-deep transition-transform duration-300"
+              aria-hidden="true"
+            >
+              +
+            </span>
           </summary>
           <p class="max-w-[52ch] pb-6 leading-relaxed text-ink-soft">{it.a}</p>
         </details>
