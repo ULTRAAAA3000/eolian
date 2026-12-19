@@ -23,7 +23,9 @@ export interface ObserveOptions {
 /** Gathers all facts about a domain. Never throws on network failures; they are recorded in the observation. */
 export async function observe(input: string, options: ObserveOptions = {}): Promise<Observation> {
   const domain = normalizeDomain(input);
-  const f = options.fetch ?? fetch;
+  // Never pass the bare global `fetch` around: Workers throws "Illegal invocation" when it
+  // is called as a method of another object (`deps.fetch(...)`), which broke every request.
+  const f: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const dns = new DnsClient({ fetch: f, endpoints: options.dohEndpoints });
   const deps = {
     fetch: f,

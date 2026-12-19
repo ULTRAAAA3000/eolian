@@ -117,6 +117,11 @@ export async function runDoctor(
     return { ok: false, error: 'scan_failed', message: 'The scan could not be completed.' };
   }
 
+  // A scan that could not observe anything says nothing about the site: never cache it.
+  if (report.grade === 'unknown') {
+    return { ok: true, report, previous: cached?.report, cached: false, rate };
+  }
+
   const entry: CachedReport = { report, previous: cached?.report };
   await deps.store.put(key, JSON.stringify(entry), config.cacheTtlSeconds);
   return { ok: true, report, previous: cached?.report, cached: false, rate };

@@ -165,7 +165,10 @@ export interface Report {
   generatedAt: string;
   /** 0-100. */
   score: number;
-  grade: 'healthy' | 'needs_attention' | 'broken';
+  /** `unknown`: the scan could not gather enough data; `score` is meaningless (0). */
+  grade: 'healthy' | 'needs_attention' | 'broken' | 'unknown';
+  /** Set with grade `unknown`: why nothing could be concluded. */
+  notice?: string;
   summary: Record<FindingStatus, number>;
   findings: Finding[];
   observation: Observation;
