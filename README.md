@@ -28,9 +28,8 @@ pnpm build        # build every workspace package
 
 ## Deployment
 
-`apps/web/cloudflare.config.ts` defines the Worker. The Worker name is a placeholder and must
-match the existing Worker in the Cloudflare account. Deploys are done manually for now; CI only
-verifies typecheck, lint and build.
+`apps/web/cloudflare.config.ts` defines the Worker (`eolian`, matching the Cloudflare account).
+Deploys are handled by Cloudflare Workers Builds (root directory `apps/web`); CI verifies typecheck, lint and build.
 
 ## Conventions
 
