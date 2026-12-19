@@ -1,0 +1,63 @@
+---
+import Page from '../layouts/Page.astro';
+import Cta from '../components/Cta.astro';
+
+const tiers = [
+  {
+    name: 'Site Doctor',
+    state: 'Live',
+    price: 'Free',
+    text: 'Domain diagnostics in the browser, over the API and over MCP. No account. Rate limited.',
+  },
+  {
+    name: 'Eolian beta',
+    state: 'Coming',
+    price: 'Free during beta',
+    text: 'The CMS, MCP editing, version history and git export. Limits will apply and will be stated before you sign up.',
+  },
+  {
+    name: 'AI features',
+    state: 'Planned',
+    price: 'Not decided',
+    text: 'Paid features that use models or partner products, such as image generation. We have not set prices and will not guess.',
+  },
+];
+---
+
+<Page
+  title="Pricing"
+  description="Eolian pricing: Site Doctor is free, the beta is free, paid AI features are planned. No prices have been set yet."
+  eyebrow="Pricing"
+  heading="Free for now, and <em>honest</em> about later."
+  lede="There is nothing to buy yet. Here is what is free, and what will probably cost money once it exists."
+>
+  <section class="py-14 md:py-24">
+    <ul class="wrap grid gap-px border border-ink bg-ink md:grid-cols-3">
+      {tiers.map((t, n) => (
+        <li data-reveal style={`--i:${n}`} class="flex flex-col bg-paper p-6 md:p-8">
+          <span class="tag w-fit text-ink-soft">{t.state}</span>
+          <h2 class="mt-5 font-serif text-4xl leading-none">{t.name}</h2>
+          <p class="mt-3 font-mono text-sm text-brand-deep">{t.price}</p>
+          <p class="mt-4 leading-relaxed text-ink-soft">{t.text}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="border-t border-rule py-14 md:py-24">
+    <div class="wrap prose">
+      <h2 class="!mt-0">What we promise about pricing</h2>
+      <ul>
+        <li>Git export stays free. Leaving should never cost anything.</li>
+        <li>The free beta will not turn into a charge without notice.</li>
+        <li>Prices will be published on this page before anyone is asked to pay.</li>
+        <li>No dark patterns: no forced upgrades, no hidden limits.</li>
+      </ul>
+      <p>
+        Anything that needs real model usage costs us money, which is why AI features are the part
+        that will be paid. The plain CMS part is meant to stay cheap.
+      </p>
+    </div>
+  </section>
+  <Cta />
+</Page>

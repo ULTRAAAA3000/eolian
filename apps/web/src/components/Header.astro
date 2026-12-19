@@ -1,15 +1,12 @@
 ---
+import { NAV } from '../lib/site';
+
 interface Props {
-  /** Prefix for in-page anchors so the header also works outside the landing page. */
+  /** Kept for older callers; links are absolute now. */
   home?: string;
 }
-const { home = '' } = Astro.props;
-const links = [
-  { href: `${home}#how`, label: 'How it works' },
-  { href: `${home}#features`, label: 'Principles' },
-  { href: '/doctor', label: 'Site Doctor' },
-  { href: `${home}#faq`, label: 'FAQ' },
-];
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const isCurrent = (href: string) => path === href || (href !== '/' && path.startsWith(`${href}/`));
 ---
 
 <header class="sticky top-0 z-40 border-b border-rule bg-paper/95">
@@ -18,13 +15,17 @@ const links = [
       <img src="/logo-mark.svg" alt="" width="30" height="30" class="h-8 w-8" />
       <span class="font-serif text-[1.7rem] leading-none tracking-tight">Eolian</span>
     </a>
-    <nav class="hidden items-center gap-8 text-[0.92rem] md:flex" aria-label="Main">
-      {links.map((l) => (
-        <a href={l.href} class="text-ink-soft transition-colors hover:text-ink">
+    <nav class="hidden items-center gap-7 text-[0.92rem] md:flex" aria-label="Main">
+      {NAV.map((l) => (
+        <a
+          href={l.href}
+          aria-current={isCurrent(l.href) ? 'page' : undefined}
+          class="text-ink-soft transition-colors hover:text-ink aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-brand aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-[10px]"
+        >
           {l.label}
         </a>
       ))}
-      <a href={`${home}#waitlist`} class="btn btn-solid !min-h-10 !px-4 !text-sm">
+      <a href="/#waitlist" class="btn btn-solid !min-h-10 !px-4 !text-sm">
         Join waitlist
       </a>
     </nav>
@@ -52,15 +53,19 @@ const links = [
   <nav
     id="mobile-menu"
     data-nav-menu
-    class="wrap hidden border-t border-rule pb-5 pt-2 md:hidden"
+    class="wrap hidden max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-rule pb-5 pt-2 md:hidden"
     aria-label="Mobile"
   >
-    {links.map((l) => (
-      <a href={l.href} class="block border-b border-rule/60 py-3.5 font-serif text-2xl">
+    {NAV.map((l) => (
+      <a
+        href={l.href}
+        aria-current={isCurrent(l.href) ? 'page' : undefined}
+        class="block border-b border-rule/60 py-3.5 font-serif text-2xl aria-[current=page]:text-brand-deep"
+      >
         {l.label}
       </a>
     ))}
-    <a href={`${home}#waitlist`} class="btn btn-solid mt-5 w-full">
+    <a href="/#waitlist" class="btn btn-solid mt-5 w-full">
       Join the waitlist
     </a>
   </nav>

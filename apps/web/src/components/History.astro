@@ -1,0 +1,55 @@
+---
+const log = [
+  ['4be07a2', 'Update weekday hours, add Sunday note', 'agent', 'today 14:02'],
+  ['c20a8de', 'Replace hero photo', 'agent', 'today 11:40'],
+  ['7f19b36', 'Add “Wedding cakes” page', 'agent', 'yesterday'],
+  ['0d3e4a1', 'Initial site from template', 'you', '3 days ago'],
+];
+---
+
+<section class="border-t border-rule bg-paper-deep py-20 md:py-32">
+  <div class="wrap grid gap-12 md:grid-cols-12 md:gap-8">
+    <div data-reveal class="md:col-span-5">
+      <p class="eyebrow">Version history</p>
+      <h2 class="display mt-4 text-5xl md:text-6xl">
+        Nothing is ever <em>overwritten.</em>
+      </h2>
+      <div class="mt-6 max-w-[42ch] space-y-4 leading-relaxed text-ink-soft">
+        <p>
+          Content, pages and settings live as files in a git repository. An edit adds a commit
+          instead of replacing the old file, so the old version is still there.
+        </p>
+        <p>
+          Rolling back means asking for it: “undo the last change” or “put the hero back how it was
+          on Monday”. The rollback is a commit too, so even an undo can be undone.
+        </p>
+      </div>
+    </div>
+    <figure data-reveal style="--i:1" class="md:col-span-7">
+      <div class="overflow-x-auto border border-ink bg-white">
+        <table class="w-full min-w-[30rem] text-left text-sm">
+          <caption class="sr-only">Example commit history</caption>
+          <thead class="border-b border-ink font-mono text-[0.7rem] uppercase tracking-wider text-ink-soft">
+            <tr>
+              <th class="px-4 py-3 font-normal">Commit</th>
+              <th class="px-4 py-3 font-normal">Message</th>
+              <th class="px-4 py-3 font-normal">By</th>
+              <th class="px-4 py-3 font-normal">When</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-rule">
+            {log.map((r) => (
+              <tr>
+                <td class="px-4 py-3.5 font-mono text-brand-deep">{r[0]}</td>
+                <td class="px-4 py-3.5">{r[1]}</td>
+                <td class="px-4 py-3.5 text-ink-soft">{r[2]}</td>
+                <td class="whitespace-nowrap px-4 py-3.5 text-ink-soft">{r[3]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <figcaption class="eyebrow mt-3">Example history, not a real site</figcaption>
+    </figure>
+  </div>
+</section>

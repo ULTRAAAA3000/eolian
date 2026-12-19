@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+---
+
+<Base title="Page not found — Eolian" description="This page does not exist." noindex>
+  <Header />
+  <main class="wrap py-24 md:py-40">
+    <p class="eyebrow">Error 404</p>
+    <h1 class="display mt-5 max-w-[14ch] text-[3.5rem] sm:text-7xl md:text-9xl">
+      Nothing <em>here.</em>
+    </h1>
+    <p class="mt-8 max-w-[40ch] text-lg leading-snug">
+      The page you wanted is not here, or it moved. Try one of these instead.
+    </p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+      <a href="/" class="btn btn-solid">
+        Home
+      </a>
+      <a href="/doctor" class="btn btn-line">
+        Check a domain
+      </a>
+      <a href="/docs" class="btn btn-line">
+        Docs
+      </a>
+    </div>
+  </main>
+  <Footer />
+</Base>

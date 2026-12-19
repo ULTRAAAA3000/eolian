@@ -1,0 +1,46 @@
+---
+import Base from './Base.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  eyebrow: string;
+  /** Headline; <em> is allowed for the blue italic accent. */
+  heading: string;
+  lede?: string;
+  noindex?: boolean;
+  /** Show a "draft" banner under the heading (legal pages). */
+  draft?: boolean;
+}
+const { title, description, eyebrow, heading, lede, noindex, draft } = Astro.props;
+---
+
+<Base title={`${title} — Eolian`} description={description} noindex={noindex}>
+  <Header />
+  <main>
+    <section class="border-b border-rule">
+      <div class="wrap pb-14 pt-12 md:pb-24 md:pt-24">
+        <p class="eyebrow anim-rise">{eyebrow}</p>
+        <h1
+          class="display anim-rise mt-5 max-w-[16ch] text-[3.25rem] sm:text-[4.5rem] md:text-[6.5rem]"
+          style="--i:1"
+          set:html={heading}
+        />
+        {lede && (
+          <p class="anim-rise mt-8 max-w-[46ch] text-lg leading-snug md:text-xl" style="--i:2">
+            {lede}
+          </p>
+        )}
+        {draft && (
+          <p class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+            Draft. This text has not been reviewed by a lawyer yet and will change before launch.
+          </p>
+        )}
+      </div>
+    </section>
+    <slot />
+  </main>
+  <Footer />
+</Base>

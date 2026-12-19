@@ -1,0 +1,58 @@
+---
+import Page from '../layouts/Page.astro';
+
+const entries = [
+  {
+    date: '2026-12-19',
+    title: 'More pages, a bigger home page',
+    items: [
+      'Added How it works, Site Doctor, Docs, Pricing, About, FAQ, Privacy, Terms and this changelog.',
+      'Home page now covers sessions, version history, export, partners and honest status.',
+    ],
+  },
+  {
+    date: '2026-12-19',
+    title: 'Landing page redesign',
+    items: ['New editorial look with paper background and a single blue accent.'],
+  },
+  {
+    date: '2026-12-19',
+    title: 'Site Doctor goes live',
+    items: [
+      'Ten checks across registration, DNS, redirects, HTTPS, email and indexing.',
+      'Available in the browser, as an HTTP API and as an MCP server.',
+    ],
+  },
+];
+---
+
+<Page
+  title="Changelog"
+  description="What changed in Eolian and when."
+  eyebrow="Changelog"
+  heading="What changed, <em>newest first.</em>"
+  lede="A short, honest log. Entries are added as things ship."
+>
+  <section class="py-12 md:py-20">
+    <ol class="wrap md:max-w-4xl">
+      {entries.map((e) => (
+        <li
+          data-reveal
+          class="grid gap-3 border-t border-ink py-8 md:grid-cols-[9rem_1fr] md:gap-8"
+        >
+          <time datetime={e.date} class="font-mono text-sm text-ink-soft">
+            {e.date}
+          </time>
+          <div>
+            <h2 class="text-xl font-medium tracking-tight md:text-2xl">{e.title}</h2>
+            <ul class="mt-3 list-disc space-y-1.5 pl-5 text-ink-soft">
+              {e.items.map((i) => (
+                <li>{i}</li>
+              ))}
+            </ul>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </section>
+</Page>

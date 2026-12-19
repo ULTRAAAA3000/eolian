@@ -1,0 +1,39 @@
+---
+const who = [
+  {
+    t: 'Freelancers and small studios',
+    d: 'You already build client sites with an AI agent. Eolian gives those sites a place to live that the client never has to log into, and you keep every change reviewable.',
+  },
+  {
+    t: 'Owners of small business sites',
+    d: 'You mostly want the opening hours, the menu or the price list correct. You say so in a sentence instead of learning a dashboard.',
+  },
+  {
+    t: 'Developers who like git',
+    d: 'You are happy with a repository but tired of being the person who updates the phone number. Let the agent do it, and read the diff.',
+  },
+];
+---
+
+<section class="border-t border-rule bg-paper-deep py-20 md:py-32">
+  <div class="wrap grid gap-12 md:grid-cols-12 md:gap-8">
+    <div data-reveal class="md:col-span-4">
+      <p class="eyebrow">Who it is for</p>
+      <h2 class="display mt-4 text-5xl md:text-6xl">
+        Small sites, <em>kept current.</em>
+      </h2>
+      <p class="mt-6 max-w-[34ch] leading-relaxed text-ink-soft">
+        Eolian is not trying to replace a large publishing platform. It is for sites where the hard
+        part is remembering to update them.
+      </p>
+    </div>
+    <ul class="md:col-span-7 md:col-start-6">
+      {who.map((w) => (
+        <li data-reveal class="border-t border-ink py-7 first:border-t-0 first:pt-0">
+          <h3 class="text-xl font-medium tracking-tight md:text-2xl">{w.t}</h3>
+          <p class="mt-2 max-w-[50ch] leading-relaxed text-ink-soft">{w.d}</p>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>

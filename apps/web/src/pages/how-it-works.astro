@@ -1,0 +1,100 @@
+---
+import Page from '../layouts/Page.astro';
+import Cta from '../components/Cta.astro';
+import Roadmap from '../components/Roadmap.astro';
+
+const steps = [
+  {
+    t: 'Your site is files in a repository',
+    d: 'Pages, content and settings are plain files, mostly JSON and Markdown, in a git repository that Eolian manages for you. There is no database to administer and no proprietary format to escape from.',
+  },
+  {
+    t: 'A Site Spec describes what is allowed',
+    d: 'A small spec file says which pages exist, which fields each page has, and what shape each field takes. It is how Eolian knows an edit makes sense, and how your agent knows what it is allowed to change.',
+  },
+  {
+    t: 'Your agent connects over MCP',
+    d: 'The Model Context Protocol is the standard way AI tools call outside tools. Eolian exposes tools to read a page, edit a page, list history and roll back. Claude, Cursor and other MCP clients can use them.',
+  },
+  {
+    t: 'Edits are validated, then committed',
+    d: 'When the agent proposes a change, Eolian checks it against the spec. If it passes, it becomes a commit with a readable message and the site is republished. If not, the agent gets the reason and can try again.',
+  },
+  {
+    t: 'You can step back at any time',
+    d: 'Because every change is a commit, undoing one is another commit. You can revert a single edit, or ask for the site as it was at a given point.',
+  },
+];
+---
+
+<Page
+  title="How it works"
+  description="How Eolian works: a site as files in git, a Site Spec, MCP tools for your AI agent, validated edits and one-step rollback."
+  eyebrow="How it works"
+  heading="A site your agent <em>can edit safely.</em>"
+  lede="Eolian takes the usual CMS idea and removes the part you click through. Here is what is underneath."
+>
+  <section class="py-16 md:py-28">
+    <ol class="wrap">
+      {steps.map((s, n) => (
+        <li
+          data-reveal
+          class="grid gap-4 border-t border-ink py-8 md:grid-cols-12 md:gap-8 md:py-12"
+        >
+          <span class="font-serif text-6xl leading-none text-brand-deep md:col-span-2 md:text-7xl">
+            {n + 1}
+          </span>
+          <h2 class="text-2xl font-medium tracking-tight md:col-span-4 md:text-3xl">{s.t}</h2>
+          <p class="max-w-[50ch] leading-relaxed text-ink-soft md:col-span-5 md:col-start-8">
+            {s.d}
+          </p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="border-t border-rule bg-paper-deep py-16 md:py-28">
+    <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+      <div data-reveal class="md:col-span-5">
+        <p class="eyebrow">What the agent can call</p>
+        <h2 class="display mt-4 text-4xl md:text-6xl">
+          A <em>small</em> set of tools.
+        </h2>
+        <p class="mt-5 max-w-[38ch] leading-relaxed text-ink-soft">
+          Names and details may change before launch. The shape is what matters: few tools, each one
+          doing one thing.
+        </p>
+      </div>
+      <ul data-reveal style="--i:1" class="border border-ink bg-white md:col-span-6 md:col-start-7">
+        {[
+          ['get_site_spec', 'Read what the site contains and what may change.'],
+          ['get_page', 'Read one page.'],
+          ['edit_page', 'Propose a change. Validated, then committed.'],
+          ['list_history', 'Show recent commits.'],
+          ['rollback', 'Revert a commit or return to an earlier state.'],
+        ].map(([n, d]) => (
+          <li class="grid gap-1 border-b border-rule px-5 py-4 last:border-b-0 sm:grid-cols-[11rem_1fr] sm:gap-4">
+            <code class="font-mono text-sm text-brand-deep">{n}</code>
+            <span class="text-ink-soft">{d}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="border-t border-rule py-16 md:py-28">
+    <div class="wrap">
+      <div data-reveal class="max-w-3xl">
+        <p class="eyebrow">Where this stands</p>
+        <h2 class="display mt-4 text-4xl md:text-6xl">
+          Described here, <em>not all built.</em>
+        </h2>
+        <p class="mt-5 max-w-[56ch] leading-relaxed text-ink-soft">
+          This page explains the design. Only Site Doctor is live today.
+        </p>
+      </div>
+      <Roadmap />
+    </div>
+  </section>
+  <Cta />
+</Page>

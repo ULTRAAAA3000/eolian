@@ -1,0 +1,46 @@
+---
+import Page from '../layouts/Page.astro';
+import Cta from '../components/Cta.astro';
+import { FAQ } from '../lib/faq';
+
+const ld = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: FAQ.map((i) => ({
+    '@type': 'Question',
+    name: i.q,
+    acceptedAnswer: { '@type': 'Answer', text: i.a },
+  })),
+};
+---
+
+<Page
+  title="FAQ"
+  description="Answers about Eolian: what it is, what works today, pricing, portability, safety and privacy."
+  eyebrow="FAQ"
+  heading="Questions, <em>answered plainly.</em>"
+>
+  <section class="py-12 md:py-20">
+    <div class="wrap md:max-w-4xl">
+      {FAQ.map((it) => (
+        <details data-reveal class="border-t border-ink last:border-b">
+          <summary class="flex min-h-16 cursor-pointer items-center justify-between gap-6 py-3 text-lg font-medium">
+            {it.q}
+            <span
+              class="faq-icon font-serif text-3xl leading-none text-brand-deep transition-transform duration-300"
+              aria-hidden="true"
+            >
+              +
+            </span>
+          </summary>
+          <p class="max-w-[56ch] pb-6 leading-relaxed text-ink-soft">{it.a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+  <script type="application/ld+json" set:html={JSON.stringify(ld)} />
+  <Cta
+    heading="Still have a question?"
+    text="Ask through WYSB.eu for now. A dedicated address will be here at launch."
+  />
+</Page>

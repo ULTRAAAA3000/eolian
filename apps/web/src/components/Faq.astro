@@ -1,30 +1,6 @@
 ---
-const items = [
-  {
-    q: 'What is Eolian?',
-    a: 'A cloud CMS without an admin panel. You connect an AI agent over MCP and manage the site by telling it what to change.',
-  },
-  {
-    q: 'Which AI tools work with it?',
-    a: 'Anything that supports the Model Context Protocol, for example Claude or Cursor.',
-  },
-  {
-    q: 'Can I undo a change?',
-    a: 'Yes. Every edit is a commit, so you can go back to any earlier version.',
-  },
-  {
-    q: 'Am I locked in?',
-    a: 'No. The site exports as a normal git repository that you can host anywhere.',
-  },
-  {
-    q: 'Is Site Doctor free?',
-    a: 'Yes, and it needs no account. It reads only public DNS, registry and HTTP data.',
-  },
-  {
-    q: 'When can I get in?',
-    a: 'Not yet. It is early. Join the waitlist and you will get one email when it opens.',
-  },
-];
+import { FAQ } from '../lib/faq';
+const items = FAQ.filter((i) => i.home);
 ---
 
 <section id="faq" class="border-t border-rule py-20 md:py-32">
@@ -47,6 +23,14 @@ const items = [
           <p class="max-w-[52ch] pb-6 leading-relaxed text-ink-soft">{it.a}</p>
         </details>
       ))}
+      <p class="mt-8">
+        <a
+          href="/faq"
+          class="underline decoration-brand-deep underline-offset-4 hover:text-brand-deep"
+        >
+          All questions →
+        </a>
+      </p>
     </div>
   </div>
 </section>

@@ -1,0 +1,30 @@
+---
+interface Props {
+  heading?: string;
+  text?: string;
+}
+const {
+  heading = 'Want in when it opens?',
+  text = 'Leave an email on the waitlist. You get one message when Eolian opens, and nothing else.',
+} = Astro.props;
+---
+
+<section class="border-t border-rule bg-paper-deep py-16 md:py-24">
+  <div class="wrap grid items-end gap-8 md:grid-cols-12">
+    <h2 class="display text-4xl md:col-span-6 md:text-6xl">{heading}</h2>
+    <div class="md:col-span-5 md:col-start-8">
+      <p class="leading-relaxed text-ink-soft">{text}</p>
+      <div class="mt-6 flex flex-col gap-3 sm:flex-row">
+        <a href="/#waitlist" class="btn btn-solid">
+          Join the waitlist{' '}
+          <span class="arrow" aria-hidden="true">
+            →
+          </span>
+        </a>
+        <a href="/doctor" class="btn btn-line">
+          Check a domain
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
