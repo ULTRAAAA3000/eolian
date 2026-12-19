@@ -1,20 +1,16 @@
 {
   "name": "@eolian/doctor",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
-  "description": "Site Doctor diagnostic engine: observes a domain and runs deterministic rules. Runs on Cloudflare Workers.",
   "type": "module",
-  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "^5.9.0",
-    "vitest": "^3.2.0"
+    "typescript": "^5.9.0"
   }
 }
