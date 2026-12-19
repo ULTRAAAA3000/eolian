@@ -1,1 +1,131 @@
 @import 'tailwindcss';
+
+@theme {
+  --color-brand: #00a6ff;
+  --color-brand-600: #0088d6;
+  --color-brand-50: #eaf7ff;
+  --color-navy: #1b2433;
+  --color-navy-900: #0f1623;
+  --color-ink: #1b2433;
+  --color-muted: #5b6678;
+  --color-line: #e3e8ef;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+body {
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+/* Scroll reveal: elements start hidden only when JS is on (html.js). */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 80ms);
+}
+.js [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Hero ambient motion (transform/opacity only, cheap on phones). */
+@keyframes float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -12px, 0);
+  }
+}
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, 10px, 0) scale(1.06);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.anim-float {
+  animation: float 7s ease-in-out infinite;
+}
+.anim-drift {
+  animation: drift 14s ease-in-out infinite;
+}
+.anim-rise {
+  animation: rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 110ms);
+}
+.caret {
+  animation: blink 1s steps(1) infinite;
+}
+
+/* Terminal lines appear one by one once visible. */
+.js .term-line {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.js .is-visible .term-line,
+.js .term-line.is-visible {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.5s ease,
+    transform 0.5s ease;
+  transition-delay: calc(var(--i, 0) * 450ms + 300ms);
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .faq-icon {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .anim-float,
+  .anim-drift,
+  .anim-rise,
+  .caret {
+    animation: none !important;
+  }
+  .js [data-reveal],
+  .js .term-line {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

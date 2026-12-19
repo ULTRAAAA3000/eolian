@@ -1,0 +1,66 @@
+---
+// UI only. The endpoint is a stub until the Resend integration lands.
+---
+
+<section id="waitlist" class="bg-slate-50/70 py-20 sm:py-28">
+  <div data-reveal class="mx-auto max-w-2xl px-5 text-center">
+    <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">Get early access</h2>
+    <p class="mt-4 text-muted">Leave your email and we will let you know when Eolian opens up.</p>
+    <form
+      id="waitlist-form"
+      action="/api/waitlist"
+      method="post"
+      class="mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row"
+      novalidate
+    >
+      <label for="wl-email" class="sr-only">
+        Email address
+      </label>
+      <input
+        id="wl-email"
+        name="email"
+        type="email"
+        required
+        autocomplete="email"
+        inputmode="email"
+        placeholder="you@example.com"
+        class="min-h-12 w-full rounded-full border border-line bg-white px-5 text-base outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15"
+      />
+      <button
+        type="submit"
+        class="min-h-12 rounded-full bg-navy px-6 font-medium text-white transition hover:bg-brand-600 active:scale-[0.98] disabled:opacity-60"
+      >
+        Join
+      </button>
+    </form>
+    <p id="wl-status" role="status" class="mt-4 min-h-6 text-sm text-muted"></p>
+    <p class="mt-1 text-xs text-muted/80">
+      Waitlist signup is not live yet: this form is a placeholder.
+    </p>
+  </div>
+</section>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#waitlist-form');
+  const status = document.querySelector<HTMLElement>('#wl-status');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!status) return;
+    const btn = form.querySelector('button');
+    if (!form.checkValidity()) {
+      status.textContent = 'Please enter a valid email address.';
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+      status.textContent = res.ok
+        ? 'Thanks! You are on the list.'
+        : 'Signup is not open yet. Please check back soon.';
+    } catch {
+      status.textContent = 'Something went wrong. Please try again.';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+</script>

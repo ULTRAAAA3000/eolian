@@ -1,0 +1,49 @@
+---
+const items = [
+  {
+    q: 'What is Eolian?',
+    a: 'A cloud CMS with no admin panel. You connect an AI agent over MCP and manage your site by asking it.',
+  },
+  {
+    q: 'Which AI tools work with it?',
+    a: 'Any client that supports the Model Context Protocol, such as Claude or Cursor.',
+  },
+  {
+    q: 'Can I undo a change?',
+    a: 'Yes. Every edit is recorded as a commit, so you can roll back to an earlier version.',
+  },
+  {
+    q: 'Am I locked in?',
+    a: 'No. Your site can be exported as a standard git repository and hosted anywhere.',
+  },
+  { q: 'Is Site Doctor free?', a: 'Yes. Run it on any domain without signing up.' },
+  {
+    q: 'When can I get access?',
+    a: 'Eolian is in early development. Join the waitlist and we will email you when it opens.',
+  },
+];
+---
+
+<section id="faq" class="py-20 sm:py-28">
+  <div class="mx-auto max-w-3xl px-5">
+    <h2 data-reveal class="text-3xl font-semibold tracking-tight sm:text-4xl">
+      Questions
+    </h2>
+    <div class="mt-8 divide-y divide-line border-y border-line">
+      {items.map((it, i) => (
+        <details data-reveal style={`--i:${i}`} class="group py-1">
+          <summary class="flex min-h-14 cursor-pointer items-center justify-between gap-4 text-left text-lg font-medium">
+            {it.q}
+            <span
+              class="faq-icon text-2xl leading-none text-brand-600 transition-transform duration-300"
+              aria-hidden="true"
+            >
+              +
+            </span>
+          </summary>
+          <p class="pb-4 leading-relaxed text-muted">{it.a}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
