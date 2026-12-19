@@ -1,2 +1,15 @@
-// Site Doctor core. Implemented in a separate change.
-export {};
+import { buildReport } from './engine';
+import { observe, type ObserveOptions } from './observe';
+import type { Report } from './types';
+
+export { observe, type ObserveOptions } from './observe';
+export { buildReport, runRules, computeScore } from './engine';
+export { defaultRules } from './rules';
+export { normalizeDomain, InvalidDomainError } from './domain';
+export { isPublicIp, safeFetch, BlockedTargetError } from './ssrf';
+export * from './types';
+
+/** One call: observe the domain and produce the report. */
+export async function diagnose(domain: string, options?: ObserveOptions): Promise<Report> {
+  return buildReport(await observe(domain, options));
+}
