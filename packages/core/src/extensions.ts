@@ -105,7 +105,7 @@ export function createExtensions(db: SqlDatabase, rt: Runtime) {
       .prepare(`DELETE FROM extension_connections WHERE account_id = ?1 AND extension_id = ?2`)
       .bind(accountId, extensionId)
       .run();
-    return (r.meta.changes ?? 0) > 0;
+    return (r.meta?.changes ?? 0) > 0;
   }
 
   return {
