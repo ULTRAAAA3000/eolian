@@ -16,18 +16,33 @@ const { title, eyebrow, heading, signedIn } = Astro.props;
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
   <Header />
   <main>
-    <section class="border-b border-rule">
-      <div class="wrap flex flex-wrap items-end justify-between gap-6 pb-10 pt-10 md:pb-14 md:pt-16">
+    <section class="on-dark relative isolate overflow-hidden bg-night text-paper">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
+        <div class="absolute -right-32 -top-40 h-[28rem] w-[28rem] rounded-full bg-brand/20 blur-[110px]"></div>
+        <div class="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.045)_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"></div>
+        <img
+          src="/logo-mark.svg"
+          alt=""
+          width="512"
+          height="512"
+          class="hero-mark absolute -bottom-20 -right-12 w-[16rem] opacity-[0.13] md:right-10 md:w-[26rem]"
+        />
+      </div>
+      <div class="wrap flex flex-wrap items-end justify-between gap-6 pb-10 pt-10 md:pb-16 md:pt-16">
         <div class="min-w-0">
-          <p class="eyebrow">{eyebrow}</p>
+          <p class="eyebrow anim-rise !text-night-soft break-all">{eyebrow}</p>
           <h1
-            class="display mt-4 break-words text-[2.5rem] sm:text-[3.5rem] md:text-[4.5rem]"
+            class="display anim-rise mt-4 break-words text-[2.75rem] sm:text-[4rem] md:text-[5.5rem]"
+            style="--i:1"
             set:html={heading}
           />
         </div>
         {signedIn && (
           <form method="post" action="/api/auth/signout">
-            <button type="submit" class="btn btn-line">
+            <button
+              type="submit"
+              class="btn border-white/40 text-paper hover:bg-paper hover:text-night"
+            >
               Sign out
             </button>
           </form>

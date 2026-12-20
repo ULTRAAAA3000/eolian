@@ -337,3 +337,36 @@ details[open] .faq-icon {
     animation: none !important;
   }
 }
+
+/* Docs: code copy button and contents marker. */
+.codewrap {
+  position: relative;
+}
+.copy-btn {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: var(--color-night);
+  color: var(--color-paper);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.copy-btn:hover {
+  border-color: var(--color-brand);
+  color: var(--color-brand);
+}
+nav a.toc-active {
+  color: var(--color-ink);
+  box-shadow: inset 2px 0 0 var(--color-brand-deep);
+  padding-left: 0.75rem;
+}
+nav a {
+  transition:
+    padding 0.2s,
+    color 0.2s;
+}

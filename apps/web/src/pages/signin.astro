@@ -19,26 +19,64 @@ const enabled = !!deps?.google;
 ---
 
 <Dash title="Sign in" eyebrow="Account" heading="Sign in <em>to Eolian.</em>">
-  <section class="wrap py-12 md:py-20">
-    {error && (
-      <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
-        {MESSAGES[error] ?? MESSAGES.failed}
-      </p>
-    )}
-    <p class="max-w-[52ch] text-lg leading-snug text-ink-soft">
-      Sites are managed by your AI agent. Signing in lets you see versions, restore an old one and
-      manage what your agents may access.
-    </p>
-    <div class="mt-8">
-      {enabled ? (
-        <a href="/api/auth/google/start" class="btn btn-solid">
-          Continue with Google
-        </a>
-      ) : (
-        <span class="btn btn-line opacity-50" aria-disabled="true">
-          Continue with Google
-        </span>
+  <section class="wrap grid gap-12 py-12 md:grid-cols-12 md:gap-8 md:py-24">
+    <div class="md:col-span-6">
+      {error && (
+        <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+          {MESSAGES[error] ?? MESSAGES.failed}
+        </p>
       )}
+      <p class="max-w-[44ch] text-xl leading-snug">
+        Sites are managed by your AI agent. Signing in is for the rest: seeing versions, restoring
+        an old one and deciding what your agents may touch.
+      </p>
+      <div class="mt-8">
+        {enabled ? (
+          <a href="/api/auth/google/start" class="btn btn-solid">
+            Continue with Google{' '}
+            <span class="arrow" aria-hidden="true">
+              →
+            </span>
+          </a>
+        ) : (
+          <span class="btn btn-line opacity-50" aria-disabled="true">
+            Continue with Google
+          </span>
+        )}
+      </div>
+      <p class="mt-4 max-w-[44ch] text-sm text-ink-soft">
+        No password to create. We only read your name and email from Google.
+      </p>
     </div>
+
+    <figure class="md:col-span-5 md:col-start-8" aria-hidden="true">
+      <div class="on-dark border border-ink bg-night p-5 text-night-soft shadow-[8px_8px_0_0_var(--color-brand)]">
+        <p class="font-mono text-[0.7rem] uppercase tracking-wider">Versions · Corner Bakery</p>
+        <ul class="mt-4 space-y-2.5 font-mono text-[0.8rem]">
+          <li class="flex justify-between gap-3">
+            <span>
+              <span class="text-brand">3b9e2f1</span> Update opening hours
+            </span>
+            <span class="text-night-soft/60">now</span>
+          </li>
+          <li class="flex justify-between gap-3">
+            <span>
+              <span class="text-brand">a41c07d</span> Add price list
+            </span>
+            <span class="text-night-soft/60">1d</span>
+          </li>
+          <li class="flex justify-between gap-3">
+            <span>
+              <span class="text-brand">e9d3b80</span> Translate to German
+            </span>
+            <span class="text-night-soft/60">3d</span>
+          </li>
+        </ul>
+        <p class="mt-5 inline-block border border-brand px-3 py-1.5 text-xs text-brand">
+          ↶ Restore this version
+        </p>
+      </div>
+      <figcaption class="eyebrow mt-3">Illustration, not your data</figcaption>
+    </figure>
   </section>
 </Dash>

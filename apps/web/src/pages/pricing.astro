@@ -32,28 +32,73 @@ const tiers = [
   lede="There is nothing to buy yet. Here is what is free, and what will probably cost money once it exists."
 >
   <section class="py-14 md:py-24">
-    <ul class="wrap grid gap-px border border-ink bg-ink md:grid-cols-3">
+    <ul class="wrap grid gap-5 md:grid-cols-12">
       {tiers.map((t, n) => (
-        <li data-reveal style={`--i:${n}`} class="flex flex-col bg-paper p-6 md:p-8">
-          <span class="tag w-fit text-ink-soft">{t.state}</span>
-          <h2 class="mt-5 font-serif text-4xl leading-none">{t.name}</h2>
-          <p class="mt-3 font-mono text-sm text-brand-deep">{t.price}</p>
-          <p class="mt-4 leading-relaxed text-ink-soft">{t.text}</p>
+        <li
+          data-reveal
+          style={`--i:${n}`}
+          class={`tier flex flex-col p-6 md:p-8 ${
+            n === 0
+              ? 'on-dark bg-night text-paper shadow-[8px_8px_0_0_var(--color-brand)] md:col-span-6 md:row-span-2'
+              : 'border border-ink bg-paper md:col-span-6'
+          }`}
+        >
+          <span class={`tag w-fit ${n === 0 ? '!border-brand !text-brand' : 'text-ink-soft'}`}>
+            {t.state}
+          </span>
+          <h2
+            class={`mt-5 font-serif leading-none ${n === 0 ? 'text-6xl md:text-7xl' : 'text-4xl'}`}
+          >
+            {t.name}
+          </h2>
+          <p class={`mt-3 font-mono text-sm ${n === 0 ? 'text-brand' : 'text-brand-deep'}`}>
+            {t.price}
+          </p>
+          <p
+            class={`mt-4 max-w-[44ch] leading-relaxed ${n === 0 ? 'text-night-soft' : 'text-ink-soft'}`}
+          >
+            {t.text}
+          </p>
+          {n === 0 && (
+            <a
+              href="/doctor"
+              class="btn mt-auto !border-brand bg-brand text-night hover:!bg-paper md:mt-10 md:w-fit"
+            >
+              Try it now{' '}
+              <span class="arrow" aria-hidden="true">
+                →
+              </span>
+            </a>
+          )}
         </li>
       ))}
     </ul>
   </section>
 
   <section class="border-t border-rule py-14 md:py-24">
-    <div class="wrap prose">
-      <h2 class="!mt-0">What we promise about pricing</h2>
-      <ul>
-        <li>Git export stays free. Leaving should never cost anything.</li>
-        <li>The free beta will not turn into a charge without notice.</li>
-        <li>Prices will be published on this page before anyone is asked to pay.</li>
-        <li>No dark patterns: no forced upgrades, no hidden limits.</li>
-      </ul>
-      <p>
+    <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+      <h2 data-reveal class="display text-4xl md:col-span-4 md:text-6xl">
+        What we <em>promise.</em>
+      </h2>
+      <ol class="md:col-span-7 md:col-start-6">
+        {[
+          'Git export stays free. Leaving should never cost anything.',
+          'The free beta will not turn into a charge without notice.',
+          'Prices will be published on this page before anyone is asked to pay.',
+          'No dark patterns: no forced upgrades, no hidden limits.',
+        ].map((t, n) => (
+          <li
+            data-reveal
+            class="grid grid-cols-[2.5rem_1fr] gap-3 border-t border-ink py-5 last:border-b"
+          >
+            <span class="font-serif text-3xl leading-none text-brand-deep">{n + 1}</span>
+            <span class="text-lg leading-snug">{t}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <div class="wrap mt-10">
+      <p class="max-w-[60ch] leading-relaxed text-ink-soft">
         Anything that needs real model usage costs us money, which is why AI features are the part
         that will be paid. The plain CMS part is meant to stay cheap.
       </p>
