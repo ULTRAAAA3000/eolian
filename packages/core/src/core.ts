@@ -314,6 +314,42 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       .first<{ base_commit_id: string | null; rev: number }>();
   }
 
+  /**
+   * Unpublished storage is bounded: a draft may touch at most twice the site's file limit, and the
+   * bytes stored for a site that no published version refers to (open draft plus overwritten or
+   * discarded contents waiting for cleanup) are capped at three times the site size limit. Without
+   * this, one token could fill the bucket with endless draft writes (docs/security-audit.md, F-02).
+   */
+  async function assertDraftRoom(siteId: string, ops: DraftOp[]): Promise<void> {
+    const paths = ops.map((o) => o.path);
+    const total = await db
+      .prepare(`SELECT COUNT(*) AS n FROM draft_files WHERE site_id = ?`)
+      .bind(siteId)
+      .first<{ n: number }>();
+    if ((total?.n ?? 0) + paths.length > limits.maxFiles * 2) {
+      throw new CoreError(
+        'limit',
+        'The draft changes too many files. Publish or discard it before adding more.',
+      );
+    }
+    const incoming = ops.reduce((n, o) => n + ('content' in o ? o.content.byteLength : 0), 0);
+    const stored = await db
+      .prepare(
+        `SELECT COALESCE(SUM(b.size), 0) AS n FROM blobs b
+         WHERE b.site_id = ?1
+           AND NOT EXISTS (SELECT 1 FROM commit_files f JOIN commits c ON c.id = f.commit_id
+                           WHERE c.site_id = ?1 AND f.blob_hash = b.hash)`,
+      )
+      .bind(siteId)
+      .first<{ n: number }>();
+    if ((stored?.n ?? 0) + incoming > limits.maxTotalBytes * 3) {
+      throw new CoreError(
+        'limit',
+        'Too much unpublished content is stored for this site. Publish or discard the draft and try again later.',
+      );
+    }
+  }
+
   async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
     if (!Array.isArray(ops) || ops.length === 0)
       throw new CoreError('invalid', 'No changes given.');
@@ -339,6 +375,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const now = rt.now();
+    await assertDraftRoom(siteId, ops);
 
     // 1. Contents first (idempotent, content-addressed): a crash leaves harmless orphans.
     const prepared: { path: string; hash: string | null; size: number }[] = [];
