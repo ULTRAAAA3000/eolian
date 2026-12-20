@@ -48,3 +48,4 @@ export type {
 } from './admin-directory';
 export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';
 export type { ExtensionConnectionInfo } from './extensions';
+export type { HeadScript } from './head-scripts';

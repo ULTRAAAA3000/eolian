@@ -8,6 +8,7 @@ import { createDomains } from './domains';
 import { createForms } from './forms';
 import { deleteAccountData } from './maintenance';
 import { createExtensions } from './extensions';
+import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
 import { createPasswords } from './passwords';
 import { CoreError } from './errors';
@@ -79,6 +80,13 @@ function slugify(name: string): string {
   return base || 'site';
 }
 
+/** Short, non-cryptographic fingerprint (FNV-1a) for etags. */
+function shortHash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',');
 
 /**
@@ -88,6 +96,8 @@ const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',
 export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
   const { db, blobs } = deps;
   const rt: Runtime = deps.runtime ?? systemRuntime;
+
+  const headScripts = createHeadScripts(db, rt);
 
   async function getSite(siteId: string): Promise<Site> {
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
@@ -655,15 +665,24 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const found = await lookup(siteId, ref, [...cands, '404.html']);
     const hit = cands.map((c) => found.get(c)).find(Boolean);
     if (hit) {
-      const etag = `"${hit.hash.slice(0, 32)}"`;
+      const contentType = contentTypeOf(hit.path);
+      // Extension scripts (cookie banner, ...) go into pages when they are served. The tag changes
+      // the body, so it changes the etag too: a visitor's cached copy must not hide a new banner.
+      const scripts = contentType.startsWith('text/html') ? await headScripts.headScriptsOf(siteId) : [];
+      const etag = `"${hit.hash.slice(0, 32)}${scripts.length ? `-${shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))}` : ''}"`;
       const headers = {
         ...base,
         etag,
-        'content-type': contentTypeOf(hit.path),
+        'content-type': contentType,
         ...(preview ? {} : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' }),
       };
       if (opts.ifNoneMatch === etag) return { status: 304, headers, body: null };
-      return { status: 200, headers, body: await readBlob(siteId, hit.hash) };
+      const raw = await readBlob(siteId, hit.hash);
+      const body =
+        scripts.length && raw.length <= 5_000_000
+          ? new TextEncoder().encode(injectHeadScripts(new TextDecoder().decode(raw), scripts))
+          : raw;
+      return { status: 200, headers, body };
     }
     const nf = found.get('404.html');
     if (nf) {
@@ -748,6 +767,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createForms(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
+    ...headScripts,
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),

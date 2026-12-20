@@ -197,6 +197,7 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM site_tokens WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM site_head_scripts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`UPDATE oauth_grants SET site_id = NULL WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM sites WHERE id = ?1`).bind(id),

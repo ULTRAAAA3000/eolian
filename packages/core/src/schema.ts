@@ -334,6 +334,20 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    id: 12,
+    name: 'site_head_scripts',
+    statements: [
+      // Scripts an extension (cookie banner, ...) has the platform load first in the head of a site's pages.
+      `CREATE TABLE site_head_scripts (
+        site_id TEXT NOT NULL,
+        extension_id TEXT NOT NULL,
+        src TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (site_id, extension_id)
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {
