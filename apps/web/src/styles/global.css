@@ -305,3 +305,35 @@ details[open] .faq-icon {
 .grid > * {
   min-width: 0;
 }
+
+/* Big logo mark in dark page heroes: drifts in once, then sits. */
+@keyframes mark-in {
+  from {
+    opacity: 0;
+    transform: translate3d(40px, 40px, 0) rotate(-6deg);
+  }
+}
+.hero-mark {
+  animation: mark-in 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Ticker band: pure CSS, duplicated track, pauses for reduced motion. */
+@keyframes ticker {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: ticker 38s linear infinite;
+}
+.ticker:hover .ticker-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track,
+  .hero-mark {
+    animation: none !important;
+  }
+}

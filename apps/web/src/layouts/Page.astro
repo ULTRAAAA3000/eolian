@@ -20,21 +20,35 @@ const { title, description, eyebrow, heading, lede, noindex, draft } = Astro.pro
 <Base title={`${title} — Eolian`} description={description} noindex={noindex}>
   <Header />
   <main>
-    <section class="border-b border-rule">
-      <div class="wrap pb-14 pt-12 md:pb-24 md:pt-24">
-        <p class="eyebrow anim-rise">{eyebrow}</p>
+    <section class="on-dark relative isolate overflow-hidden bg-night text-paper">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
+        <div class="absolute -right-32 -top-32 h-[32rem] w-[32rem] rounded-full bg-brand/20 blur-[120px]"></div>
+        <div class="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.045)_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"></div>
+        <img
+          src="/logo-mark.svg"
+          alt=""
+          width="512"
+          height="512"
+          class="hero-mark absolute -bottom-24 -right-16 w-[20rem] opacity-[0.13] md:-bottom-32 md:right-10 md:w-[34rem]"
+        />
+      </div>
+      <div class="wrap pb-16 pt-12 md:pb-28 md:pt-24">
+        <p class="eyebrow anim-rise !text-night-soft">{eyebrow}</p>
         <h1
-          class="display anim-rise mt-5 max-w-[16ch] text-[3.25rem] sm:text-[4.5rem] md:text-[6.5rem]"
+          class="display anim-rise mt-5 max-w-[16ch] text-[3.25rem] sm:text-[4.5rem] md:text-[7rem]"
           style="--i:1"
           set:html={heading}
         />
         {lede && (
-          <p class="anim-rise mt-8 max-w-[46ch] text-lg leading-snug md:text-xl" style="--i:2">
+          <p
+            class="anim-rise mt-8 max-w-[46ch] text-lg leading-snug text-paper/85 md:text-xl"
+            style="--i:2"
+          >
             {lede}
           </p>
         )}
         {draft && (
-          <p class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+          <p class="mt-8 max-w-[60ch] border border-[#e0a040] px-4 py-3 text-sm text-[#e0a040]">
             Draft. This text has not been reviewed by a lawyer yet and will change before launch.
           </p>
         )}
