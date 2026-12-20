@@ -1,0 +1,97 @@
+import type { SqlDatabase } from './ports';
+
+/**
+ * Append-only list of migrations. Never edit an applied one: add a new entry.
+ * Applied by `applyMigrations` (tracked in `schema_migrations`), so a fresh D1 database,
+ * a test database and a local SQLite file all end up identical.
+ */
+export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = [
+  {
+    id: 1,
+    name: 'core',
+    statements: [
+      `CREATE TABLE sites (
+        id TEXT PRIMARY KEY,
+        account_id TEXT,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        brief TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'anonymous' CHECK (status IN ('anonymous','claimed','suspended')),
+        live_commit_id TEXT,
+        commit_seq INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER
+      )`,
+      `CREATE INDEX sites_account ON sites (account_id)`,
+      // One row per version. Rollbacks are commits too (kind = 'rollback'), so history stays linear.
+      `CREATE TABLE commits (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        seq INTEGER NOT NULL,
+        parent_id TEXT,
+        kind TEXT NOT NULL CHECK (kind IN ('publish','rollback')),
+        restored_from TEXT,
+        author TEXT NOT NULL CHECK (author IN ('agent','user','system')),
+        message TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        UNIQUE (site_id, seq)
+      )`,
+      // The manifest of a commit: path -> blob. A snapshot of the whole site.
+      `CREATE TABLE commit_files (
+        commit_id TEXT NOT NULL REFERENCES commits (id),
+        path TEXT NOT NULL,
+        blob_hash TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        PRIMARY KEY (commit_id, path)
+      ) WITHOUT ROWID`,
+      // Blobs are scoped per site on purpose: no cross-tenant dedup (hash-probing oracle).
+      `CREATE TABLE blobs (
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        hash TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (site_id, hash)
+      ) WITHOUT ROWID`,
+      // At most one open draft per site. Overlay model: only changed paths live in draft_files.
+      `CREATE TABLE drafts (
+        site_id TEXT PRIMARY KEY REFERENCES sites (id),
+        base_commit_id TEXT,
+        rev INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      )`,
+      // blob_hash NULL = the path is deleted in the draft.
+      `CREATE TABLE draft_files (
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        path TEXT NOT NULL,
+        blob_hash TEXT,
+        size INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (site_id, path)
+      ) WITHOUT ROWID`,
+    ],
+  },
+];
+
+export async function applyMigrations(db: SqlDatabase): Promise<number[]> {
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS schema_migrations (id INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)`,
+    )
+    .run();
+  const done = new Set(
+    (await db.prepare(`SELECT id FROM schema_migrations`).all<{ id: number }>()).results.map(
+      (r) => r.id,
+    ),
+  );
+  const applied: number[] = [];
+  for (const m of MIGRATIONS) {
+    if (done.has(m.id)) continue;
+    await db.batch([
+      ...m.statements.map((s) => db.prepare(s)),
+      db
+        .prepare(`INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)`)
+        .bind(m.id, m.name, Date.now()),
+    ]);
+    applied.push(m.id);
+  }
+  return applied;
+}

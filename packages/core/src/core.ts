@@ -1,0 +1,637 @@
+import { runChecks, hasBlockers, DEFAULT_LIMITS, type Finding, type Limits } from './checks';
+import { CoreError } from './errors';
+import { blobKey, sha256Hex } from './hash';
+import { validatePath, contentTypeOf } from './paths';
+import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
+import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
+
+const MAX_OPS_PER_WRITE = 100;
+const ANONYMOUS_TTL_MS = 48 * 60 * 60 * 1000;
+const MAX_MESSAGE = 200;
+const MAX_BRIEF = 20_000;
+
+type Ref = 'live' | 'draft';
+
+interface SiteRow {
+  id: string;
+  account_id: string | null;
+  slug: string;
+  name: string;
+  brief: string;
+  status: Site['status'];
+  live_commit_id: string | null;
+  created_at: number;
+  expires_at: number | null;
+}
+interface CommitRow {
+  id: string;
+  site_id: string;
+  seq: number;
+  parent_id: string | null;
+  kind: Commit['kind'];
+  restored_from: string | null;
+  author: Author;
+  message: string;
+  created_at: number;
+}
+const toSite = (r: SiteRow): Site => ({
+  id: r.id,
+  accountId: r.account_id,
+  slug: r.slug,
+  name: r.name,
+  brief: r.brief,
+  status: r.status,
+  liveCommitId: r.live_commit_id,
+  createdAt: r.created_at,
+  expiresAt: r.expires_at,
+});
+const toCommit = (r: CommitRow): Commit => ({
+  id: r.id,
+  siteId: r.site_id,
+  seq: r.seq,
+  parentId: r.parent_id,
+  kind: r.kind,
+  restoredFrom: r.restored_from,
+  author: r.author,
+  message: r.message,
+  createdAt: r.created_at,
+});
+
+function slugify(name: string): string {
+  const base = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30);
+  return base || 'site';
+}
+
+const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',');
+
+/**
+ * The CMS core. Every method takes a siteId: authorization (which sites a caller may touch)
+ * belongs to the layer above (see tools.ts / docs/core-architecture.md).
+ */
+export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
+  const { db, blobs } = deps;
+  const rt: Runtime = deps.runtime ?? systemRuntime;
+
+  async function getSite(siteId: string): Promise<Site> {
+    const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
+    if (!r) throw new CoreError('not_found', 'Site not found.');
+    return toSite(r);
+  }
+
+  async function getSiteBySlug(slug: string): Promise<Site | null> {
+    const r = await db.prepare(`SELECT * FROM sites WHERE slug = ?`).bind(slug).first<SiteRow>();
+    return r ? toSite(r) : null;
+  }
+
+  async function createSite(input: { name: string; accountId?: string }): Promise<Site> {
+    const name = (input.name ?? '').trim();
+    if (!name || name.length > 80)
+      throw new CoreError('invalid', 'Site name must be 1-80 characters.');
+    const now = rt.now();
+    const id = rt.id('site');
+    const anonymous = !input.accountId;
+    // A random suffix keeps slugs unique without a lookup loop and makes them unguessable.
+    const slug = `${slugify(name)}-${rt.id('x').slice(-6)}`;
+    try {
+      await db
+        .prepare(
+          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
+        )
+        .bind(
+          id,
+          input.accountId ?? null,
+          slug,
+          name,
+          anonymous ? 'anonymous' : 'claimed',
+          now,
+          anonymous ? now + ANONYMOUS_TTL_MS : null,
+        )
+        .run();
+    } catch {
+      throw new CoreError('conflict', 'Could not allocate a site address, try again.');
+    }
+    return getSite(id);
+  }
+
+  async function setBrief(siteId: string, brief: string): Promise<void> {
+    if (typeof brief !== 'string' || brief.length > MAX_BRIEF) {
+      throw new CoreError('invalid', `Brief must be text up to ${MAX_BRIEF} characters.`);
+    }
+    await getSite(siteId);
+    await db.prepare(`UPDATE sites SET brief = ? WHERE id = ?`).bind(brief, siteId).run();
+  }
+
+  // ---- manifests ----------------------------------------------------------------------------
+
+  /** SQL producing (path, blob_hash, size) of the draft overlay applied on its base commit. */
+  const DRAFT_MANIFEST_SQL = `
+    SELECT path, blob_hash, size FROM draft_files WHERE site_id = ?1 AND blob_hash IS NOT NULL
+    UNION ALL
+    SELECT cf.path, cf.blob_hash, cf.size FROM commit_files cf
+      WHERE cf.commit_id = (SELECT base_commit_id FROM drafts WHERE site_id = ?1)
+        AND cf.path NOT IN (SELECT path FROM draft_files WHERE site_id = ?1)`;
+
+  async function manifest(siteId: string, ref: Ref): Promise<FileEntry[]> {
+    const rows =
+      ref === 'draft'
+        ? (
+            await db
+              .prepare(`SELECT * FROM (${DRAFT_MANIFEST_SQL}) ORDER BY path`)
+              .bind(siteId)
+              .all<{ path: string; blob_hash: string; size: number }>()
+          ).results
+        : (
+            await db
+              .prepare(
+                `SELECT path, blob_hash, size FROM commit_files
+                 WHERE commit_id = (SELECT live_commit_id FROM sites WHERE id = ?) ORDER BY path`,
+              )
+              .bind(siteId)
+              .all<{ path: string; blob_hash: string; size: number }>()
+          ).results;
+    return rows.map((r) => ({ path: r.path, hash: r.blob_hash, size: r.size }));
+  }
+
+  /** Files of the live version, or of the open draft (falls back to live when there is none). */
+  async function listFiles(siteId: string, ref: Ref = 'live'): Promise<FileEntry[]> {
+    await getSite(siteId);
+    if (ref === 'draft' && (await draftRow(siteId))) return manifest(siteId, 'draft');
+    return manifest(siteId, 'live');
+  }
+
+  /** Look up a few paths in one query, honouring the draft overlay for ref = draft. */
+  async function lookup(
+    siteId: string,
+    ref: Ref,
+    paths: string[],
+  ): Promise<Map<string, FileEntry>> {
+    const out = new Map<string, FileEntry>();
+    if (paths.length === 0) return out;
+    const inList = placeholders(paths.length);
+    type Row = { path: string; blob_hash: string | null; size: number };
+    const draft = ref === 'draft' && (await draftRow(siteId));
+    const tombstoned = new Set<string>();
+    if (draft) {
+      const rows = (
+        await db
+          .prepare(
+            `SELECT path, blob_hash, size FROM draft_files WHERE site_id = ? AND path IN (${inList})`,
+          )
+          .bind(siteId, ...paths)
+          .all<Row>()
+      ).results;
+      for (const r of rows) {
+        if (r.blob_hash) out.set(r.path, { path: r.path, hash: r.blob_hash, size: r.size });
+        else tombstoned.add(r.path);
+      }
+    }
+    const baseId = draft
+      ? draft.base_commit_id
+      : ((
+          await db
+            .prepare(`SELECT live_commit_id AS c FROM sites WHERE id = ?`)
+            .bind(siteId)
+            .first<{ c: string | null }>()
+        )?.c ?? null);
+    if (baseId) {
+      const rows = (
+        await db
+          .prepare(
+            `SELECT path, blob_hash, size FROM commit_files WHERE commit_id = ? AND path IN (${inList})`,
+          )
+          .bind(baseId, ...paths)
+          .all<Row>()
+      ).results;
+      for (const r of rows) {
+        if (!out.has(r.path) && !tombstoned.has(r.path) && r.blob_hash) {
+          out.set(r.path, { path: r.path, hash: r.blob_hash, size: r.size });
+        }
+      }
+    }
+    return out;
+  }
+
+  async function readBlob(siteId: string, hash: string): Promise<Uint8Array> {
+    const b = await blobs.get(blobKey(siteId, hash));
+    if (!b) throw new CoreError('conflict', `Stored content for ${hash.slice(0, 8)} is missing.`);
+    return b;
+  }
+
+  async function readFile(siteId: string, path: string, ref: Ref = 'live'): Promise<Uint8Array> {
+    const bad = validatePath(path);
+    if (bad) throw new CoreError('invalid', bad);
+    await getSite(siteId);
+    const e = (await lookup(siteId, ref, [path])).get(path);
+    if (!e) throw new CoreError('not_found', `No file at "${path}".`);
+    return readBlob(siteId, e.hash);
+  }
+
+  // ---- drafts -------------------------------------------------------------------------------
+
+  async function draftRow(siteId: string) {
+    return db
+      .prepare(`SELECT base_commit_id, rev FROM drafts WHERE site_id = ?`)
+      .bind(siteId)
+      .first<{ base_commit_id: string | null; rev: number }>();
+  }
+
+  async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
+    if (!Array.isArray(ops) || ops.length === 0)
+      throw new CoreError('invalid', 'No changes given.');
+    if (ops.length > MAX_OPS_PER_WRITE) {
+      throw new CoreError(
+        'limit',
+        `At most ${MAX_OPS_PER_WRITE} files per call; split the change.`,
+      );
+    }
+    const seen = new Set<string>();
+    for (const op of ops) {
+      const bad = validatePath(op.path);
+      if (bad) throw new CoreError('invalid', `${op.path}: ${bad}`);
+      if (seen.has(op.path)) throw new CoreError('invalid', `${op.path}: listed twice.`);
+      seen.add(op.path);
+      if ('content' in op && op.content.byteLength > limits.maxFileBytes) {
+        throw new CoreError(
+          'limit',
+          `${op.path}: ${op.content.byteLength} bytes exceeds the ${limits.maxFileBytes} byte file limit.`,
+        );
+      }
+    }
+    const site = await getSite(siteId);
+    if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    const now = rt.now();
+
+    // 1. Contents first (idempotent, content-addressed): a crash leaves harmless orphans.
+    const prepared: { path: string; hash: string | null; size: number }[] = [];
+    for (const op of ops) {
+      if ('delete' in op) {
+        prepared.push({ path: op.path, hash: null, size: 0 });
+        continue;
+      }
+      const hash = await sha256Hex(op.content);
+      await blobs.put(blobKey(siteId, hash), op.content);
+      prepared.push({ path: op.path, hash, size: op.content.byteLength });
+    }
+
+    // 2. Metadata in one transaction.
+    const st: SqlStatement[] = [
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO drafts (site_id, base_commit_id, rev, updated_at)
+           SELECT id, live_commit_id, 0, ? FROM sites WHERE id = ?`,
+        )
+        .bind(now, siteId),
+    ];
+    for (const p of prepared) {
+      if (p.hash) {
+        st.push(
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO blobs (site_id, hash, size, created_at) VALUES (?,?,?,?)`,
+            )
+            .bind(siteId, p.hash, p.size, now),
+        );
+      }
+      st.push(
+        db
+          .prepare(
+            `INSERT OR REPLACE INTO draft_files (site_id, path, blob_hash, size) VALUES (?,?,?,?)`,
+          )
+          .bind(siteId, p.path, p.hash, p.size),
+      );
+    }
+    st.push(
+      db
+        .prepare(`UPDATE drafts SET rev = rev + 1, updated_at = ? WHERE site_id = ?`)
+        .bind(now, siteId),
+    );
+    await db.batch(st);
+    const d = await draftRow(siteId);
+    return { rev: d?.rev ?? 0 };
+  }
+
+  async function draftStatus(siteId: string): Promise<DraftStatus> {
+    const site = await getSite(siteId);
+    const d = await draftRow(siteId);
+    if (!d) return { exists: false, rev: 0, stale: false, changes: [] };
+    const rows = (
+      await db
+        .prepare(
+          `SELECT df.path AS path, df.blob_hash AS new_hash, cf.blob_hash AS old_hash
+           FROM draft_files df
+           LEFT JOIN commit_files cf ON cf.commit_id = ?1 AND cf.path = df.path
+           WHERE df.site_id = ?2 ORDER BY df.path`,
+        )
+        .bind(d.base_commit_id, siteId)
+        .all<{ path: string; new_hash: string | null; old_hash: string | null }>()
+    ).results;
+    const changes: DraftStatus['changes'] = [];
+    for (const r of rows) {
+      if (!r.new_hash) {
+        if (r.old_hash) changes.push({ path: r.path, change: 'deleted' });
+      } else if (!r.old_hash) changes.push({ path: r.path, change: 'added' });
+      else if (r.old_hash !== r.new_hash) changes.push({ path: r.path, change: 'modified' });
+    }
+    return { exists: true, rev: d.rev, stale: d.base_commit_id !== site.liveCommitId, changes };
+  }
+
+  /** Throw away the open draft. Contents stay in storage (shared by hash) until a GC pass. */
+  async function discardDraft(siteId: string): Promise<void> {
+    await getSite(siteId);
+    await db.batch([
+      db.prepare(`DELETE FROM draft_files WHERE site_id = ?`).bind(siteId),
+      db.prepare(`DELETE FROM drafts WHERE site_id = ?`).bind(siteId),
+    ]);
+  }
+
+  /** Re-apply the draft's changes on top of the current live version. */
+  async function rebaseDraft(siteId: string): Promise<void> {
+    const site = await getSite(siteId);
+    if (!(await draftRow(siteId))) throw new CoreError('not_found', 'There is no open draft.');
+    await db
+      .prepare(
+        `UPDATE drafts SET base_commit_id = ?, rev = rev + 1, updated_at = ? WHERE site_id = ?`,
+      )
+      .bind(site.liveCommitId, rt.now(), siteId)
+      .run();
+  }
+
+  async function checkFilesOf(siteId: string, entries: FileEntry[]) {
+    return entries.map((e) => ({
+      path: e.path,
+      size: e.size,
+      bytes: () => readBlob(siteId, e.hash),
+    }));
+  }
+
+  /** Run the publish checks against the draft (or live when there is no draft). */
+  async function checkDraft(siteId: string): Promise<Finding[]> {
+    const entries = await listFiles(siteId, 'draft');
+    return runChecks(await checkFilesOf(siteId, entries), limits);
+  }
+
+  // ---- commits ------------------------------------------------------------------------------
+
+  /** A UNIQUE(site_id, seq) clash means another writer won the race: report it as a conflict. */
+  async function batchOrConflict(statements: SqlStatement[]) {
+    try {
+      return await db.batch(statements);
+    } catch (e) {
+      if (/unique|constraint/i.test(String(e))) {
+        throw new CoreError(
+          'conflict',
+          'The site changed while saving. Nothing was changed; try again.',
+        );
+      }
+      throw e;
+    }
+  }
+
+  function validMessage(message: string): string {
+    const m = (message ?? '').trim();
+    if (!m || m.length > MAX_MESSAGE) {
+      throw new CoreError(
+        'invalid',
+        `Commit message must be 1-${MAX_MESSAGE} characters, in plain words.`,
+      );
+    }
+    return m;
+  }
+
+  /**
+   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
+   * and moves the live pointer. If anything changed concurrently the pointer does not move.
+   */
+  async function publish(
+    siteId: string,
+    input: { message: string; author?: Author },
+  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+    const message = validMessage(input.message);
+    const site = await getSite(siteId);
+    if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    const d = await draftRow(siteId);
+    if (!d) throw new CoreError('invalid', 'There is nothing to publish: no open draft.');
+    if (d.base_commit_id !== site.liveCommitId) {
+      throw new CoreError(
+        'conflict',
+        'The live version changed after this draft was started. Call draft rebase to apply the draft on top of it, or discard the draft.',
+      );
+    }
+    const entries = await manifest(siteId, 'draft');
+    if (entries.length === 0) throw new CoreError('invalid', 'The site would be empty.');
+    const findings = await runChecks(await checkFilesOf(siteId, entries), limits);
+    if (hasBlockers(findings)) {
+      throw new CoreError(
+        'blocked',
+        'Publishing is blocked by failed checks. Fix them in the draft and publish again.',
+        findings,
+      );
+    }
+
+    const id = rt.id('c');
+    const now = rt.now();
+    const ok = `EXISTS (SELECT 1 FROM commits WHERE id = ?)`;
+    const results = await batchOrConflict([
+      db
+        .prepare(
+          `INSERT INTO commits (id, site_id, seq, parent_id, kind, author, message, created_at)
+           SELECT ?1, id, commit_seq + 1, live_commit_id, 'publish', ?2, ?3, ?4 FROM sites
+           WHERE id = ?5 AND live_commit_id IS ?6
+             AND EXISTS (SELECT 1 FROM drafts WHERE site_id = ?5 AND rev = ?7)`,
+        )
+        .bind(id, input.author ?? 'agent', message, now, siteId, site.liveCommitId, d.rev),
+      db
+        .prepare(
+          `INSERT INTO commit_files (commit_id, path, blob_hash, size)
+           SELECT ?1, path, blob_hash, size FROM (${DRAFT_MANIFEST_SQL.replaceAll('?1', '?2')}) WHERE ${ok.replace('?', '?1')}`,
+        )
+        .bind(id, siteId),
+      db
+        .prepare(
+          `UPDATE sites SET live_commit_id = ?1, commit_seq = commit_seq + 1 WHERE id = ?2 AND ${ok.replace('?', '?1')}`,
+        )
+        .bind(id, siteId),
+      db
+        .prepare(`DELETE FROM draft_files WHERE site_id = ?2 AND ${ok.replace('?', '?1')}`)
+        .bind(id, siteId),
+      db
+        .prepare(`DELETE FROM drafts WHERE site_id = ?2 AND ${ok.replace('?', '?1')}`)
+        .bind(id, siteId),
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+      throw new CoreError(
+        'conflict',
+        'The site or its draft changed while publishing. Nothing was published; try again.',
+      );
+    }
+    const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
+    return { commit: toCommit(row!), warnings: findings };
+  }
+
+  async function history(
+    siteId: string,
+    opts: { limit?: number; beforeSeq?: number } = {},
+  ): Promise<{ commits: (Commit & { isLive: boolean })[]; hasMore: boolean }> {
+    const site = await getSite(siteId);
+    const limit = Math.min(Math.max(opts.limit ?? 20, 1), 50);
+    const rows = (
+      await db
+        .prepare(`SELECT * FROM commits WHERE site_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`)
+        .bind(siteId, opts.beforeSeq ?? Number.MAX_SAFE_INTEGER, limit + 1)
+        .all<CommitRow>()
+    ).results;
+    return {
+      commits: rows
+        .slice(0, limit)
+        .map((r) => ({ ...toCommit(r), isLive: r.id === site.liveCommitId })),
+      hasMore: rows.length > limit,
+    };
+  }
+
+  /**
+   * Restore an earlier version. Creates a new commit with the old manifest (no file is copied),
+   * so history stays linear and a rollback can itself be rolled back.
+   */
+  async function rollback(
+    siteId: string,
+    input: { toCommitId: string; message?: string; author?: Author },
+  ): Promise<Commit> {
+    const site = await getSite(siteId);
+    if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    const target = await db
+      .prepare(`SELECT * FROM commits WHERE id = ? AND site_id = ?`)
+      .bind(input.toCommitId, siteId)
+      .first<CommitRow>();
+    if (!target) throw new CoreError('not_found', 'No such version on this site.');
+    if (target.id === site.liveCommitId)
+      throw new CoreError('invalid', 'That version is already live.');
+    const message = validMessage(input.message ?? `Restored version ${target.seq}`);
+    const id = rt.id('c');
+    const now = rt.now();
+    const ok = `EXISTS (SELECT 1 FROM commits WHERE id = ?1)`;
+    const results = await batchOrConflict([
+      db
+        .prepare(
+          `INSERT INTO commits (id, site_id, seq, parent_id, kind, restored_from, author, message, created_at)
+           SELECT ?1, id, commit_seq + 1, live_commit_id, 'rollback', ?2, ?3, ?4, ?5 FROM sites
+           WHERE id = ?6 AND live_commit_id IS ?7`,
+        )
+        .bind(id, target.id, input.author ?? 'agent', message, now, siteId, site.liveCommitId),
+      db
+        .prepare(
+          `INSERT INTO commit_files (commit_id, path, blob_hash, size)
+           SELECT ?1, path, blob_hash, size FROM commit_files WHERE commit_id = ?2 AND ${ok}`,
+        )
+        .bind(id, target.id),
+      db
+        .prepare(
+          `UPDATE sites SET live_commit_id = ?1, commit_seq = commit_seq + 1 WHERE id = ?2 AND ${ok}`,
+        )
+        .bind(id, siteId),
+    ]);
+    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+      throw new CoreError(
+        'conflict',
+        'The live version changed while restoring. Nothing was changed; try again.',
+      );
+    }
+    const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
+    return toCommit(row!);
+  }
+
+  // ---- serving ------------------------------------------------------------------------------
+
+  /** Candidate site paths for a request path, in priority order. */
+  function candidates(requestPath: string): string[] {
+    let p = requestPath;
+    try {
+      p = decodeURIComponent(p);
+    } catch {
+      return [];
+    }
+    p = p.replace(/^\/+/, '');
+    if (p === '') return ['index.html'];
+    if (p.endsWith('/')) return [`${p}index.html`];
+    const last = p.slice(p.lastIndexOf('/') + 1);
+    return last.includes('.') ? [p] : [p, `${p}.html`, `${p}/index.html`];
+  }
+
+  async function serve(
+    siteId: string,
+    requestPath: string,
+    opts: { ref?: Ref; ifNoneMatch?: string | null } = {},
+  ): Promise<{
+    status: 200 | 304 | 404;
+    headers: Record<string, string>;
+    body: Uint8Array | null;
+  }> {
+    const ref = opts.ref ?? 'live';
+    const preview = ref === 'draft';
+    const base: Record<string, string> = {
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'strict-origin-when-cross-origin',
+      ...(preview ? { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } : {}),
+    };
+    const cands = candidates(requestPath).filter((c) => validatePath(c) === null);
+    const found = await lookup(siteId, ref, [...cands, '404.html']);
+    const hit = cands.map((c) => found.get(c)).find(Boolean);
+    if (hit) {
+      const etag = `"${hit.hash.slice(0, 32)}"`;
+      const headers = {
+        ...base,
+        etag,
+        'content-type': contentTypeOf(hit.path),
+        ...(preview ? {} : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' }),
+      };
+      if (opts.ifNoneMatch === etag) return { status: 304, headers, body: null };
+      return { status: 200, headers, body: await readBlob(siteId, hit.hash) };
+    }
+    const nf = found.get('404.html');
+    if (nf) {
+      return {
+        status: 404,
+        headers: {
+          ...base,
+          'content-type': contentTypeOf('404.html'),
+          'cache-control': 'no-store',
+        },
+        body: await readBlob(siteId, nf.hash),
+      };
+    }
+    return {
+      status: 404,
+      headers: {
+        ...base,
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+      body: new TextEncoder().encode('Not found'),
+    };
+  }
+
+  return {
+    createSite,
+    getSite,
+    getSiteBySlug,
+    setBrief,
+    listFiles,
+    readFile,
+    writeDraft,
+    draftStatus,
+    discardDraft,
+    rebaseDraft,
+    checkDraft,
+    publish,
+    history,
+    rollback,
+    serve,
+  };
+}
+
+export type Core = ReturnType<typeof createCore>;

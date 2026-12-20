@@ -1,0 +1,263 @@
+import { describe, expect, it } from 'vitest';
+import type { CoreError } from '../src';
+import { PAGE, dec, enc, setup } from './helpers';
+
+async function siteWithHome() {
+  const s = await setup();
+  const site = await s.core.createSite({ name: 'Blue Door Café', accountId: 'acc_1' });
+  await s.core.writeDraft(site.id, [
+    {
+      path: 'index.html',
+      content: enc(
+        PAGE('Home', '<a href="/about">About</a><link rel="stylesheet" href="style.css">'),
+      ),
+    },
+    { path: 'about.html', content: enc(PAGE('About')) },
+    { path: 'style.css', content: enc('body{background:url(bg.png)}') },
+    { path: 'bg.png', content: new Uint8Array([1, 2, 3]) },
+    { path: 'site.json', content: enc('{"name":"Blue Door"}') },
+  ]);
+  return { ...s, site };
+}
+
+describe('sites', () => {
+  it('creates claimed and anonymous sites with unique slugs', async () => {
+    const { core } = await setup();
+    const a = await core.createSite({ name: 'Blue Door Café', accountId: 'acc' });
+    const b = await core.createSite({ name: 'Blue Door Café' });
+    expect(a.slug).toMatch(/^blue-door-cafe-[0-9a-f]{6}$/);
+    expect(a.slug).not.toBe(b.slug);
+    expect(a.status).toBe('claimed');
+    expect(a.expiresAt).toBeNull();
+    expect(b.status).toBe('anonymous');
+    expect(b.expiresAt).toBeGreaterThan(b.createdAt);
+    await expect(core.createSite({ name: '  ' })).rejects.toMatchObject({ code: 'invalid' });
+  });
+});
+
+describe('draft and publish', () => {
+  it('keeps live untouched until publish, then serves the new version', async () => {
+    const { core, site } = await siteWithHome();
+    expect(await core.listFiles(site.id, 'live')).toEqual([]);
+    expect((await core.serve(site.id, '/')).status).toBe(404);
+    expect((await core.serve(site.id, '/', { ref: 'draft' })).status).toBe(200);
+
+    const { commit, warnings } = await core.publish(site.id, { message: 'First version' });
+    expect(commit.seq).toBe(1);
+    expect(commit.parentId).toBeNull();
+    expect(warnings).toEqual([]);
+    expect((await core.getSite(site.id)).liveCommitId).toBe(commit.id);
+    expect(dec((await core.serve(site.id, '/')).body!)).toContain('<title>Home</title>');
+    expect((await core.draftStatus(site.id)).exists).toBe(false);
+  });
+
+  it('applies the draft as an overlay on the previous version', async () => {
+    const { core, site } = await siteWithHome();
+    await core.publish(site.id, { message: 'v1' });
+    await core.writeDraft(site.id, [
+      { path: 'about.html', content: enc(PAGE('About us')) },
+      { path: 'bg.png', delete: true },
+    ]);
+    await core.writeDraft(site.id, [{ path: 'style.css', content: enc('body{color:red}') }]);
+    const st = await core.draftStatus(site.id);
+    expect(st.changes).toEqual([
+      { path: 'about.html', change: 'modified' },
+      { path: 'bg.png', change: 'deleted' },
+      { path: 'style.css', change: 'modified' },
+    ]);
+    // reading the draft sees the overlay, live still sees v1
+    expect(dec(await core.readFile(site.id, 'about.html', 'draft'))).toContain('About us');
+    expect(dec(await core.readFile(site.id, 'about.html', 'live'))).not.toContain('About us');
+    const v2 = await core.publish(site.id, { message: 'Renamed About' });
+    expect(v2.commit.seq).toBe(2);
+    expect((await core.listFiles(site.id)).map((f) => f.path)).toEqual([
+      'about.html',
+      'index.html',
+      'site.json',
+      'style.css',
+    ]);
+  });
+
+  it('refuses to publish without a draft or an empty site, and validates the message', async () => {
+    const { core, site } = await siteWithHome();
+    await expect(core.publish(site.id, { message: '  ' })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+    await core.publish(site.id, { message: 'v1' });
+    await expect(core.publish(site.id, { message: 'again' })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+    await core.writeDraft(
+      site.id,
+      ['index.html', 'about.html', 'style.css', 'bg.png', 'site.json'].map((path) => ({
+        path,
+        delete: true as const,
+      })),
+    );
+    await expect(core.publish(site.id, { message: 'wipe' })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+  });
+
+  it('blocks publishing on failed checks and reports them', async () => {
+    const { core, site } = await siteWithHome();
+    await core.writeDraft(site.id, [
+      { path: 'secret.txt', content: enc('key: ' + 'AKIA' + 'ABCDEFGHIJKLMNOP') },
+      { path: 'index.html', content: enc(PAGE('Home', '<a href="/missing">x</a>')) },
+    ]);
+    const err = (await core.publish(site.id, { message: 'try' }).catch((e) => e)) as CoreError;
+    expect(err.code).toBe('blocked');
+    expect(err.findings?.map((f) => f.code)).toEqual(expect.arrayContaining(['C-001', 'C-003']));
+    expect((await core.getSite(site.id)).liveCommitId).toBeNull();
+    // fixing the draft unblocks it
+    await core.writeDraft(site.id, [
+      { path: 'secret.txt', delete: true },
+      { path: 'index.html', content: enc(PAGE('Home')) },
+    ]);
+    // about.html etc. still reference nothing broken
+    const { commit } = await core.publish(site.id, { message: 'fixed' });
+    expect(commit.seq).toBe(1);
+  });
+
+  it('detects a stale draft after live moved, and rebase fixes it', async () => {
+    const { core, site } = await siteWithHome();
+    const v1 = (await core.publish(site.id, { message: 'v1' })).commit;
+    await core.writeDraft(site.id, [{ path: 'about.html', content: enc(PAGE('B')) }]);
+    await core.writeDraft(site.id, [{ path: 'style.css', content: enc('a{}') }]);
+    // somebody else publishes in between (second writer is simulated through a new draft+publish)
+    // -> emulate by rolling back to v1 after publishing v2 from a second state
+    await core.publish(site.id, { message: 'v2' });
+    await core.writeDraft(site.id, [{ path: 'about.html', content: enc(PAGE('C')) }]);
+    await core.rollback(site.id, { toCommitId: v1.id });
+    expect((await core.draftStatus(site.id)).stale).toBe(true);
+    await expect(core.publish(site.id, { message: 'x' })).rejects.toMatchObject({
+      code: 'conflict',
+    });
+    await core.rebaseDraft(site.id);
+    expect((await core.draftStatus(site.id)).stale).toBe(false);
+    expect((await core.publish(site.id, { message: 'x' })).commit.seq).toBe(4);
+  });
+
+  it('does not move live when a draft changes during publish (CAS on rev)', async () => {
+    const { core, site, db } = await siteWithHome();
+    // Simulate a concurrent writer by bumping the draft rev between check and commit.
+    const realBatch = db.batch.bind(db);
+    db.batch = async (list) => {
+      await db.prepare(`UPDATE drafts SET rev = rev + 1 WHERE site_id = ?`).bind(site.id).run();
+      return realBatch(list);
+    };
+    await expect(core.publish(site.id, { message: 'race' })).rejects.toMatchObject({
+      code: 'conflict',
+    });
+    expect((await core.getSite(site.id)).liveCommitId).toBeNull();
+    expect((await core.history(site.id)).commits).toEqual([]);
+  });
+
+  it('discards a draft without touching live', async () => {
+    const { core, site } = await siteWithHome();
+    await core.publish(site.id, { message: 'v1' });
+    await core.writeDraft(site.id, [{ path: 'about.html', content: enc(PAGE('Z')) }]);
+    await core.discardDraft(site.id);
+    expect((await core.draftStatus(site.id)).exists).toBe(false);
+    expect(dec(await core.readFile(site.id, 'about.html'))).toContain('<title>About</title>');
+  });
+});
+
+describe('history and rollback', () => {
+  it('records versions, restores an old one as a new commit, and can undo it', async () => {
+    const { core, site } = await siteWithHome();
+    const v1 = (await core.publish(site.id, { message: 'v1' })).commit;
+    await core.writeDraft(site.id, [{ path: 'about.html', content: enc(PAGE('About v2')) }]);
+    const v2 = (await core.publish(site.id, { message: 'v2' })).commit;
+    expect(v2.parentId).toBe(v1.id);
+
+    const r = await core.rollback(site.id, { toCommitId: v1.id });
+    expect(r).toMatchObject({ seq: 3, kind: 'rollback', restoredFrom: v1.id, parentId: v2.id });
+    expect(dec(await core.readFile(site.id, 'about.html'))).toContain('<title>About</title>');
+
+    const h = await core.history(site.id);
+    expect(h.commits.map((c) => [c.seq, c.isLive])).toEqual([
+      [3, true],
+      [2, false],
+      [1, false],
+    ]);
+
+    await core.rollback(site.id, { toCommitId: v2.id }); // undo the rollback
+    expect(dec(await core.readFile(site.id, 'about.html'))).toContain('About v2');
+    expect((await core.history(site.id, { limit: 2 })).hasMore).toBe(true);
+  });
+
+  it('rejects rolling back to the live or a foreign version', async () => {
+    const { core, site } = await siteWithHome();
+    const v1 = (await core.publish(site.id, { message: 'v1' })).commit;
+    await expect(core.rollback(site.id, { toCommitId: v1.id })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+    const other = await core.createSite({ name: 'Other', accountId: 'a' });
+    await expect(core.rollback(other.id, { toCommitId: v1.id })).rejects.toMatchObject({
+      code: 'not_found',
+    });
+  });
+});
+
+describe('storage', () => {
+  it('stores identical content once per site and never shares across sites', async () => {
+    const { core, blobs, site } = await siteWithHome();
+    const other = await core.createSite({ name: 'Other', accountId: 'a' });
+    await core.writeDraft(site.id, [{ path: 'copy.html', content: enc(PAGE('About')) }]); // same as about.html
+    const keys = [...blobs.map.keys()];
+    expect(keys.filter((k) => k.startsWith(`sites/${site.id}/`)).length).toBe(5); // 5 distinct contents
+    await core.writeDraft(other.id, [{ path: 'index.html', content: enc(PAGE('About')) }]);
+    expect([...blobs.map.keys()].filter((k) => k.startsWith(`sites/${other.id}/`)).length).toBe(1);
+  });
+
+  it('validates paths and sizes on write', async () => {
+    const { core, site } = await siteWithHome();
+    for (const path of ['../x.html', '/abs.html', 'a//b.html', '.env', 'dir/', 'a\\b.html', '']) {
+      await expect(core.writeDraft(site.id, [{ path, content: enc('x') }])).rejects.toMatchObject({
+        code: 'invalid',
+      });
+    }
+    await expect(
+      core.writeDraft(site.id, [{ path: '.well-known/security.txt', content: enc('x') }]),
+    ).resolves.toBeDefined();
+    await expect(
+      core.writeDraft(site.id, [{ path: 'big.bin', content: new Uint8Array(5 * 1024 * 1024 + 1) }]),
+    ).rejects.toMatchObject({ code: 'limit' });
+    await expect(
+      core.writeDraft(site.id, [
+        { path: 'a.html', content: enc('x') },
+        { path: 'a.html', content: enc('y') },
+      ]),
+    ).rejects.toMatchObject({ code: 'invalid' });
+  });
+});
+
+describe('serve', () => {
+  it('resolves clean URLs, 404 page, etags and preview headers', async () => {
+    const { core, site } = await siteWithHome();
+    await core.writeDraft(site.id, [
+      { path: '404.html', content: enc(PAGE('Nope')) },
+      { path: 'blog/index.html', content: enc(PAGE('Blog')) },
+    ]);
+    await core.publish(site.id, { message: 'v1' });
+    const t = async (p: string) => dec((await core.serve(site.id, p)).body!);
+    expect(await t('/about')).toContain('<title>About</title>');
+    expect(await t('/about.html')).toContain('<title>About</title>');
+    expect(await t('/blog/')).toContain('<title>Blog</title>');
+    expect(await t('/blog')).toContain('<title>Blog</title>');
+    const css = await core.serve(site.id, '/style.css');
+    expect(css.headers['content-type']).toBe('text/css; charset=utf-8');
+    expect(css.headers['x-content-type-options']).toBe('nosniff');
+    const again = await core.serve(site.id, '/style.css', { ifNoneMatch: css.headers.etag });
+    expect(again).toMatchObject({ status: 304, body: null });
+    const miss = await core.serve(site.id, '/nope');
+    expect(miss.status).toBe(404);
+    expect(dec(miss.body!)).toContain('<title>Nope</title>');
+    expect((await core.serve(site.id, '/%2e%2e/secret')).status).toBe(404);
+    await core.writeDraft(site.id, [{ path: 'about.html', content: enc(PAGE('Draft')) }]);
+    const pv = await core.serve(site.id, '/about', { ref: 'draft' });
+    expect(pv.headers['x-robots-tag']).toBe('noindex');
+    expect(dec(pv.body!)).toContain('Draft');
+  });
+});

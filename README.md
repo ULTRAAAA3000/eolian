@@ -8,7 +8,8 @@ Production domain: [eolian.app](https://eolian.app).
 | Path              | Description                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `apps/web`        | Astro site (TypeScript, Tailwind CSS v4) deployed to Cloudflare Workers. Static pages plus server routes under `/api`. |
-| `packages/doctor` | Site Doctor core library (checks, rules). Stub for now.                                                                |
+| `packages/doctor` | Site Doctor core library (checks, rules).                                                                              |
+| `packages/core`   | CMS core: sites, drafts, commits, publish checks, rollback, agent tool layer. See `docs/core-architecture.md`.         |
 
 ## Requirements
 
