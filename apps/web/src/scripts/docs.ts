@@ -43,3 +43,5 @@ if (targets.length && 'IntersectionObserver' in window) {
   );
   targets.forEach((t) => io.observe(t));
 }
+
+export {};
