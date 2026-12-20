@@ -17,7 +17,8 @@ if (!account) return Astro.redirect('/signin');
 import { isSameOrigin } from '../../lib/auth/cookies';
 
 if (Astro.request.method === 'POST') {
-  if (!isSameOrigin(Astro.request, deps.origin)) return new Response('Forbidden', { status: 403 });
+  if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
+    return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
   if (form.get('action') === 'delete-account') {
     if (
@@ -44,7 +45,7 @@ if (Astro.request.method === 'POST') {
       });
       if (r) {
         const mail = renderResetEmail({
-          url: `${deps.origin}/reset?token=${encodeURIComponent(r.token)}`,
+          url: `${deps.dash ?? deps.origin}/reset?token=${encodeURIComponent(r.token)}`,
           siteUrl: deps.origin,
         });
         await deps.password.mailer.send({

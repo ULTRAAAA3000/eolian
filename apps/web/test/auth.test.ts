@@ -258,3 +258,20 @@ describe('sign-in flow', () => {
     expect(await accountFromRequest(new Request(ORIGIN, { headers: { cookie } }), core)).toBeNull();
   });
 });
+
+describe('account origin', () => {
+  it('sends Google back to the dash origin and scopes the cookie to it', async () => {
+    const { deps } = await world({ dash: 'https://dash.eolian.test' });
+    const res = await startSignIn(
+      new Request('https://dash.eolian.test/api/auth/google/start'),
+      deps,
+    );
+    const to = new URL(res.headers.get('location')!);
+    expect(to.searchParams.get('redirect_uri')).toBe(
+      'https://dash.eolian.test/api/auth/google/callback',
+    );
+    const cookie = res.headers.getSetCookie().join(';');
+    expect(cookie).toMatch(/Secure/);
+    expect(cookie).not.toMatch(/Domain=/i);
+  });
+});

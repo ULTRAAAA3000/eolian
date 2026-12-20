@@ -26,9 +26,10 @@ export const protectedResourceMetadata = (origin: string) => ({
   resource_name: 'Eolian',
 });
 
-export const authServerMetadata = (origin: string) => ({
+/** The consent page lives on the account origin (`dash`); the API endpoints stay on `origin`. */
+export const authServerMetadata = (origin: string, dash: string = origin) => ({
   issuer: origin,
-  authorization_endpoint: `${origin}/oauth/authorize`,
+  authorization_endpoint: `${dash}/oauth/authorize`,
   token_endpoint: `${origin}/oauth/token`,
   registration_endpoint: `${origin}/oauth/register`,
   response_types_supported: ['code'],

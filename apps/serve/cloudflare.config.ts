@@ -4,10 +4,12 @@ import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
 /**
  * Serves published sites and runs the background jobs. Shares D1 and R2 with apps/web by name.
  *
- * To go live, once the sites domain exists (docs/cms-deploy.md):
- *  1. set the SITES_DOMAIN variable (e.g. "eolian.site");
- *  2. add `triggers.fetch({ pattern: '*.eolian.site/*', zone: 'eolian.site' })` below and a
- *     proxied wildcard DNS record `*` for the domain.
+ * Sites domain: eolian.fyi (zone must be in the same Cloudflare account). To go live
+ * (docs/SETUP.md, section 6):
+ *  1. add the zone and a proxied wildcard DNS record `*` for it;
+ *  2. set the SITES_DOMAIN variable (eolian.fyi) on this Worker and on `eolian`.
+ * The `*` route below sends every hostname of the zone here: `<slug>.eolian.fyi` and, through
+ * Cloudflare for SaaS, customers' own domains. Unknown hosts get a plain 404.
  * The cron below (every minute) works without a domain: it cleans expired anonymous sites and
  * runs the post-publish live check.
  */
@@ -21,6 +23,9 @@ export default defineConfig({
       CMS_DB: bindings.d1({ name: 'eolian-cms' }),
       CMS_FILES: bindings.r2({ name: 'eolian-cms-files' }),
     },
-    triggers: [triggers.scheduled({ schedule: '* * * * *' })],
+    triggers: [
+      triggers.scheduled({ schedule: '* * * * *' }),
+      triggers.fetch({ pattern: '*/*', zone: 'eolian.fyi' }),
+    ],
   },
 });

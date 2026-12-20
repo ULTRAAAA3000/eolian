@@ -14,6 +14,7 @@ export const ALL: APIRoute = async ({ request }) => {
     ? createCmsExtension({
         core: cms.core,
         origin: cms.origin,
+        dashOrigin: cms.dashOrigin,
         sitesDomain: cms.sitesDomain,
         store: deps.store,
       })

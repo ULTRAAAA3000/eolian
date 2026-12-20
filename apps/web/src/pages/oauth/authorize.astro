@@ -9,7 +9,7 @@ export const prerender = false;
 
 const cms = await getCms();
 if (!cms) return new Response('Not found', { status: 404 });
-const { core, origin } = cms;
+const { core } = cms;
 
 const parsed = await parseAuthorizeRequest(Astro.url.searchParams, core);
 let fatal: string | null = null;
@@ -19,16 +19,18 @@ else fatal = parsed.fatal;
 
 const account = req ? await accountFromRequest(Astro.request, core) : null;
 if (req && !account) {
-  if (!cms.google) fatal = 'Sign-in is not switched on yet.';
+  if (!cms.google && !(cms.turnstile && cms.mailEnabled)) fatal = 'Sign-in is not switched on yet.';
   else {
+    // The sign-in page offers Google and/or email and brings the person back here afterwards.
     const next = `/oauth/authorize${Astro.url.search}`;
-    return Astro.redirect(`/api/auth/google/start?next=${encodeURIComponent(next)}`);
+    return Astro.redirect(`/signin?next=${encodeURIComponent(next)}`);
   }
 }
 const sites = account ? await core.listSitesForAccount(account.id) : [];
 
 if (req && account && Astro.request.method === 'POST') {
-  if (!isSameOrigin(Astro.request, origin)) return new Response('Forbidden', { status: 403 });
+  if (!isSameOrigin(Astro.request, cms.dashOrigin))
+    return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
   if (form.get('decision') !== 'allow') return redirectBack(req, { error: 'access_denied' });
   const choice = String(form.get('site') ?? 'all');

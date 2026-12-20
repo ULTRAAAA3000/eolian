@@ -1,6 +1,8 @@
 import { defineMiddleware } from 'astro:middleware';
 import { adminFromRequest, handleLogin } from './lib/admin/auth';
 import { getAdminDeps } from './lib/admin/runtime';
+import { redirectForHost } from './lib/hosts';
+import { hostConfig } from './lib/cms/runtime';
 
 /**
  * Owner admin panel guard (docs/admin.md). Everything under /admin is handled here:
@@ -33,6 +35,10 @@ function harden(res: Response): Response {
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  // Host split (lib/hosts.ts): account pages live on the dash origin, the rest on the main one.
+  const wrongHost = redirectForHost(context.url, hostConfig());
+  if (wrongHost) return context.redirect(wrongHost.to, wrongHost.status);
+
   const path = context.url.pathname.replace(/\/+$/, '') || '/';
   if (path !== '/admin' && !path.startsWith('/admin/')) return next();
 

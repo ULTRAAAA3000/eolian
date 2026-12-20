@@ -30,6 +30,8 @@ export interface CmsMcpDeps {
   core: Core;
   /** Public origin of the site, e.g. https://eolian.app */
   origin: string;
+  /** Origin of the account area; claim links point there. Default: origin. */
+  dashOrigin?: string;
   /** When set, published sites live at https://<slug>.<sitesDomain>/ (served by apps/serve). */
   sitesDomain?: string;
   store: KeyValueStore;
@@ -148,7 +150,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         },
         urls: {
           live: siteUrl,
-          claim: (code) => `${deps.origin}/claim?c=${encodeURIComponent(code)}`,
+          claim: (code) => `${deps.dashOrigin ?? deps.origin}/claim?c=${encodeURIComponent(code)}`,
         },
         issueToken: access
           ? undefined

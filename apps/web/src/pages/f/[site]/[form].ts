@@ -11,6 +11,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
   return handleSubmission(request, params.site ?? '', params.form ?? '', {
     core: cms.core,
     origin: cms.origin,
+    dashOrigin: cms.dashOrigin,
     store: getDoctorDeps().store,
     mailer: cms.mailer,
   });

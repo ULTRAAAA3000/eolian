@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import type { AuthDeps } from '../auth/flow';
+import { cleanOrigin, type HostConfig } from '../hosts';
 import type { SaasConfig } from './cloudflare';
 import { createResendMailer, type Mailer } from '../waitlist/mailer';
 import {
@@ -17,6 +18,8 @@ interface CmsEnv {
   CMS_FILES?: R2BucketLike;
   /** Public origin used in links handed to agents. */
   SITE_URL?: string;
+  /** Origin of the account area, e.g. https://dash.eolian.app. Unset: same as SITE_URL. */
+  DASH_URL?: string;
   /** Base domain for published sites, e.g. "eolian.site". Unset: sites are shown under /s/<slug>/. */
   SITES_DOMAIN?: string;
   /** Google OAuth client (Cloud Console, "Web application"). The secret must be a Worker secret. */
@@ -40,11 +43,23 @@ function cleanDomain(v: string | undefined): string | undefined {
   return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(d) && d.includes('.') ? d : undefined;
 }
 
+function mainOrigin(e: CmsEnv): string {
+  return cleanOrigin(e.SITE_URL) ?? 'https://eolian.app';
+}
+
+/** Synchronous, no bindings needed: used by the middleware on every request. */
+export function hostConfig(): HostConfig {
+  const e = env as unknown as CmsEnv;
+  return { main: mainOrigin(e), dash: cleanOrigin(e.DASH_URL) ?? mainOrigin(e) };
+}
+
 const migrated = new WeakSet<object>();
 
 export interface CmsRuntime {
   core: Core;
   origin: string;
+  /** Origin of dashboard, sign-in and claim pages (see lib/hosts.ts). */
+  dashOrigin: string;
   sitesDomain?: string;
   google?: { clientId: string; clientSecret: string };
   mailer: Mailer;
@@ -64,7 +79,8 @@ export async function getCms(): Promise<CmsRuntime | null> {
   }
   return {
     core: createCore({ db: e.CMS_DB, blobs: r2BlobStore(e.CMS_FILES) }),
-    origin: (e.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+    origin: mainOrigin(e),
+    dashOrigin: cleanOrigin(e.DASH_URL) ?? mainOrigin(e),
     sitesDomain: cleanDomain(e.SITES_DOMAIN),
     mailer: createResendMailer({
       apiKey: e.RESEND_API_KEY || undefined,
@@ -97,6 +113,7 @@ export async function getAuthDeps(): Promise<AuthDeps | null> {
   return {
     core: cms.core,
     origin: cms.origin,
+    dash: cms.dashOrigin,
     google: cms.google,
     password:
       cms.turnstile && cms.mailEnabled ? { ...cms.turnstile, mailer: cms.mailer } : undefined,
