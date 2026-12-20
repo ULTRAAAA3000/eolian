@@ -9,7 +9,20 @@ const deps = await getAuthDeps();
 if (!deps) return new Response('Not found', { status: 404 });
 const account = await accountFromRequest(Astro.request, deps.core);
 if (!account) return Astro.redirect('/signin');
+import { isSameOrigin } from '../../lib/auth/cookies';
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, deps.origin)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'revoke-grant') {
+    await deps.core.revokeGrant(account.id, String(form.get('grant') ?? ''));
+  }
+  return Astro.redirect('/dashboard?revoked=1', 303);
+}
 const sites = await deps.core.listSitesForAccount(account.id);
+const grants = await deps.core.listGrants(account.id);
+const siteName = (id: string | null) =>
+  id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
 ---
 
@@ -45,5 +58,30 @@ const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
         ))}
       </ul>
     )}
+    <h2 class="display mt-16 text-3xl md:text-4xl">Connected agents</h2>
+    <p class="mt-4 max-w-[60ch] text-ink-soft">
+      Agents you allowed through sign-in. Add one by connecting it to
+      <code class="font-mono text-sm">{deps.origin}/mcp/account</code>.
+    </p>
+    <ul class="mt-6 border-t border-ink">
+      {grants.map((g) => (
+        <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-rule py-4">
+          <div class="min-w-0">
+            <p class="break-words font-medium">{g.clientName}</p>
+            <p class="mt-1 font-mono text-xs text-ink-soft">access to {siteName(g.siteId)}</p>
+          </div>
+          <form method="post">
+            <input type="hidden" name="action" value="revoke-grant" />
+            <input type="hidden" name="grant" value={g.id} />
+            <button type="submit" class="btn btn-line min-h-11">
+              Revoke
+            </button>
+          </form>
+        </li>
+      ))}
+      {grants.length === 0 && (
+        <li class="border-b border-rule py-4 text-ink-soft">No connected agents.</li>
+      )}
+    </ul>
   </section>
 </Dash>

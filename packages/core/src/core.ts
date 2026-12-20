@@ -1,5 +1,6 @@
 import { runChecks, hasBlockers, DEFAULT_LIMITS, type Finding, type Limits } from './checks';
 import { createAccounts } from './accounts';
+import { createOAuth } from './oauth';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
 import { validatePath, contentTypeOf } from './paths';
@@ -682,6 +683,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
 
   return {
     ...accounts,
+    ...createOAuth(db, rt),
     createSite,
     getSite,
     getSiteBySlug,

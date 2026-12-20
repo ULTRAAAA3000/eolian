@@ -47,11 +47,14 @@ export async function startSignIn(request: Request, d: AuthDeps): Promise<Respon
       setCookie(CLAIM_COOKIE, claim, { path: AUTH_PATH, maxAgeSeconds: 3600, secure: secure(d) }),
     );
   }
+  // Where to go after sign-in. Only our own consent page is allowed (no open redirect).
+  const next = url.searchParams.get('next');
+  const safeNext = next && /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(next) ? next : undefined;
   const state = randomUrlSafe(24);
   const nonce = randomUrlSafe(24);
   const verifier = randomUrlSafe(48);
   cookies.push(
-    setCookie(OAUTH_COOKIE, JSON.stringify({ state, nonce, verifier }), {
+    setCookie(OAUTH_COOKIE, JSON.stringify({ state, nonce, verifier, next: safeNext }), {
       path: AUTH_PATH,
       maxAgeSeconds: 600,
       secure: secure(d),
@@ -79,7 +82,7 @@ export async function finishSignIn(request: Request, d: AuthDeps): Promise<Respo
   if (!d.google) return redirect('/signin?error=not_configured', clear);
   const url = new URL(request.url);
   const jar = parseCookies(request.headers.get('cookie'));
-  let saved: { state?: string; nonce?: string; verifier?: string } = {};
+  let saved: { state?: string; nonce?: string; verifier?: string; next?: string } = {};
   try {
     saved = JSON.parse(jar[OAUTH_COOKIE] ?? '{}');
   } catch {
@@ -134,6 +137,8 @@ export async function finishSignIn(request: Request, d: AuthDeps): Promise<Respo
       return redirect('/dashboard?claim=failed', cookies);
     }
   }
+  if (saved.next && /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(saved.next))
+    return redirect(saved.next, cookies);
   return redirect('/dashboard', cookies);
 }
 

@@ -362,3 +362,129 @@ describe('accounts, sessions and claiming', () => {
     expect(await core.siteForToken(t1)).toBeNull();
   });
 });
+
+describe('oauth', () => {
+  const verifier = 'v'.repeat(50);
+  const challengeOf = async (v: string) =>
+    btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', enc(v)))))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+
+  async function approved() {
+    const { core, db } = await setup();
+    const me = await core.upsertAccount({ googleSub: 'g1', email: 'me@x.io' });
+    const client = await core.registerClient({
+      name: 'Claude',
+      redirectUris: ['https://claude.ai/cb'],
+    });
+    const code = await core.createAuthCode({
+      clientId: client.id,
+      accountId: me.id,
+      siteId: null,
+      redirectUri: 'https://claude.ai/cb',
+      codeChallenge: await challengeOf(verifier),
+    });
+    return { core, db, me, client, code };
+  }
+
+  it('validates redirect URIs on registration', async () => {
+    const { core } = await setup();
+    for (const bad of [
+      [],
+      ['javascript:alert(1)'],
+      ['http://evil.test/cb'],
+      ['https://a/#x'],
+      'x',
+      ['https://a', 'https://b', 'https://c', 'https://d', 'https://e', 'https://f'],
+    ]) {
+      await expect(core.registerClient({ redirectUris: bad })).rejects.toMatchObject({
+        code: 'invalid',
+      });
+    }
+    for (const good of [
+      'https://claude.ai/cb',
+      'http://localhost:8080/cb',
+      'cursor://anysphere.cursor-deeplink/oauth',
+    ]) {
+      await expect(core.registerClient({ redirectUris: [good] })).resolves.toBeDefined();
+    }
+  });
+
+  it('runs code -> tokens -> refresh with rotation, and verifies access tokens', async () => {
+    const { core, me, client, code } = await approved();
+    const t = await core.exchangeCode({
+      code,
+      clientId: client.id,
+      redirectUri: 'https://claude.ai/cb',
+      codeVerifier: verifier,
+    });
+    expect(t.accessToken).toMatch(/^eoa_/);
+    expect(t.refreshToken).toMatch(/^eor_/);
+    expect(await core.verifyAccess(t.accessToken)).toMatchObject({
+      accountId: me.id,
+      siteId: null,
+      clientId: client.id,
+    });
+    expect(await core.verifyAccess('eoa_nope')).toBeNull();
+
+    const t2 = await core.refresh({ refreshToken: t.refreshToken, clientId: client.id });
+    expect(await core.verifyAccess(t.accessToken)).toBeNull(); // rotated out
+    expect((await core.verifyAccess(t2.accessToken))?.accountId).toBe(me.id);
+    await expect(
+      core.refresh({ refreshToken: t.refreshToken, clientId: client.id }),
+    ).rejects.toMatchObject({ code: 'invalid' });
+    await expect(
+      core.refresh({ refreshToken: t2.refreshToken, clientId: 'other' }),
+    ).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('rejects wrong verifier, client, redirect, expiry, and kills the grant on code replay', async () => {
+    const { core, db, client, code } = await approved();
+    const base = {
+      code,
+      clientId: client.id,
+      redirectUri: 'https://claude.ai/cb',
+      codeVerifier: verifier,
+    };
+    await expect(core.exchangeCode({ ...base, codeVerifier: 'w'.repeat(50) })).rejects.toThrow();
+    await expect(core.exchangeCode({ ...base, clientId: 'cli_x' })).rejects.toThrow();
+    await expect(
+      core.exchangeCode({ ...base, redirectUri: 'https://evil.test/cb' }),
+    ).rejects.toThrow();
+    await expect(core.exchangeCode({ ...base, codeVerifier: 'short' })).rejects.toThrow();
+    const t = await core.exchangeCode(base);
+    await expect(core.exchangeCode(base)).rejects.toThrow(); // replay
+    expect(await core.verifyAccess(t.accessToken)).toBeNull(); // replay revoked the grant
+
+    const again = await approved();
+    await again.db.prepare('UPDATE oauth_codes SET expires_at = 1').run();
+    await expect(
+      again.core.exchangeCode({
+        code: again.code,
+        clientId: again.client.id,
+        redirectUri: 'https://claude.ai/cb',
+        codeVerifier: verifier,
+      }),
+    ).rejects.toThrow();
+    void db;
+  });
+
+  it('lists and revokes grants per account', async () => {
+    const { core, me, client, code } = await approved();
+    const t = await core.exchangeCode({
+      code,
+      clientId: client.id,
+      redirectUri: 'https://claude.ai/cb',
+      codeVerifier: verifier,
+    });
+    const g = await core.listGrants(me.id);
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ clientName: 'Claude', siteId: null });
+    const other = await core.upsertAccount({ googleSub: 'g2', email: 'o@x.io' });
+    expect(await core.revokeGrant(other.id, g[0]!.id)).toBe(false);
+    expect(await core.revokeGrant(me.id, g[0]!.id)).toBe(true);
+    expect(await core.verifyAccess(t.accessToken)).toBeNull();
+    expect(await core.listGrants(me.id)).toHaveLength(0);
+  });
+});

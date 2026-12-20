@@ -88,3 +88,22 @@ sign-in is not switched on yet.
   recorded as a new version) and a list of agent access tokens with create and revoke.
 - Data stored per account: Google id, email, name, plan, sessions (hashed). Deleting an account is
   not self-service yet; the privacy page covers the data (draft).
+
+## Stage 2.3b: connecting agents with sign-in (OAuth)
+
+Two MCP addresses exist on purpose:
+
+- `https://eolian.app/mcp`: open. Doctor tools, anonymous `site_create` (returns a site token) and
+  token-based access. Clients that only know a URL work here, without any login.
+- `https://eolian.app/mcp/account`: requires sign-in. Clients that support OAuth (Claude custom
+  connectors, Cursor) discover it from the 401 answer: protected resource metadata at
+  `/.well-known/oauth-protected-resource`, server metadata at `/.well-known/oauth-authorization-server`,
+  dynamic client registration at `/oauth/register`, consent at `/oauth/authorize`, tokens at
+  `/oauth/token`. Sites the agent creates belong to the account straight away.
+
+Rules: public clients only, PKCE S256 mandatory, redirect URIs must match the registered ones
+exactly, authorization codes live 5 minutes and work once (a replay revokes the grant), access
+tokens live 1 hour, refresh tokens 60 days and rotate on every use. The person chooses on the
+consent page whether the agent gets all sites or one. Grants are listed in the dashboard with a
+Revoke button. This needs Google sign-in to be configured (see above) because consent requires a
+signed-in account.
