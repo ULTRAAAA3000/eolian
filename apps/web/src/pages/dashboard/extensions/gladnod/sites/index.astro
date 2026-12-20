@@ -1,0 +1,109 @@
+---
+import Dash from '../../../../../layouts/Dash.astro';
+import { openGladnod, problemText } from '../../../../../lib/extensions/gladnod/page';
+import { bannerOf, hostsOf } from '../../../../../lib/extensions/gladnod/sites';
+import type { AccountInfo } from '../../../../../lib/extensions/gladnod/client';
+
+export const prerender = false;
+
+const p = await openGladnod(Astro.request);
+if (p instanceof Response) return p;
+
+const sites = await p.core.listSitesForAccount(p.account.id);
+let info: AccountInfo | null = null;
+let problem: { text: string; reconnect: boolean } | null = null;
+try {
+  info = await p.client.account();
+} catch (e) {
+  problem = problemText(e);
+}
+const rows = await Promise.all(
+  sites.map(async (s) => {
+    const hosts = hostsOf(s, p.sitesDomain, await p.core.listDomains(s.id));
+    return { s, hosts, banner: info ? bannerOf(info.sites, hosts) : null };
+  }),
+);
+const label: Record<string, string> = {
+  draft: 'Not published',
+  waiting: 'Waiting for the first visitor',
+  working: 'Working',
+  silent: 'Quiet lately',
+  blocked: 'Needs a look',
+  broken: 'Needs a look',
+};
+const tone = (state?: string) =>
+  state === 'working'
+    ? 'text-ok'
+    : state === 'blocked' || state === 'broken'
+      ? 'text-warn'
+      : 'text-ink-soft';
+---
+
+<Dash
+  title="Gladnod"
+  eyebrow={p.account.email}
+  heading="<em>Gladnod</em> cookie banners."
+  signedIn
+  tab="extensions"
+>
+  <section class="wrap py-10 md:py-16">
+    <a href="/dashboard/extensions/gladnod" class="eyebrow hover:text-ink">
+      ← Gladnod
+    </a>
+    <p class="mt-6 max-w-[60ch] text-lg leading-snug text-ink-soft">
+      Add a banner to a site and Eolian puts the script on every page for you. You choose how it
+      looks and which cookies it lists; where it shows is set in Gladnod.
+    </p>
+    {problem && (
+      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {problem.text}
+        {problem.reconnect && (
+          <a class="underline" href={p.connectPath}>
+            {' '}
+            Open the connection.
+          </a>
+        )}
+      </p>
+    )}
+    {info && (
+      <p class="mt-4 text-sm text-ink-soft">
+        Gladnod account {info.account.email}, plan {info.account.plan}.
+        <a class="underline" href={info.manageUrl} target="_blank" rel="noopener">
+          Open Gladnod
+        </a>
+      </p>
+    )}
+    {sites.length === 0 ? (
+      <p class="mt-10 max-w-[60ch] text-ink-soft">
+        You have no sites yet. Ask your agent to build one, then come back to add its banner.
+      </p>
+    ) : (
+      <ul class="mt-10 grid gap-px border border-ink bg-ink">
+        {rows.map(({ s, hosts, banner }) => (
+          <li class="bg-paper">
+            <a
+              href={`/dashboard/extensions/gladnod/sites/${s.id}`}
+              class="flex flex-wrap items-center justify-between gap-4 p-5 hover:bg-paper-deep/50"
+            >
+              <span class="min-w-0">
+                <span class="display block break-words text-2xl">{s.name}</span>
+                <span class="block break-all font-mono text-xs text-ink-soft">
+                  {hosts.primary ?? 'No sites domain on this server'}
+                </span>
+              </span>
+              <span
+                class:list={[
+                  'font-mono text-xs uppercase tracking-[0.14em]',
+                  tone(banner?.connection?.state),
+                ]}
+              >
+                {banner ? (label[banner.connection?.state ?? 'draft'] ?? 'Added') : 'No banner yet'}
+                <span aria-hidden="true"> →</span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+</Dash>

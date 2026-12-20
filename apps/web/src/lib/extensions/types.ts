@@ -8,6 +8,8 @@
  * pages/dashboard/extensions/<id>/ and read the secret with `getSecret` (lib/extensions/flow.ts).
  */
 
+import type { Core } from '@eolian/core';
+
 export interface ConnectResult {
   /** The key or token that is stored (sealed) and later handed to the extension's screens. */
   secret: string;
@@ -17,6 +19,12 @@ export interface ConnectResult {
 
 export interface ConnectContext {
   fetch: typeof fetch;
+}
+
+export interface DisconnectContext extends ConnectContext {
+  secret: string;
+  accountId: string;
+  core: Core;
 }
 
 export interface ExtensionConnect {
@@ -52,6 +60,11 @@ export interface ExtensionDef {
   connect?: ExtensionConnect;
   /** Dashboard path of the extension's main screen, shown once connected. */
   home?: string;
+  /**
+   * Runs before the stored key is deleted (with the plain key): undo what the extension changed in
+   * Eolian and tell the provider. Failures are ignored, the key is deleted either way.
+   */
+  onDisconnect?(ctx: DisconnectContext): Promise<void>;
 }
 
 /** A failure that is safe to show the person as-is. */
