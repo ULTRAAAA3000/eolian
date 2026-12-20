@@ -1,0 +1,85 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { getAdminDeps } from '../../lib/admin/runtime';
+import { TURNSTILE_ACTION } from '../../lib/admin/auth';
+
+export const prerender = false;
+
+const deps = await getAdminDeps();
+if (!deps) return new Response('Not found', { status: 404 });
+const { turnstile, totpSecret } = deps.config;
+const messages: Record<string, string> = {
+  invalid: 'Those details did not work.',
+  bot: 'The bot check failed. Reload and try again.',
+  locked: 'Too many attempts. Try again later.',
+  origin: 'Request rejected. Reload the page and try again.',
+};
+const error = messages[Astro.url.searchParams.get('e') ?? ''];
+---
+
+<Admin title="Sign in">
+  <div class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center">
+    <img src="/logo-mark.svg" alt="" width="40" height="40" />
+    <p class="eyebrow mt-6">Owner access</p>
+    <h1 class="display mt-3 text-5xl">
+      Sign <em>in.</em>
+    </h1>
+    {error && (
+      <p role="alert" class="mt-6 border border-bad px-4 py-3 text-sm text-bad">
+        {error}
+      </p>
+    )}
+    <form method="post" action="/admin/login" class="mt-8 space-y-4" autocomplete="off">
+      <label class="block">
+        <span class="eyebrow">Username</span>
+        <input
+          name="username"
+          required
+          maxlength="200"
+          autocomplete="username"
+          class="mt-1 w-full border border-ink bg-white/60 px-3 py-2.5 font-mono text-sm"
+        />
+      </label>
+      <label class="block">
+        <span class="eyebrow">Password</span>
+        <input
+          type="password"
+          name="password"
+          required
+          maxlength="1024"
+          autocomplete="current-password"
+          class="mt-1 w-full border border-ink bg-white/60 px-3 py-2.5 font-mono text-sm"
+        />
+      </label>
+      {totpSecret && (
+        <label class="block">
+          <span class="eyebrow">Authenticator code</span>
+          <input
+            name="code"
+            required
+            inputmode="numeric"
+            pattern="[0-9 ]{6,7}"
+            maxlength="7"
+            autocomplete="one-time-code"
+            class="mt-1 w-full border border-ink bg-white/60 px-3 py-2.5 font-mono text-sm tracking-[0.3em]"
+          />
+        </label>
+      )}
+      <div
+        class="cf-turnstile"
+        data-sitekey={turnstile.siteKey}
+        data-action={TURNSTILE_ACTION}
+        data-theme="light"
+      ></div>
+      <button type="submit" class="btn btn-solid w-full">
+        Sign in
+      </button>
+    </form>
+  </div>
+  <script
+    is:inline
+    src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+    async
+    defer
+  ></script>
+</Admin>

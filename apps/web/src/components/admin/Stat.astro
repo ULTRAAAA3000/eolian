@@ -1,0 +1,23 @@
+---
+interface Props {
+  label: string;
+  value: string | number;
+  note?: string;
+  tone?: 'ok' | 'warn' | 'bad';
+}
+const { label, value, note, tone } = Astro.props;
+---
+
+<div class="border border-rule bg-white/40 p-4">
+  <p class="eyebrow">{label}</p>
+  <p
+    class:list={[
+      'display mt-2 text-4xl',
+      tone === 'bad' && 'text-bad',
+      tone === 'warn' && 'text-warn',
+    ]}
+  >
+    {value}
+  </p>
+  {note && <p class="mt-1 font-mono text-xs text-ink-soft">{note}</p>}
+</div>

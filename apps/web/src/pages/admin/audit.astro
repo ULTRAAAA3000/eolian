@@ -1,0 +1,80 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { fmtTime } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const before = Number(Astro.url.searchParams.get('before')) || undefined;
+const action = (Astro.url.searchParams.get('action') ?? '').slice(0, 40);
+const rows = await deps.core.admin.listAudit({ before, action: action || undefined, limit: 50 });
+const next = rows.length === 50 ? rows[rows.length - 1]!.id : null;
+---
+
+<Admin title="Audit log" active="audit" csrf={ctx.csrf}>
+  <p class="eyebrow">Every admin action and sign-in attempt</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Audit <em>log.</em>
+  </h1>
+
+  <form method="get" class="mt-6 flex max-w-md gap-2">
+    <input
+      name="action"
+      value={action}
+      placeholder="Filter by action, e.g. login"
+      class="min-w-0 flex-1 border border-ink bg-white/60 px-3 py-2 font-mono text-sm"
+    />
+    <button class="btn btn-line" type="submit">
+      Filter
+    </button>
+  </form>
+
+  <div class="mt-6 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[40rem] text-left text-sm">
+      <thead class="bg-paper-deep font-mono text-xs uppercase tracking-wider text-ink-soft">
+        <tr>
+          <th class="px-3 py-2">When</th>
+          <th class="px-3 py-2">Action</th>
+          <th class="px-3 py-2">Target</th>
+          <th class="px-3 py-2">Detail</th>
+          <th class="px-3 py-2">IP hash</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <td colspan="5" class="px-3 py-6 text-ink-soft">
+              Nothing here yet.
+            </td>
+          </tr>
+        )}
+        {rows.map((r) => (
+          <tr class="border-t border-rule align-top">
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">{fmtTime(r.at)}</td>
+            <td
+              class:list={[
+                'px-3 py-2 font-mono text-xs',
+                r.action.includes('fail') || r.action.includes('locked') ? 'text-bad' : '',
+              ]}
+            >
+              {r.action}
+            </td>
+            <td class="break-all px-3 py-2 font-mono text-xs">{r.target}</td>
+            <td class="break-all px-3 py-2 font-mono text-xs text-ink-soft">{r.detail}</td>
+            <td class="px-3 py-2 font-mono text-xs text-ink-soft">{r.ipHash}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  {next && (
+    <p class="mt-4">
+      <a
+        class="btn btn-line"
+        href={`?before=${next}${action ? `&action=${encodeURIComponent(action)}` : ''}`}
+      >
+        Older
+      </a>
+    </p>
+  )}
+</Admin>

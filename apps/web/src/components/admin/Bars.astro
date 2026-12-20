@@ -1,0 +1,35 @@
+---
+interface Props {
+  label: string;
+  data: { day: string; count: number }[];
+}
+const { label, data } = Astro.props;
+const max = Math.max(1, ...data.map((d) => d.count));
+const total = data.reduce((a, d) => a + d.count, 0);
+---
+
+<figure class="border border-rule bg-white/40 p-4">
+  <figcaption class="flex items-baseline justify-between gap-3">
+    <span class="eyebrow">{label}</span>
+    <span class="font-mono text-xs text-ink-soft">
+      {total} in {data.length} days
+    </span>
+  </figcaption>
+  <div
+    class="mt-4 flex h-24 items-end gap-1"
+    role="img"
+    aria-label={`${label}: ${total} in ${data.length} days`}
+  >
+    {data.map((d) => (
+      <div
+        class="min-h-px flex-1 bg-brand"
+        style={`height:${Math.max(2, (d.count / max) * 100)}%;opacity:${d.count ? 1 : 0.25}`}
+        title={`${d.day}: ${d.count}`}
+      />
+    ))}
+  </div>
+  <div class="mt-1 flex justify-between font-mono text-[0.65rem] text-ink-soft">
+    <span>{data[0]?.day.slice(5)}</span>
+    <span>{data.at(-1)?.day.slice(5)}</span>
+  </div>
+</figure>

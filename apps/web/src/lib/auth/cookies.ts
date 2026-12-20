@@ -13,6 +13,8 @@ export interface CookieOptions {
   maxAgeSeconds?: number;
   path?: string;
   secure?: boolean;
+  /** Default Lax. The admin panel uses Strict. */
+  sameSite?: 'Lax' | 'Strict';
 }
 
 /** HttpOnly, SameSite=Lax cookie. Lax lets the redirect back from Google carry it. */
@@ -21,7 +23,7 @@ export function setCookie(name: string, value: string, o: CookieOptions = {}): s
     `${name}=${encodeURIComponent(value)}`,
     `Path=${o.path ?? '/'}`,
     'HttpOnly',
-    'SameSite=Lax',
+    `SameSite=${o.sameSite ?? 'Lax'}`,
   ];
   if (o.secure !== false) parts.push('Secure');
   if (o.maxAgeSeconds !== undefined) parts.push(`Max-Age=${Math.floor(o.maxAgeSeconds)}`);

@@ -1,0 +1,70 @@
+---
+import Base from './Base.astro';
+
+interface Props {
+  title: string;
+  active?: string;
+  /** Hidden CSRF value for the sign-out form. Absent on the login page. */
+  csrf?: string;
+}
+const { title, active = '', csrf } = Astro.props;
+const nav = [
+  { id: 'overview', href: '/admin', label: 'Overview' },
+  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
+  { id: 'security', href: '/admin/security', label: 'Security' },
+];
+---
+
+<Base title={`${title} — Eolian admin`} description="Eolian owner admin" noindex>
+  <div class="min-h-screen bg-paper md:grid md:grid-cols-[14rem_1fr]">
+    {csrf !== undefined && (
+      <aside class="on-dark bg-night text-paper md:sticky md:top-0 md:h-screen">
+        <div class="flex items-center justify-between gap-4 px-5 py-4 md:flex-col md:items-start md:gap-8 md:py-6">
+          <a href="/admin" class="flex items-center gap-2.5">
+            <img src="/logo-mark.svg" alt="" width="28" height="28" />
+            <span class="whitespace-nowrap font-mono text-xs uppercase tracking-[0.18em]">
+              Eolian · admin
+            </span>
+          </a>
+          <nav
+            aria-label="Admin"
+            class="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:w-full md:flex-col"
+          >
+            {nav.map((n) => (
+              <a
+                href={n.href}
+                aria-current={active === n.id ? 'page' : undefined}
+                class:list={[
+                  'whitespace-nowrap px-3 py-2 text-sm transition-colors hover:bg-white/10 md:w-full',
+                  active === n.id ? 'bg-white/10 text-brand' : 'text-night-soft',
+                ]}
+              >
+                {n.label}
+              </a>
+            ))}
+          </nav>
+          <form method="post" action="/admin/logout" class="hidden md:mt-auto md:block md:w-full">
+            <input type="hidden" name="_csrf" value={csrf} />
+            <button
+              type="submit"
+              class="btn w-full border-white/30 text-paper hover:bg-paper hover:text-night"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
+      </aside>
+    )}
+    <main class="min-w-0 px-5 py-8 md:px-10 md:py-12">
+      <slot />
+      {csrf !== undefined && (
+        <form method="post" action="/admin/logout" class="mt-12 md:hidden">
+          <input type="hidden" name="_csrf" value={csrf} />
+          <button type="submit" class="btn btn-line w-full">
+            Sign out
+          </button>
+        </form>
+      )}
+    </main>
+  </div>
+</Base>
