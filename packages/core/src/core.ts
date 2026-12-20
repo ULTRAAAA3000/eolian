@@ -3,6 +3,7 @@ import { createAccounts } from './accounts';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
+import { deleteAccountData } from './maintenance';
 import { createOAuth } from './oauth';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
@@ -741,6 +742,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createDomains(db, rt),
     exportSite,
     importFiles,
+    deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
     createSite,
     getSite,
     getSiteBySlug,
