@@ -1,0 +1,58 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import Stat from '../../components/admin/Stat.astro';
+import Bars from '../../components/admin/Bars.astro';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const [m, o] = await Promise.all([deps.core.admin.mcpStats(14), deps.core.admin.overview()]);
+const errRate = m.calls ? Math.round((m.errors / m.calls) * 100) : 0;
+---
+
+<Admin title="Agents" active="agents" csrf={ctx.csrf}>
+  <p class="eyebrow">What AI agents do through MCP, last 14 days</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Agents <em>(MCP).</em>
+  </h1>
+
+  <section class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Totals">
+    <Stat label="Tool calls" value={m.calls} />
+    <Stat
+      label="Errors"
+      value={m.errors}
+      note={`${errRate}% of calls`}
+      tone={errRate > 20 ? 'warn' : undefined}
+    />
+    <Stat label="Agent connections" value={o.grants.active} note="active OAuth grants" />
+    <Stat label="Site tokens" value={o.tokens.active} note="active" />
+  </section>
+
+  <section class="mt-6 grid gap-3 md:grid-cols-2">
+    <Bars label="Calls per day" data={m.perDay} />
+    <div class="border border-rule bg-white/40 p-4">
+      <p class="eyebrow">By tool</p>
+      <table class="mt-3 w-full text-left font-mono text-xs">
+        <tbody>
+          {m.tools.length === 0 && (
+            <tr>
+              <td class="text-ink-soft">No calls yet.</td>
+            </tr>
+          )}
+          {m.tools.map((t) => (
+            <tr class="border-t border-rule first:border-t-0">
+              <td class="py-1.5">{t.tool}</td>
+              <td class="py-1.5 text-right">{t.calls}</td>
+              <td class:list={['py-1.5 text-right', t.errors && 'text-bad']}>
+                {t.errors ? `${t.errors} err` : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <p class="mt-6 max-w-[60ch] text-sm text-ink-soft">
+    Counts only: no site content, no arguments and no client identity are stored.
+  </p>
+</Admin>

@@ -46,3 +46,4 @@ export type {
   AdminSubmissionRow,
   FailedCheckRow,
 } from './admin-directory';
+export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';

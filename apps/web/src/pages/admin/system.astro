@@ -1,0 +1,114 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import { fmtAgo, fmtTime } from '../../lib/admin/format';
+import { collectHealth } from '../../lib/admin/health';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const e = env as Record<string, unknown>;
+const files = e.CMS_FILES as { get(key: string): Promise<unknown> } | undefined;
+const now = Date.now();
+const jobs = await deps.core.admin.listJobs().catch(() => null);
+const health = await collectHealth({
+  env: e,
+  jobs,
+  now,
+  pingDb: async () => {
+    await deps.core.admin.listJobs();
+  },
+  pingFiles: async () => {
+    if (!files) throw new Error('binding missing');
+    await files.get('__health__');
+  },
+  totpOn: Boolean(deps.config.totpSecret),
+});
+const events = jobs ? await deps.core.admin.listJobEvents({ limit: 30 }) : [];
+const tone = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', off: 'text-ink-soft' } as const;
+const label = { ok: 'ok', warn: 'check', bad: 'problem', off: 'off' } as const;
+---
+
+<Admin title="System" active="system" csrf={ctx.csrf}>
+  <p class="eyebrow">Configuration, health and background jobs</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Sys<em>tem.</em>
+  </h1>
+
+  <ul class="mt-8 max-w-3xl space-y-2">
+    {health.map((h) => (
+      <li class="border border-rule px-4 py-3 text-sm">
+        <p class="flex flex-wrap items-baseline justify-between gap-2">
+          <span>{h.label}</span>
+          <span class:list={['font-mono text-xs uppercase', tone[h.state]]}>{label[h.state]}</span>
+        </p>
+        <p class="mt-1 text-xs text-ink-soft">
+          {h.detail}
+          {h.hint && ` Steps: docs/SETUP.md, ${h.hint}.`}
+        </p>
+      </li>
+    ))}
+  </ul>
+
+  <h2 class="display mt-12 text-3xl">Background jobs</h2>
+  <div class="mt-3 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[40rem] text-left text-sm">
+      <thead class="bg-paper-deep font-mono text-xs uppercase tracking-wider text-ink-soft">
+        <tr>
+          <th class="px-3 py-2">Job</th>
+          <th class="px-3 py-2">Last run</th>
+          <th class="px-3 py-2">Result</th>
+          <th class="px-3 py-2">Runs</th>
+          <th class="px-3 py-2">Failures</th>
+        </tr>
+      </thead>
+      <tbody>
+        {(!jobs || jobs.length === 0) && (
+          <tr>
+            <td colspan="5" class="px-3 py-6 text-ink-soft">
+              No job has reported yet.
+            </td>
+          </tr>
+        )}
+        {(jobs ?? []).map((j) => (
+          <tr class="border-t border-rule align-top">
+            <td class="px-3 py-2 font-mono text-xs">{j.job}</td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">
+              {fmtAgo(j.lastRunAt, now)}
+            </td>
+            <td
+              class:list={[
+                'break-all px-3 py-2 font-mono text-xs',
+                j.lastOk ? 'text-ink-soft' : 'text-bad',
+              ]}
+            >
+              {j.lastOk ? j.lastSummary || 'ok' : j.lastError}
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">{j.runs}</td>
+            <td class:list={['px-3 py-2 font-mono text-xs', j.failures && 'text-bad']}>
+              {j.failures}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="display mt-10 text-3xl">Recent events</h2>
+  <p class="mt-1 text-xs text-ink-soft">
+    Failures and runs that did work. Quiet runs only update the table above.
+  </p>
+  <ul class="mt-3 max-w-3xl space-y-2">
+    {events.length === 0 && <li class="text-sm text-ink-soft">Nothing yet.</li>}
+    {events.map((ev) => (
+      <li class:list={['border px-4 py-2 text-xs', ev.ok ? 'border-rule' : 'border-bad/40']}>
+        <span class="font-mono text-ink-soft">
+          {fmtTime(ev.at)} · {ev.job}
+        </span>
+        <span class:list={['block break-all font-mono', !ev.ok && 'text-bad']}>
+          {ev.ok ? ev.summary : ev.error}
+        </span>
+      </li>
+    ))}
+  </ul>
+</Admin>

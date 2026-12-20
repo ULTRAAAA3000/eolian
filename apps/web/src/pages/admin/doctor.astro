@@ -1,0 +1,74 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import Stat from '../../components/admin/Stat.astro';
+import Bars from '../../components/admin/Bars.astro';
+import { fmtTime } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const s = await deps.core.admin.doctorStats(14);
+const t = s.totals;
+const fresh = (t.scan ?? 0) + (t.failed ?? 0);
+---
+
+<Admin title="Site Doctor" active="doctor" csrf={ctx.csrf}>
+  <p class="eyebrow">Usage of the free scanner, last 14 days</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Site <em>Doctor.</em>
+  </h1>
+
+  <section class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Totals">
+    <Stat label="Fresh scans" value={t.scan ?? 0} note={`${t.cached ?? 0} served from cache`} />
+    <Stat label="Average score" value={s.averageScore ?? '-'} note="out of 100, real scans only" />
+    <Stat
+      label="Rate limited"
+      value={t.rate_limited ?? 0}
+      tone={(t.rate_limited ?? 0) > 20 ? 'warn' : undefined}
+      note="people who hit the limit"
+    />
+    <Stat
+      label="Failed scans"
+      value={t.failed ?? 0}
+      tone={t.failed && fresh && t.failed / fresh > 0.1 ? 'bad' : undefined}
+      note={`${t.invalid ?? 0} invalid domains typed`}
+    />
+  </section>
+
+  <section class="mt-6 grid gap-3 md:grid-cols-2">
+    <Bars label="Requests per day" data={s.perDay} />
+    <div class="border border-rule bg-white/40 p-4">
+      <p class="eyebrow">Results of fresh scans</p>
+      <ul class="mt-3 space-y-1 font-mono text-xs">
+        {Object.keys(s.grades).length === 0 && <li class="text-ink-soft">No scans yet.</li>}
+        {Object.entries(s.grades).map(([g, n]) => (
+          <li class="flex justify-between">
+            <span>{g.replace('_', ' ')}</span>
+            <span>{n}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <h2 class="display mt-10 text-3xl">Latest requests</h2>
+  <div class="mt-3 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[32rem] text-left text-sm">
+      <tbody>
+        {s.recent.length === 0 && (
+          <tr>
+            <td class="px-3 py-4 text-ink-soft">Nothing yet.</td>
+          </tr>
+        )}
+        {s.recent.map((r) => (
+          <tr class="border-t border-rule first:border-t-0">
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">{fmtTime(r.at)}</td>
+            <td class="px-3 py-2 font-mono text-xs">{r.outcome}</td>
+            <td class="break-all px-3 py-2 font-mono text-xs">{r.domain ?? ''}</td>
+            <td class="px-3 py-2 font-mono text-xs">{r.grade ? `${r.grade} · ${r.score}` : ''}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Admin>

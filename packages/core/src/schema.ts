@@ -271,6 +271,52 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `ALTER TABLE accounts ADD COLUMN blocked_reason TEXT`,
     ],
   },
+  {
+    id: 10,
+    name: 'admin_operations',
+    statements: [
+      // One row per background job: when it last ran and how it is doing (admin panel, stage 3).
+      `CREATE TABLE job_state (
+        job TEXT PRIMARY KEY,
+        last_run_at INTEGER NOT NULL,
+        last_ok INTEGER NOT NULL,
+        last_summary TEXT NOT NULL DEFAULT '',
+        last_error TEXT,
+        runs INTEGER NOT NULL DEFAULT 0,
+        failures INTEGER NOT NULL DEFAULT 0,
+        last_failure_at INTEGER
+      )`,
+      // Only failures and runs that did something: a cron that runs every minute must not
+      // fill the database with "nothing to do".
+      `CREATE TABLE job_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        ok INTEGER NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        error TEXT
+      )`,
+      `CREATE INDEX job_events_at ON job_events (at)`,
+      // Site Doctor usage. Public domain names only: no client address, no user agent.
+      `CREATE TABLE doctor_scans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        outcome TEXT NOT NULL,
+        domain TEXT,
+        grade TEXT,
+        score INTEGER
+      )`,
+      `CREATE INDEX doctor_scans_at ON doctor_scans (at)`,
+      // Agent tool calls, counted per day and tool.
+      `CREATE TABLE mcp_usage (
+        day TEXT NOT NULL,
+        tool TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0,
+        errors INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, tool)
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

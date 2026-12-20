@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { getCms } from '../cms/runtime';
 import { DEFAULT_CONFIG, type DoctorDeps } from './service';
 import { KvStore, MemoryStore, type KeyValueStore, type KvLike } from './store';
 
@@ -35,6 +36,10 @@ export function getDoctorDeps(): DoctorDeps {
   }
   return {
     store,
+    onEvent: async (e) => {
+      const cms = await getCms();
+      await cms?.core.admin.recordDoctorEvent(e);
+    },
     config: {
       cacheTtlSeconds: positiveInt(e.DOCTOR_CACHE_TTL_SECONDS, DEFAULT_CONFIG.cacheTtlSeconds),
       scanPolicy: {
