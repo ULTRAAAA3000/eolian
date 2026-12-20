@@ -31,15 +31,29 @@ const items = [
         below exist yet.
       </p>
     </div>
-    <ul class="mt-12 grid gap-px border border-ink bg-ink md:grid-cols-3">
+    <ul class="mt-12 grid gap-4 md:grid-cols-3">
       {items.map((i, n) => (
-        <li data-reveal style={`--i:${n}`} class="bg-paper p-6 md:p-8">
-          <p class="flex items-center justify-between">
-            <span class="font-serif text-4xl leading-none">{i.name}</span>
-            <span class="tag text-ink-soft">Planned</span>
+        <li
+          data-reveal
+          style={`--i:${n}`}
+          class="partner group relative flex min-h-[22rem] flex-col justify-between overflow-hidden border border-ink p-6 transition-colors duration-500 hover:bg-night hover:text-paper md:p-8"
+        >
+          <p class="flex items-start justify-between">
+            <span class="font-mono text-xs uppercase tracking-wider text-brand-deep transition-colors group-hover:text-brand">
+              {i.does}
+            </span>
+            <span class="tag text-ink-soft group-hover:!border-white/40 group-hover:!text-night-soft">
+              Planned
+            </span>
           </p>
-          <p class="mt-3 font-mono text-xs uppercase tracking-wider text-brand-deep">{i.does}</p>
-          <p class="mt-4 leading-relaxed text-ink-soft">{i.text}</p>
+          <div>
+            <p class="font-serif text-6xl leading-none transition-transform duration-500 group-hover:-translate-y-1 md:text-7xl">
+              {i.name}
+            </p>
+            <p class="mt-5 leading-relaxed text-ink-soft transition-colors group-hover:text-night-soft">
+              {i.text}
+            </p>
+          </div>
         </li>
       ))}
     </ul>
