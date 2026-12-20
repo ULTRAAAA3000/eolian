@@ -12,6 +12,8 @@ Production domain: [eolian.app](https://eolian.app).
 | `packages/core`   | CMS core: sites, drafts, commits, publish checks, rollback, agent tool layer. See `docs/core-architecture.md`.         |
 | `apps/serve`      | Worker that serves published sites by hostname and runs background jobs (live check, cleanup).                         |
 
+See `docs/SETUP.md` for everything that must be configured outside the code (Cloudflare, Resend, Google, domains), in Russian.
+
 ## Requirements
 
 - Node.js 22+ (see `.nvmrc`)
