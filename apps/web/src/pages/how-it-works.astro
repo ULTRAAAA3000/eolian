@@ -1,6 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import Cta from '../components/Cta.astro';
+import Pipeline from '../components/Pipeline.astro';
 import Roadmap from '../components/Roadmap.astro';
 
 const steps = [
@@ -34,24 +35,7 @@ const steps = [
   heading="A site your agent <em>can edit safely.</em>"
   lede="Eolian takes the usual CMS idea and removes the part you click through. Here is what is underneath."
 >
-  <section class="py-16 md:py-28">
-    <ol class="wrap">
-      {steps.map((s, n) => (
-        <li
-          data-reveal
-          class="grid gap-4 border-t border-ink py-8 md:grid-cols-12 md:gap-8 md:py-12"
-        >
-          <span class="font-serif text-6xl leading-none text-brand-deep md:col-span-2 md:text-7xl">
-            {n + 1}
-          </span>
-          <h2 class="text-2xl font-medium tracking-tight md:col-span-4 md:text-3xl">{s.t}</h2>
-          <p class="max-w-[50ch] leading-relaxed text-ink-soft md:col-span-5 md:col-start-8">
-            {s.d}
-          </p>
-        </li>
-      ))}
-    </ol>
-  </section>
+  <Pipeline steps={steps} />
 
   <section class="border-t border-rule bg-paper-deep py-16 md:py-28">
     <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">

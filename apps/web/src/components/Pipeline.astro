@@ -1,0 +1,267 @@
+---
+// Interactive "what happens to an edit" explainer. Static HTML for every step, toggled by
+// scripts/pipeline.ts, so it also reads fine with JS off (all panels stack).
+interface Step {
+  t: string;
+  d: string;
+}
+interface Props {
+  steps: Step[];
+}
+const { steps } = Astro.props;
+---
+
+<div class="pipe wrap grid gap-8 py-16 md:grid-cols-12 md:gap-10 md:py-28" data-pipe>
+  <ol class="md:col-span-5" role="list">
+    {steps.map((s, n) => (
+      <li class="pipe-item border-t border-ink first:border-t-0 md:first:border-t">
+        <button
+          type="button"
+          data-step={n}
+          aria-controls={`pipe-panel-${n}`}
+          aria-expanded={n === 0 ? 'true' : 'false'}
+          class="pipe-btn grid w-full grid-cols-[2.75rem_1fr] items-baseline gap-3 py-5 text-left md:grid-cols-[3.5rem_1fr]"
+        >
+          <span class="pipe-num font-serif text-4xl leading-none md:text-5xl">{n + 1}</span>
+          <span class="text-xl font-medium leading-snug tracking-tight md:text-2xl">{s.t}</span>
+        </button>
+        <div class="pipe-desc grid">
+          <p class="overflow-hidden pb-0 pl-[3.75rem] pr-2 leading-relaxed text-ink-soft md:pl-[4.5rem]">
+            {s.d}
+          </p>
+        </div>
+        <div class="progress-rail h-px bg-rule">
+          <i class="progress-fill block h-px bg-brand-deep"></i>
+        </div>
+      </li>
+    ))}
+  </ol>
+
+  <div class="order-first md:order-none md:col-span-7">
+    <div class="on-dark pipe-stage relative min-h-[22rem] border border-ink bg-night p-5 text-night-soft shadow-[8px_8px_0_0_var(--color-brand)] md:sticky md:top-24 md:p-7">
+      <div class="mb-4 flex items-center justify-between border-b border-white/10 pb-3 font-mono text-[0.7rem] uppercase tracking-wider">
+        <span data-pipe-file>repository</span>
+        <span class="text-brand" data-pipe-count>
+          1 / {steps.length}
+        </span>
+      </div>
+
+      <div
+        id="pipe-panel-0"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
+        data-panel="0"
+      >
+        <p class="ln" style="--n:0">
+          <span class="text-night-soft/60">$</span> tree site/
+        </p>
+        <p class="ln text-paper" style="--n:1">
+          ├── content/
+        </p>
+        <p class="ln" style="--n:2">
+          │ ├── <span class="text-paper">home.json</span>
+        </p>
+        <p class="ln" style="--n:3">
+          │ ├── <span class="text-paper">contact.json</span>
+        </p>
+        <p class="ln" style="--n:4">
+          │ └── <span class="text-paper">about.md</span>
+        </p>
+        <p class="ln text-paper" style="--n:5">
+          ├── assets/
+        </p>
+        <p class="ln" style="--n:6">
+          └── <span class="text-brand">site.spec.json</span>
+        </p>
+        <p class="ln mt-4 text-night-soft/70" style="--n:8">
+          Plain files in git. No database, no private format.
+        </p>
+      </div>
+
+      <div
+        id="pipe-panel-1"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
+        data-panel="1"
+        hidden
+      >
+        <p class="ln text-night-soft/60" style="--n:0">
+          site.spec.json
+        </p>
+        <p class="ln" style="--n:1">
+          {'{'}
+        </p>
+        <p class="ln" style="--n:2">
+          &nbsp;&nbsp;"pages": {'{'}
+        </p>
+        <p class="ln" style="--n:3">
+          &nbsp;&nbsp;&nbsp;&nbsp;"contact": {'{'}
+        </p>
+        <p class="ln" style="--n:4">
+          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"hours":{' '}
+          <span class="text-brand">{'{ "type": "string", "max": 80 }'}</span>,
+        </p>
+        <p class="ln" style="--n:5">
+          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"phone":{' '}
+          <span class="text-brand">{'{ "type": "phone" }'}</span>
+        </p>
+        <p class="ln" style="--n:6">
+          &nbsp;&nbsp;&nbsp;&nbsp;{'}'}
+        </p>
+        <p class="ln" style="--n:7">
+          &nbsp;&nbsp;{'}'}
+        </p>
+        <p class="ln" style="--n:8">
+          {'}'}
+        </p>
+        <p class="ln mt-4 text-night-soft/70" style="--n:9">
+          The agent can only touch what the spec allows.
+        </p>
+      </div>
+
+      <div
+        id="pipe-panel-2"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
+        data-panel="2"
+        hidden
+      >
+        <p class="ln text-paper" style="--n:0">
+          <span class="text-brand">you</span>&nbsp; Opening hours are 9 to 5 now.
+        </p>
+        <p class="ln" style="--n:1">
+          <span class="text-night-soft/60">mcp</span>&nbsp; tools/list
+        </p>
+        <p class="ln pl-4" style="--n:2">
+          get_site_spec · get_page · edit_page
+        </p>
+        <p class="ln pl-4" style="--n:3">
+          list_history · rollback
+        </p>
+        <p class="ln" style="--n:4">
+          <span class="text-night-soft/60">mcp</span>&nbsp; tools/call{' '}
+          <span class="text-paper">get_page</span> {'{ "page": "contact" }'}
+        </p>
+        <p class="ln" style="--n:5">
+          <span class="text-night-soft/60">mcp</span>&nbsp; tools/call{' '}
+          <span class="text-paper">edit_page</span> …
+        </p>
+      </div>
+
+      <div
+        id="pipe-panel-3"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
+        data-panel="3"
+        hidden
+      >
+        <p class="ln text-paper" style="--n:0">
+          edit_page contact · "hours": 42
+        </p>
+        <p class="ln text-[#ff8f86]" style="--n:1">
+          ✕ rejected: hours must be a string (max 80)
+        </p>
+        <p class="ln mt-3 text-paper" style="--n:3">
+          edit_page contact · "hours": "Mon–Thu 9:00–17:00"
+        </p>
+        <p class="ln text-[#7fd6a3]" style="--n:4">
+          ✓ valid
+        </p>
+        <p class="ln text-[#7fd6a3]" style="--n:5">
+          ✓ committed 3b9e2f1 “Update opening hours”
+        </p>
+        <p class="ln text-[#7fd6a3]" style="--n:6">
+          ✓ site republished
+        </p>
+      </div>
+
+      <div
+        id="pipe-panel-4"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
+        data-panel="4"
+        hidden
+      >
+        <p class="ln" style="--n:0">
+          <span class="text-brand">3b9e2f1</span> Update opening hours
+        </p>
+        <p class="ln" style="--n:1">
+          <span class="text-brand">a41c07d</span> Add price list
+        </p>
+        <p class="ln" style="--n:2">
+          <span class="text-brand">e9d3b80</span> Translate to German
+        </p>
+        <p class="ln mt-3 text-paper" style="--n:4">
+          › rollback 3b9e2f1
+        </p>
+        <p class="ln text-[#7fd6a3]" style="--n:5">
+          ✓ new commit 7c21aa4 “Revert: Update opening hours”
+        </p>
+        <p class="ln mt-3 text-night-soft/70" style="--n:6">
+          History is never rewritten. Undo is just another commit.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style is:global>
+  .pipe-desc {
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .pipe-item.is-active .pipe-desc {
+    grid-template-rows: 1fr;
+  }
+  .pipe-item.is-active .pipe-desc p {
+    padding-bottom: 1.5rem;
+  }
+  .pipe-num {
+    color: var(--color-rule);
+    transition: color 0.3s;
+  }
+  .pipe-item.is-active .pipe-num,
+  .pipe-btn:hover .pipe-num {
+    color: var(--color-brand-deep);
+  }
+  .pipe-btn {
+    cursor: pointer;
+  }
+  .progress-fill {
+    width: 0;
+  }
+  .pipe-item.is-active .progress-fill {
+    animation: pipe-fill var(--dur, 7s) linear forwards;
+  }
+  .pipe-stopped .pipe-item.is-active .progress-fill {
+    animation: none;
+    width: 100%;
+  }
+  @keyframes pipe-fill {
+    to {
+      width: 100%;
+    }
+  }
+  .pipe-panel .ln {
+    animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--n, 0) * 140ms);
+  }
+  /* No JS: show every panel and every description. */
+  html:not(.js) .pipe-panel[hidden] {
+    display: block;
+  }
+  html:not(.js) .pipe-desc {
+    grid-template-rows: 1fr;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pipe-panel .ln,
+    .pipe-item.is-active .progress-fill {
+      animation: none;
+    }
+    .pipe-item.is-active .progress-fill {
+      width: 100%;
+    }
+    .pipe-desc {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import '../scripts/pipeline';
+</script>

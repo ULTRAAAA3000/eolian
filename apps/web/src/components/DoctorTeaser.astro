@@ -28,17 +28,23 @@ const tone = { pass: 'text-ok', fail: 'text-bad', warn: 'text-warn' } as const;
       </a>
     </div>
 
-    <figure data-reveal style="--i:1" class="md:col-span-6 md:col-start-7">
+    <figure data-reveal data-teaser style="--i:1" class="md:col-span-6 md:col-start-7">
       <div class="border border-ink bg-white">
         <div class="flex items-baseline justify-between border-b border-ink px-5 py-4">
           <span class="font-mono text-sm">example.com</span>
           <span class="font-serif text-4xl leading-none">
-            72<span class="font-sans text-sm text-ink-soft">/100</span>
+            <span data-score data-to="72">
+              72
+            </span>
+            <span class="font-sans text-sm text-ink-soft">/100</span>
           </span>
         </div>
-        <ul class="divide-y divide-rule">
-          {rows.map((r) => (
-            <li class="flex gap-4 px-5 py-3.5 text-[0.95rem]">
+        <div class="h-1 bg-paper-deep">
+          <i data-bar class="block h-1 w-[72%] bg-brand-deep"></i>
+        </div>
+        <ul class="teaser-rows divide-y divide-rule">
+          {rows.map((r, i) => (
+            <li style={`--i:${i}`} class="flex gap-4 px-5 py-3.5 text-[0.95rem]">
               <span class={`w-4 shrink-0 text-center font-mono ${tone[r.s as keyof typeof tone]}`}>
                 {mark[r.s as keyof typeof mark]}
               </span>
@@ -51,3 +57,61 @@ const tone = { pass: 'text-ok', fail: 'text-bad', warn: 'text-warn' } as const;
     </figure>
   </div>
 </section>
+
+<style is:global>
+  .js [data-teaser] [data-bar] {
+    width: 0;
+    transition: width 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
+  }
+  .js [data-teaser].is-visible [data-bar] {
+    width: 72%;
+  }
+  .js [data-teaser] .teaser-rows li {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  .js [data-teaser].is-visible .teaser-rows li {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.5s,
+      transform 0.5s;
+    transition-delay: calc(var(--i) * 0.45s + 0.5s);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .js [data-teaser] [data-bar] {
+      width: 72%;
+      transition: none;
+    }
+    .js [data-teaser] .teaser-rows li {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  // Count the score up when the report scrolls into view.
+  const fig = document.querySelector<HTMLElement>('[data-teaser]');
+  const el = fig?.querySelector<HTMLElement>('[data-score]');
+  if (fig && el && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const to = Number(el.dataset.to);
+    el.textContent = '0';
+    const io = new IntersectionObserver(
+      (e) => {
+        if (!e[0].isIntersecting) return;
+        io.disconnect();
+        const t0 = performance.now() + 200;
+        const tick = (t: number) => {
+          const p = Math.min(1, Math.max(0, (t - t0) / 1700));
+          el.textContent = String(Math.round(to * (1 - Math.pow(1 - p, 3))));
+          if (p < 1) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      },
+      { threshold: 0.3 },
+    );
+    io.observe(fig);
+  }
+</script>
