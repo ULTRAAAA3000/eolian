@@ -69,6 +69,24 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    id: 2,
+    name: 'site_tokens',
+    statements: [
+      // Bearer secrets that authorise one site (anonymous publishing, per-client agent access).
+      // Only the SHA-256 of the token is stored; the raw token is shown once.
+      `CREATE TABLE site_tokens (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        token_hash TEXT NOT NULL UNIQUE,
+        label TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER,
+        revoked_at INTEGER
+      )`,
+      `CREATE INDEX site_tokens_site ON site_tokens (site_id)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

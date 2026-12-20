@@ -21,7 +21,12 @@ export interface ToolContext {
   /** Resolve a site reference (id or slug; optional when the caller has exactly one) or return an error message. */
   resolveSite(ref: string | undefined): Promise<Site | { error: string }>;
   /** Public URL builders, supplied by the host (domains are not the core's business). */
-  urls: { live(site: Site): string; preview(site: Site): string };
+  urls: { live(site: Site): string; preview?(site: Site): string };
+  /**
+   * Mint an access token for a freshly created site (anonymous publishing). When absent,
+   * site_create returns no token and access is whatever the host's auth gives the caller.
+   */
+  issueToken?(site: Site): Promise<string>;
 }
 
 export interface ToolResult {
@@ -110,8 +115,13 @@ const TOOLS: ToolDef[] = [
         name: str(args.name) ?? '',
         accountId: ctx.accountId,
       });
-      return text(`Site created: ${site.name} (id ${site.id}).\n\n${AGENT_RULES}`, {
+      const token = ctx.issueToken ? await ctx.issueToken(site) : undefined;
+      const access = token
+        ? `\nAccess token (shown once, keep it for this site): ${token}\nPass it as "site_token" in every later tool call for this site.\n`
+        : '';
+      return text(`Site created: ${site.name} (id ${site.id}).${access}\n${AGENT_RULES}`, {
         site: { id: site.id, slug: site.slug, status: site.status },
+        ...(token ? { siteToken: token } : {}),
       });
     },
   },
@@ -266,7 +276,7 @@ const TOOLS: ToolDef[] = [
         }
         const { rev } = await ctx.core.writeDraft(site.id, ops);
         return text(
-          `Draft updated (${ops.length} file(s)). Next: draft_check, then publish. Preview: ${ctx.urls.preview(site)}`,
+          `Draft updated (${ops.length} file(s)). Next: draft_check, then publish.${ctx.urls.preview ? ` Preview: ${ctx.urls.preview(site)}` : ''}`,
           {
             rev,
           },
