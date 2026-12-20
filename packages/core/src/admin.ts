@@ -320,7 +320,20 @@ export function createAdminStore(db: SqlDatabase, rt: Runtime) {
     };
   }
 
+  /** Daily counts of what people create, for the metrics page. Oldest first, gaps filled with 0. */
+  async function series(days: number) {
+    const d = Math.min(Math.max(Math.floor(days), 1), 365);
+    const [accounts, sites, commits, forms] = await Promise.all([
+      perDay('accounts', 'created_at', d),
+      perDay('sites', 'created_at', d),
+      perDay('commits', 'created_at', d),
+      perDay('form_submissions', 'created_at', d),
+    ]);
+    return { accounts, sites, commits, forms };
+  }
+
   return {
+    series,
     createSession,
     sessionFor,
     deleteSession,

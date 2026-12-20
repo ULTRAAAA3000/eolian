@@ -33,7 +33,8 @@ open it, and with no secrets configured it does not exist (every `/admin` path a
 | `ADMIN_SESSION_SECRET`                        | yes      | 32+ random chars: CSRF and IP-hash key                  |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | yes      | bot protection on the login form                        |
 | `ADMIN_TOTP_SECRET`                           | no       | base32 secret; when set, a 6-digit code is required     |
-| `GSC_*`, `CF_ANALYTICS_*`                     | no       | stage 4 integrations                                    |
+| `GSC_SERVICE_ACCOUNT_JSON`, `GSC_SITE_URL`    | no       | Search Console (service account, read only)             |
+| `CF_ANALYTICS_TOKEN`, `CF_ANALYTICS_ZONE_ID`  | no       | Cloudflare GraphQL analytics for the zone               |
 
 ## Stages (one PR each)
 
@@ -45,7 +46,7 @@ open it, and with no secrets configured it does not exist (every `/admin` path a
    Site Doctor scan log, agent (MCP) call counters, system health. Core migration 10
    (`job_state`, `job_events`, `doctor_scans`, `mcp_usage`). The `eolian-serve` cron records each
    job; quiet runs only update a heartbeat. Doctor logs public domain names only (no IP).
-4. **Metrics and integrations**: usage over time, Google Search Console, Cloudflare analytics,
+4. **Metrics and integrations** (done): usage over time, Google Search Console, Cloudflare analytics,
    each with setup instructions shown in the panel until configured.
 
 Setup steps for the owner are in `docs/SETUP.md` (section "Admin panel").

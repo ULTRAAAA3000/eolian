@@ -1,4 +1,5 @@
 import type { JobState } from '@eolian/core';
+import { loadCfConfig, loadGscConfig, type IntegrationEnv } from './integrations';
 
 /**
  * "Is everything configured and alive?" for the System page. Values of secrets are never read
@@ -185,6 +186,28 @@ export async function collectHealth(input: {
           state: 'warn',
           detail: 'In-memory only: limits reset per Worker instance.',
           hint: 'SETUP 7.2',
+        },
+  );
+  out.push(
+    loadGscConfig(env as IntegrationEnv)
+      ? { id: 'gsc', label: 'Google Search Console', state: 'ok', detail: 'Configured.' }
+      : {
+          id: 'gsc',
+          label: 'Google Search Console',
+          state: 'off',
+          detail: 'Not configured: the Traffic page shows setup steps.',
+          hint: 'SETUP 7.4',
+        },
+  );
+  out.push(
+    loadCfConfig(env as IntegrationEnv)
+      ? { id: 'cfa', label: 'Cloudflare traffic analytics', state: 'ok', detail: 'Configured.' }
+      : {
+          id: 'cfa',
+          label: 'Cloudflare traffic analytics',
+          state: 'off',
+          detail: 'Not configured: the Traffic page shows setup steps.',
+          hint: 'SETUP 7.4',
         },
   );
   if (input.jobs) out.push(cronHealth(input.jobs, now));

@@ -1,0 +1,53 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import Bars from '../../components/admin/Bars.astro';
+import { getWaitlistDeps } from '../../lib/waitlist/runtime';
+import { waitlistOverview } from '../../lib/waitlist/admin';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const asked = Number(Astro.url.searchParams.get('days'));
+const days = [7, 14, 30, 90].includes(asked) ? asked : 30;
+const wl = getWaitlistDeps();
+const [s, mcp, doctor, waitlist] = await Promise.all([
+  deps.core.admin.series(days),
+  deps.core.admin.mcpStats(days),
+  deps.core.admin.doctorStats(days),
+  wl ? waitlistOverview(wl.db, Date.now(), days) : null,
+]);
+const charts = [
+  { label: 'New accounts', data: s.accounts },
+  { label: 'New sites', data: s.sites },
+  { label: 'Commits (publishes and restores)', data: s.commits },
+  { label: 'Form messages received', data: s.forms },
+  { label: 'Agent tool calls', data: mcp.perDay },
+  { label: 'Site Doctor requests', data: doctor.perDay },
+  ...(waitlist ? [{ label: 'Waitlist signups', data: waitlist.perDay }] : []),
+];
+---
+
+<Admin title="Metrics" active="metrics" csrf={ctx.csrf}>
+  <p class="eyebrow">Usage over time (UTC days)</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Met<em>rics.</em>
+  </h1>
+
+  <nav class="mt-6 flex flex-wrap gap-2" aria-label="Range">
+    {[7, 14, 30, 90].map((d) => (
+      <a class:list={['btn', d === days ? 'btn-solid' : 'btn-line']} href={`?days=${d}`}>
+        {d} days
+      </a>
+    ))}
+  </nav>
+
+  <section class="mt-6 grid gap-3 md:grid-cols-2" aria-label="Charts">
+    {charts.map((c) => (
+      <Bars label={c.label} data={c.data} />
+    ))}
+  </section>
+  <p class="mt-6 max-w-[60ch] text-sm text-ink-soft">
+    Agent calls and Doctor requests are counted from the day each counter was introduced. Site
+    visitors and search traffic are on the Traffic page.
+  </p>
+</Admin>
