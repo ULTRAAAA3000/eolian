@@ -4,9 +4,18 @@ import { FOOTER_GROUPS } from '../lib/site';
 const year = new Date().getFullYear();
 ---
 
-<footer class="on-dark bg-night pt-16 text-paper md:pt-24">
+<footer class="on-dark relative isolate overflow-hidden bg-night pt-16 text-paper md:pt-28">
+  <img
+    src="/logo-mark.svg"
+    alt=""
+    aria-hidden="true"
+    width="512"
+    height="512"
+    class="pointer-events-none absolute -bottom-20 -right-16 -z-10 w-[22rem] opacity-[0.09] md:-bottom-40 md:right-0 md:w-[42rem]"
+    loading="lazy"
+  />
   <div class="wrap">
-    <p class="display max-w-[16ch] text-5xl md:text-7xl">
+    <p class="display max-w-[12ch] text-[3.5rem] sm:text-7xl md:max-w-none md:text-[9rem]">
       Websites that <em>tend themselves.</em>
     </p>
     <div class="mt-14 grid gap-10 border-t border-white/15 pt-8 text-sm text-night-soft md:grid-cols-12">

@@ -1,0 +1,113 @@
+---
+import Dash from '../layouts/Dash.astro';
+import Turnstile from '../components/Turnstile.astro';
+import { getAuthDeps } from '../lib/cms/runtime';
+import { accountFromRequest } from '../lib/auth/flow';
+import { AUTH_MESSAGES } from '../lib/auth/messages';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+if (deps && (await accountFromRequest(Astro.request, deps.core)))
+  return Astro.redirect('/dashboard');
+const password = deps?.password;
+const error = Astro.url.searchParams.get('error');
+const sent = Astro.url.searchParams.get('sent');
+const rawNext = Astro.url.searchParams.get('next') ?? '';
+const next = /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(rawNext) ? rawNext : '';
+const rawClaim = Astro.url.searchParams.get('claim') ?? '';
+const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
+---
+
+<Dash title="Create account" eyebrow="Account" heading="Create <em>an account.</em>">
+  <section class="wrap py-12 md:py-20">
+    <div class="max-w-[26rem]">
+      {sent ? (
+        <div role="status">
+          <p class="text-xl leading-snug">Check your inbox.</p>
+          <p class="mt-4 text-ink-soft">
+            If the address can be used, we sent a message with a link to finish. It works for 24
+            hours. Nothing was created yet.
+          </p>
+          <p class="mt-6 text-sm text-ink-soft">
+            Already confirmed?{' '}
+            <a href="/signin" class="underline underline-offset-2">
+              Sign in
+            </a>
+            .
+          </p>
+        </div>
+      ) : password ? (
+        <form method="post" action="/api/auth/password/signup">
+          {error && (
+            <p role="alert" class="mb-8 border border-warn px-4 py-3 text-sm text-warn">
+              {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}
+            </p>
+          )}
+          {next && <input type="hidden" name="next" value={next} />}
+          {claim && <input type="hidden" name="claim" value={claim} />}
+          <label class="block">
+            <span class="eyebrow">Email</span>
+            <input
+              name="email"
+              type="email"
+              required
+              autocomplete="username"
+              maxlength="254"
+              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+            />
+          </label>
+          <label class="mt-6 block">
+            <span class="eyebrow">Password</span>
+            <input
+              name="password"
+              type="password"
+              required
+              minlength="10"
+              maxlength="128"
+              autocomplete="new-password"
+              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+            />
+          </label>
+          <p class="mt-2 text-sm text-ink-soft">
+            10 characters or more. A short sentence works well.
+          </p>
+          <Turnstile siteKey={password.siteKey} />
+          <button type="submit" class="btn btn-solid mt-6">
+            Create account
+          </button>
+          <p class="mt-6 text-sm text-ink-soft">
+            By creating an account you agree to the{' '}
+            <a href="/terms" class="underline underline-offset-2">
+              Terms
+            </a>
+            and the{' '}
+            <a href="/privacy" class="underline underline-offset-2">
+              Privacy policy
+            </a>
+            .
+          </p>
+          <p class="mt-4 text-sm text-ink-soft">
+            Have an account?{' '}
+            <a href="/signin" class="underline underline-offset-2">
+              Sign in
+            </a>
+            . Or
+            <a href="/signin" class="underline underline-offset-2">
+              continue with Google
+            </a>
+            .
+          </p>
+        </form>
+      ) : (
+        <p class="text-lg text-ink-soft">
+          Accounts with email and password are not switched on yet.
+          <a href="/signin" class="underline underline-offset-2">
+            Sign in with Google
+          </a>{' '}
+          instead.
+        </p>
+      )}
+    </div>
+  </section>
+</Dash>

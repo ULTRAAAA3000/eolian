@@ -3,6 +3,9 @@ import Dash from '../../layouts/Dash.astro';
 import { getAuthDeps, getCms } from '../../lib/cms/runtime';
 import { deleteHostname } from '../../lib/cms/cloudflare';
 import { signOut } from '../../lib/auth/flow';
+import { renderResetEmail } from '../../lib/auth/password-emails';
+import { AUTH_MESSAGES } from '../../lib/auth/messages';
+import { CoreError } from '@eolian/core';
 import { accountFromRequest } from '../../lib/auth/flow';
 
 export const prerender = false;
@@ -33,6 +36,29 @@ if (Astro.request.method === 'POST') {
     }
     return signOut(Astro.request, deps);
   }
+  if (form.get('action') === 'set-password-link' && deps.password) {
+    try {
+      const r = await deps.core.beginReset({
+        email: account.email,
+        ip: Astro.request.headers.get('cf-connecting-ip'),
+      });
+      if (r) {
+        const mail = renderResetEmail({
+          url: `${deps.origin}/reset?token=${encodeURIComponent(r.token)}`,
+          siteUrl: deps.origin,
+        });
+        await deps.password.mailer.send({
+          ...mail,
+          to: r.email,
+          idempotencyKey: `reset-${r.token.slice(4, 24)}`,
+        });
+      }
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      return Astro.redirect('/dashboard?pw=limit', 303);
+    }
+    return Astro.redirect('/dashboard?pw=linksent', 303);
+  }
   if (form.get('action') === 'revoke-grant') {
     await deps.core.revokeGrant(account.id, String(form.get('grant') ?? ''));
   }
@@ -43,6 +69,15 @@ const grants = await deps.core.listGrants(account.id);
 const siteName = (id: string | null) =>
   id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
 const deleteConfirm = Astro.url.searchParams.get('delete') === 'confirm';
+const hasPassword = await deps.core.hasPassword(account.id);
+const pw = Astro.url.searchParams.get('pw');
+const pwNotice =
+  pw === 'changed'
+    ? 'Password changed. Other devices were signed out.'
+    : pw === 'linksent'
+      ? 'We sent a link to your email.'
+      : null;
+const pwError = pw && !pwNotice ? (AUTH_MESSAGES[pw] ?? AUTH_MESSAGES.failed) : null;
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
 ---
 
@@ -103,6 +138,63 @@ const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
         <li class="border-b border-rule py-4 text-ink-soft">No connected agents.</li>
       )}
     </ul>
+
+    <h2 class="display mt-16 text-3xl md:text-4xl">Password</h2>
+    {pwNotice && (
+      <p role="status" class="mt-4 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        {pwNotice}
+      </p>
+    )}
+    {pwError && (
+      <p role="alert" class="mt-4 max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
+        {pwError}
+      </p>
+    )}
+    {!deps.password ? (
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        Sign-in with email and password is not switched on yet. You sign in with Google.
+      </p>
+    ) : hasPassword ? (
+      <form method="post" action="/api/auth/password/change" class="mt-6 max-w-[26rem]">
+        <label class="block">
+          <span class="eyebrow">Current password</span>
+          <input
+            name="current"
+            type="password"
+            required
+            autocomplete="current-password"
+            maxlength="1000"
+            class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none"
+          />
+        </label>
+        <label class="mt-6 block">
+          <span class="eyebrow">New password</span>
+          <input
+            name="next"
+            type="password"
+            required
+            minlength="10"
+            maxlength="128"
+            autocomplete="new-password"
+            class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none"
+          />
+        </label>
+        <button type="submit" class="btn btn-solid mt-6">
+          Change password
+        </button>
+        <p class="mt-3 text-sm text-ink-soft">Other devices are signed out when you change it.</p>
+      </form>
+    ) : (
+      <form method="post" class="mt-4 max-w-[60ch]">
+        <p class="text-ink-soft">
+          You sign in with Google. You can also add a password: we email a link to {account.email}.
+        </p>
+        <input type="hidden" name="action" value="set-password-link" />
+        <button type="submit" class="btn btn-line mt-4">
+          Email me a link to set a password
+        </button>
+      </form>
+    )}
 
     <h2 class="display mt-16 text-3xl md:text-4xl">Delete account</h2>
     <p class="mt-4 max-w-[60ch] text-ink-soft">

@@ -22,6 +22,7 @@ export {
   deleteAccountData,
   deleteSiteData,
   collectOrphanBlobs,
+  purgeAuthData,
 } from './maintenance';
 export type { LiveResponse, VerifyDeps, VerifyResult } from './maintenance';
 export { resolveRef } from './checks';
@@ -37,3 +38,4 @@ export { normalizeHostname, MAX_DOMAINS_PER_SITE } from './domains';
 export type { CustomDomain, DomainStatus } from './domains';
 export { createAdminStore, ADMIN_ABSOLUTE_MS, ADMIN_IDLE_MS } from './admin';
 export type { AdminSession, AdminStore, AuditEntry, DayCount, OverviewStats } from './admin';
+export { validatePassword, normalizeEmail, hashPassword, verifyPassword } from './passwords';

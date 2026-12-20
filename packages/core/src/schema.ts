@@ -206,6 +206,38 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
   },
   {
     id: 8,
+    name: 'password_auth',
+    statements: [
+      // Accounts that sign in with email + password. Google-only accounts have no row.
+      `CREATE TABLE password_credentials (
+        account_id TEXT PRIMARY KEY REFERENCES accounts (id),
+        hash TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      // One-use links sent by email: 'signup' (carries the password hash until the email is
+      // confirmed, no account exists before that) and 'reset'. Only the token hash is stored.
+      `CREATE TABLE auth_tokens (
+        token_hash TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        email TEXT NOT NULL,
+        account_id TEXT,
+        payload TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      )`,
+      `CREATE INDEX auth_tokens_email ON auth_tokens (email)`,
+      // Rolling counters for sign-in failures and email requests. Buckets hold hashes only.
+      `CREATE TABLE auth_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bucket TEXT NOT NULL,
+        at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX auth_attempts_bucket ON auth_attempts (bucket, at)`,
+    ],
+  },
+  {
+    id: 9,
     name: 'admin',
     statements: [
       // Owner admin panel (docs/admin.md). Separate from customer sessions.

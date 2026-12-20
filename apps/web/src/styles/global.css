@@ -176,7 +176,7 @@ body {
   transition:
     opacity 0.45s ease,
     transform 0.45s ease;
-  transition-delay: calc(var(--i, 0) * 650ms + 250ms);
+  transition-delay: calc(var(--i, 0) * var(--step, 650ms) + 250ms);
 }
 
 /* Ribbon stroke that draws itself (hero + footer marks). */
