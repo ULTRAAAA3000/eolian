@@ -7,6 +7,7 @@ import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
 import { deleteAccountData } from './maintenance';
+import { createExtensions } from './extensions';
 import { createOAuth } from './oauth';
 import { createPasswords } from './passwords';
 import { CoreError } from './errors';
@@ -746,6 +747,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createOAuth(db, rt),
     ...createForms(db, rt),
     ...createDomains(db, rt),
+    ...createExtensions(db, rt),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),

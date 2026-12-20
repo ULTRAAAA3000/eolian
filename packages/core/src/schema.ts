@@ -317,6 +317,23 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    id: 11,
+    name: 'extension_connections',
+    statements: [
+      // Dashboard extensions (Vane, Gladnod, ...): one connection per account and extension.
+      // `secret_sealed` is opaque to the core: the web app encrypts the key before it gets here.
+      `CREATE TABLE extension_connections (
+        account_id TEXT NOT NULL,
+        extension_id TEXT NOT NULL,
+        secret_sealed TEXT NOT NULL,
+        meta TEXT NOT NULL DEFAULT '{}',
+        connected_at INTEGER NOT NULL,
+        last_used_at INTEGER,
+        PRIMARY KEY (account_id, extension_id)
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

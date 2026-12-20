@@ -10,8 +10,14 @@ interface Props {
   heading: string;
   /** Show the sign-out button (signed-in pages). */
   signedIn?: boolean;
+  /** Which dashboard tab is open (shown only when signed in). */
+  tab?: 'sites' | 'extensions';
 }
-const { title, eyebrow, heading, signedIn } = Astro.props;
+const { title, eyebrow, heading, signedIn, tab } = Astro.props;
+const tabs = [
+  { id: 'sites', label: 'Sites', href: '/dashboard' },
+  { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
+];
 // On the account origin the marketing links must point back to the main site.
 const cfg = hostConfig();
 const base = cfg.main !== cfg.dash && Astro.url.host === new URL(cfg.dash).host ? cfg.main : '';
@@ -53,6 +59,26 @@ const base = cfg.main !== cfg.dash && Astro.url.host === new URL(cfg.dash).host 
         )}
       </div>
     </section>
+    {signedIn && tab && (
+      <nav aria-label="Dashboard" class="border-b border-rule bg-paper">
+        <div class="wrap flex gap-6 overflow-x-auto">
+          {tabs.map((t) => (
+            <a
+              href={t.href}
+              aria-current={t.id === tab ? 'page' : undefined}
+              class:list={[
+                'inline-flex min-h-12 items-center border-b-2 font-mono text-xs uppercase tracking-[0.14em]',
+                t.id === tab
+                  ? 'border-ink text-ink'
+                  : 'border-transparent text-ink-soft hover:text-ink',
+              ]}
+            >
+              {t.label}
+            </a>
+          ))}
+        </div>
+      </nav>
+    )}
     <slot />
   </main>
   <Footer base={base} />

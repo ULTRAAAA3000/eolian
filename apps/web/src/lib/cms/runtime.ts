@@ -35,6 +35,8 @@ interface CmsEnv {
   /** Cloudflare Turnstile widget keys. Email + password sign-in needs both and RESEND_API_KEY. */
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
+  /** Worker secret (24+ random characters) that seals extension keys. Unset: extensions are off. */
+  EXTENSIONS_SECRET?: string;
 }
 
 /** Hostname only: no scheme, path or port. Anything else disables the feature. */
@@ -67,6 +69,8 @@ export interface CmsRuntime {
   saas?: SaasConfig;
   turnstile?: { siteKey: string; secret: string };
   mailEnabled: boolean;
+  /** Secret for the extension key vault; absent means extensions cannot be connected. */
+  extensionsSecret?: string;
 }
 
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
@@ -91,6 +95,7 @@ export async function getCms(): Promise<CmsRuntime | null> {
         ? { siteKey: e.TURNSTILE_SITE_KEY, secret: e.TURNSTILE_SECRET_KEY }
         : undefined,
     mailEnabled: !!e.RESEND_API_KEY,
+    extensionsSecret: e.EXTENSIONS_SECRET || undefined,
     saas:
       e.CF_API_TOKEN && e.CF_SAAS_ZONE_ID && cleanDomain(e.CUSTOM_DOMAIN_TARGET)
         ? {
@@ -117,5 +122,18 @@ export async function getAuthDeps(): Promise<AuthDeps | null> {
     google: cms.google,
     password:
       cms.turnstile && cms.mailEnabled ? { ...cms.turnstile, mailer: cms.mailer } : undefined,
+  };
+}
+
+/** Dashboard extensions: null without the CMS bindings; `vault` is null until EXTENSIONS_SECRET is set. */
+export async function getExtensionRuntime() {
+  const cms = await getCms();
+  if (!cms) return null;
+  const { createVault } = await import('../extensions/vault');
+  return {
+    core: cms.core,
+    dash: cms.dashOrigin,
+    origin: cms.origin,
+    vault: await createVault(cms.extensionsSecret),
   };
 }

@@ -1,0 +1,156 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { extensionById } from '../../../../lib/extensions/registry';
+import { connectWithKey, disconnect } from '../../../../lib/extensions/flow';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const def = extensionById(Astro.params.id ?? '');
+if (!def) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect('/signin');
+
+let error: string | null = null;
+const q = Astro.url.searchParams.get('error');
+if (q === 'denied') error = 'You did not allow the connection. Nothing was changed.';
+else if (q === 'state') error = 'That connection link expired. Try again.';
+else if (q) error = `${def.name} did not accept the connection. Try again, or paste a key.`;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  if (action === 'disconnect') {
+    await disconnect({ core: rt.core, vault: rt.vault!, dash: rt.dash }, def, account);
+    return Astro.redirect(`/dashboard/extensions/${def.id}?disconnected=1`, 303);
+  }
+  if (action === 'paste-key' && rt.vault) {
+    error = await connectWithKey(
+      { core: rt.core, vault: rt.vault, dash: rt.dash },
+      def,
+      account,
+      String(form.get('key') ?? ''),
+    );
+    if (!error) return Astro.redirect(`/dashboard/extensions/${def.id}?connected=1`, 303);
+  }
+}
+
+const conn = (await rt.core.listExtensionConnections(account.id)).find(
+  (c) => c.extensionId === def.id,
+);
+const canConnect = def.status === 'available' && !!def.connect && !!rt.vault;
+const notice = Astro.url.searchParams.get('connected')
+  ? `${def.name} is connected.`
+  : Astro.url.searchParams.get('disconnected')
+    ? `${def.name} is disconnected. The key was deleted from Eolian.`
+    : null;
+const input =
+  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none';
+---
+
+<Dash
+  title={def.name}
+  eyebrow={account.email}
+  heading={`<em>${def.name}</em> extension.`}
+  signedIn
+  tab="extensions"
+>
+  <section class="wrap py-10 md:py-16">
+    <a href="/dashboard/extensions" class="eyebrow hover:text-ink">
+      ← All extensions
+    </a>
+    {notice && (
+      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        {notice}
+      </p>
+    )}
+    {error && (
+      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {error}
+      </p>
+    )}
+
+    <p class="mt-8 max-w-[60ch] text-lg leading-snug text-ink-soft">{def.description}</p>
+    <ul class="mt-6 flex flex-wrap gap-2">
+      {def.features.map((f) => (
+        <li class="border border-rule px-3 py-1 font-mono text-xs uppercase tracking-[0.12em]">
+          {f}
+        </li>
+      ))}
+    </ul>
+
+    {conn ? (
+      <div class="mt-12 max-w-[60ch]">
+        <h2 class="display text-3xl md:text-4xl">Connected</h2>
+        <p class="mt-4 text-ink-soft">
+          Since {new Date(conn.connectedAt).toISOString().slice(0, 10)}
+          {typeof conn.meta.label === 'string' ? ` · ${conn.meta.label}` : ''}. The key is stored
+          encrypted and only used to act for you inside {def.name}.
+        </p>
+        <div class="mt-6 flex flex-wrap gap-4">
+          {def.home && (
+            <a href={def.home} class="btn btn-solid">
+              Open {def.name} <span class="arrow">→</span>
+            </a>
+          )}
+          <form method="post">
+            <input type="hidden" name="action" value="disconnect" />
+            <button type="submit" class="btn btn-line text-bad">
+              Disconnect
+            </button>
+          </form>
+        </div>
+      </div>
+    ) : def.status === 'soon' ? (
+      <p class="mt-12 max-w-[60ch] text-lg text-ink-soft">
+        {def.name} is coming soon to the dashboard.
+      </p>
+    ) : (
+      <div class="mt-12 grid gap-12 md:grid-cols-2">
+        <div class="max-w-[48ch]">
+          <h2 class="display text-3xl md:text-4xl">Set up</h2>
+          <p class="mt-4 text-ink-soft">
+            You go to {def.provider.name}, sign in (or create an account) and press Allow.
+            {def.provider.name} then sends you straight back, already connected.
+          </p>
+          <form method="post" action={`/dashboard/extensions/${def.id}/connect`} class="mt-6">
+            <button type="submit" class="btn btn-solid" disabled={!canConnect}>
+              Set up with {def.provider.name} <span class="arrow">→</span>
+            </button>
+          </form>
+          {def.connect?.signupUrl && (
+            <p class="mt-3 text-sm text-ink-soft">
+              No account yet? {def.provider.name} asks you to create one first.
+            </p>
+          )}
+        </div>
+        <div class="max-w-[48ch]">
+          <h2 class="display text-3xl md:text-4xl">Or paste a key</h2>
+          <form method="post" class="mt-4">
+            <input type="hidden" name="action" value="paste-key" />
+            <label class="block">
+              <span class="eyebrow">{def.connect?.secretLabel ?? 'Key'}</span>
+              <input
+                name="key"
+                type="password"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder={def.connect?.secretPlaceholder}
+                disabled={!canConnect}
+                class={input}
+              />
+            </label>
+            <button type="submit" class="btn btn-line mt-6" disabled={!canConnect}>
+              Connect
+            </button>
+          </form>
+        </div>
+      </div>
+    )}
+  </section>
+</Dash>

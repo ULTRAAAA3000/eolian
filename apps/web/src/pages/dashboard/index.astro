@@ -82,7 +82,7 @@ const pwError = pw && !pwNotice ? (AUTH_MESSAGES[pw] ?? AUTH_MESSAGES.failed) : 
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
 ---
 
-<Dash title="Dashboard" eyebrow={account.email} heading="Your <em>sites.</em>" signedIn>
+<Dash title="Dashboard" eyebrow={account.email} heading="Your <em>sites.</em>" signedIn tab="sites">
   <section class="wrap py-10 md:py-16">
     {claimFailed && (
       <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
