@@ -41,8 +41,10 @@ open it, and with no secrets configured it does not exist (every `/admin` path a
    core migration 9 (`admin_sessions`, `admin_audit`, `admin_attempts`, account block flag).
 2. **Users, sites, moderation** (done): search and detail views, tokens and MCP grants, rollback,
    suspend or block (enforced in the customer auth path), forms inbox, custom domains.
-3. **Operations**: waitlist (subscribers, send status, flush), cron job runs and errors,
-   Site Doctor scan log, system health.
+3. **Operations** (done): waitlist (subscribers, send status, flush), cron job runs and errors,
+   Site Doctor scan log, agent (MCP) call counters, system health. Core migration 10
+   (`job_state`, `job_events`, `doctor_scans`, `mcp_usage`). The `eolian-serve` cron records each
+   job; quiet runs only update a heartbeat. Doctor logs public domain names only (no IP).
 4. **Metrics and integrations**: usage over time, Google Search Console, Cloudflare analytics,
    each with setup instructions shown in the panel until configured.
 

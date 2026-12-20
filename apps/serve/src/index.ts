@@ -80,13 +80,60 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
   });
 }
 
+/**
+ * Runs one background job and records how it went for the owner admin panel. Recording is best
+ * effort and never changes the job's own outcome. Quiet runs only refresh the heartbeat.
+ */
+async function tracked<T>(
+  core: Core,
+  job: string,
+  run: () => Promise<T>,
+  notable: (r: T) => boolean,
+  opts: { rethrow: boolean },
+): Promise<T | undefined> {
+  try {
+    const r = await run();
+    await core.admin
+      .recordJobRun(job, { ok: true, summary: r, notable: notable(r) })
+      .catch(() => undefined);
+    return r;
+  } catch (e) {
+    await core.admin
+      .recordJobRun(job, { ok: false, error: e instanceof Error ? e.message : String(e) })
+      .catch(() => undefined);
+    if (opts.rethrow) throw e;
+    return undefined;
+  }
+}
+
 export async function handleScheduled(env: Env): Promise<{ purged: number; verified: unknown }> {
   await applyMigrations(env.CMS_DB);
   const core = coreOf(env);
   const blobs = r2BlobStore(env.CMS_FILES);
-  const { purged } = await purgeExpiredSites({ db: env.CMS_DB, blobs });
-  await collectOrphanBlobs({ db: env.CMS_DB, blobs }).catch(() => undefined);
-  await purgeAuthData({ db: env.CMS_DB }).catch(() => undefined);
+  const purge = await tracked(
+    core,
+    'purge_expired_sites',
+    () => purgeExpiredSites({ db: env.CMS_DB, blobs }),
+    (r) => r.purged > 0,
+    { rethrow: true },
+  );
+  const purged = purge?.purged ?? 0;
+  await tracked(
+    core,
+    'collect_orphan_blobs',
+    async () => (await collectOrphanBlobs({ db: env.CMS_DB, blobs })) ?? {},
+    (r) => Object.values(r as Record<string, unknown>).some((v) => typeof v === 'number' && v > 0),
+    { rethrow: false },
+  );
+  await tracked(
+    core,
+    'purge_auth_data',
+    () => purgeAuthData({ db: env.CMS_DB }),
+    () => false,
+    {
+      rethrow: false,
+    },
+  );
 
   const http = env.LIVE_CHECK_MODE === 'http' && !!env.SITES_DOMAIN;
   const fetchLive = async (
@@ -110,7 +157,13 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
       body: r.body ? new TextDecoder().decode(r.body) : undefined,
     };
   };
-  const verified = await verifyLive({ db: env.CMS_DB, core, fetchLive });
+  const verified = await tracked(
+    core,
+    'live_check',
+    () => verifyLive({ db: env.CMS_DB, core, fetchLive }),
+    (r) => r.checked > 0,
+    { rethrow: true },
+  );
   return { purged, verified };
 }
 

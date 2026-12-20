@@ -131,11 +131,21 @@ describe('serve worker', () => {
   }, 15_000);
 
   it('runs the scheduled jobs (migrations, purge, live check) without a domain being reachable', async () => {
-    const { env, db, site } = await world();
+    const { env, db, site, core } = await world();
     await db.prepare(`UPDATE commits SET created_at = 1`).run();
     const r = await handleScheduled(env);
     expect(r.verified).toMatchObject({ checked: 1, ok: 1 });
     expect(r.purged).toBe(0);
+    const jobs = await core.admin.listJobs();
+    expect(jobs.map((j) => j.job).sort()).toEqual([
+      'collect_orphan_blobs',
+      'live_check',
+      'purge_auth_data',
+      'purge_expired_sites',
+    ]);
+    expect(jobs.every((j) => j.lastOk)).toBe(true);
+    // only the run that did work left an event behind
+    expect((await core.admin.listJobEvents()).map((e) => e.job)).toEqual(['live_check']);
     expect(
       (
         await db

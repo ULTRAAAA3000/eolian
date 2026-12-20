@@ -37,6 +37,19 @@ async function harness(createLimit = 5, sitesDomain?: string) {
 
 const HTML = '<!doctype html><title>Cafe</title><meta name="description" content="x"><h1>Hi</h1>';
 
+describe('usage counters', () => {
+  it('counts calls and errors per tool for the admin panel', async () => {
+    const { call, core } = await harness();
+    const c = await call('site_create', { name: 'Cafe' });
+    const tok = c.structuredContent.siteToken;
+    await call('draft_write', { site_token: tok, files: [{ path: 'index.html', content: HTML }] });
+    await call('draft_write', { site_token: 'bad', files: [] });
+    const s = await core.admin.mcpStats(3);
+    expect(s.tools.find((t) => t.tool === 'site_create')).toMatchObject({ calls: 1, errors: 0 });
+    expect(s.tools.find((t) => t.tool === 'draft_write')).toMatchObject({ calls: 2, errors: 1 });
+  });
+});
+
 describe('site addresses', () => {
   it('uses <slug>.<sites domain> when configured', async () => {
     const { call } = await harness(5, 'sites.example');

@@ -47,7 +47,17 @@ export interface DoctorDeps {
   config?: Partial<DoctorConfig>;
   /** Injected for tests. */
   diagnose?: typeof diagnose;
+  /** Usage telemetry for the owner admin panel. Best effort: errors are swallowed. */
+  onEvent?: (e: DoctorEvent) => Promise<void>;
   now?: () => number;
+}
+
+export interface DoctorEvent {
+  outcome: 'scan' | 'cached' | 'rate_limited' | 'invalid' | 'failed';
+  /** Public domain that was checked. Absent when the input was not a valid domain. */
+  domain?: string;
+  grade?: string;
+  score?: number;
 }
 
 const CACHE_PREFIX = 'doctor:report:v1:';
@@ -70,6 +80,34 @@ export async function runDoctor(
   client: string,
   deps: DoctorDeps,
   options: { fresh?: boolean } = {},
+): Promise<DoctorOutcome> {
+  const outcome = await runDoctorInner(input, client, deps, options);
+  if (deps.onEvent) {
+    const event: DoctorEvent = outcome.ok
+      ? {
+          outcome: outcome.cached ? 'cached' : 'scan',
+          domain: outcome.report.domain,
+          grade: outcome.report.grade,
+          score: outcome.report.score,
+        }
+      : {
+          outcome:
+            outcome.error === 'scan_failed'
+              ? 'failed'
+              : outcome.error === 'rate_limited'
+                ? 'rate_limited'
+                : 'invalid',
+        };
+    await deps.onEvent(event).catch(() => undefined);
+  }
+  return outcome;
+}
+
+async function runDoctorInner(
+  input: string,
+  client: string,
+  deps: DoctorDeps,
+  options: { fresh?: boolean },
 ): Promise<DoctorOutcome> {
   const config = { ...DEFAULT_CONFIG, ...deps.config };
   const now = deps.now ?? Date.now;

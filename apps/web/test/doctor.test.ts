@@ -74,6 +74,27 @@ describe('runDoctor', () => {
     expect(c).toMatchObject({ ok: true, cached: true }); // inside cooldown
     expect(diagnose).toHaveBeenCalledTimes(1);
   });
+  it('reports usage events without anything identifying the visitor', async () => {
+    const { d } = deps();
+    const events: unknown[] = [];
+    d.onEvent = async (e) => {
+      events.push(e);
+    };
+    await runDoctor('localhost', 'client-secret-key', d);
+    await runDoctor('example.com', 'client-secret-key', d);
+    await runDoctor('example.com', 'client-secret-key', d);
+    expect(events).toMatchObject([
+      { outcome: 'invalid' },
+      { outcome: 'scan', domain: 'example.com' },
+      { outcome: 'cached', domain: 'example.com' },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('client-secret-key');
+    // a failing sink must never break the scan
+    d.onEvent = async () => {
+      throw new Error('db down');
+    };
+    expect((await runDoctor('example.com', 'c', d)).ok).toBe(true);
+  });
   it('re-scans after the cooldown and keeps the previous report', async () => {
     const { d, diagnose } = deps();
     await runDoctor('example.com', 'c', d);
