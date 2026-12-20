@@ -1,5 +1,7 @@
 import { runChecks, hasBlockers, DEFAULT_LIMITS, type Finding, type Limits } from './checks';
 import { createAccounts } from './accounts';
+import { writeTar } from './archive';
+import { createDomains } from './domains';
 import { createForms } from './forms';
 import { createOAuth } from './oauth';
 import { CoreError } from './errors';
@@ -680,12 +682,65 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     };
   }
 
+  // ---- export / import ------------------------------------------------------------------------
+
+  /** The live version as a tar archive. */
+  async function exportSite(siteId: string): Promise<{ tar: Uint8Array; files: number }> {
+    const site = await getSite(siteId);
+    if (!site.liveCommitId) throw new CoreError('invalid', 'Nothing is published yet.');
+    const entries = await listFiles(siteId, 'live');
+    const files = [];
+    for (const e of entries) files.push({ path: e.path, content: await readBlob(siteId, e.hash) });
+    return { tar: writeTar(files, Math.floor(rt.now() / 1000)), files: files.length };
+  }
+
+  /**
+   * Replaces the whole site with the given files and publishes the result. It goes through the
+   * same draft + checks + atomic publish as an agent edit; on a failed check nothing changes.
+   */
+  async function importFiles(
+    siteId: string,
+    files: { path: string; content: Uint8Array }[],
+    input: { message: string; author?: Author },
+  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+    if (files.length === 0) throw new CoreError('invalid', 'The archive has no usable files.');
+    if (files.length > limits.maxFiles)
+      throw new CoreError('limit', `More than ${limits.maxFiles} files.`);
+    const site = await getSite(siteId);
+    if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    if ((await draftStatus(siteId)).exists) {
+      throw new CoreError(
+        'conflict',
+        'There is an open draft. Publish or discard it before importing.',
+      );
+    }
+    const keep = new Set(files.map((f) => f.path));
+    const ops: DraftOp[] = files.map((f) => ({ path: f.path, content: f.content }));
+    if (site.liveCommitId) {
+      for (const e of await listFiles(siteId, 'live')) {
+        if (!keep.has(e.path)) ops.push({ path: e.path, delete: true });
+      }
+    }
+    try {
+      for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE) {
+        await writeDraft(siteId, ops.slice(i, i + MAX_OPS_PER_WRITE));
+      }
+      return await publish(siteId, input);
+    } catch (e) {
+      await discardDraft(siteId);
+      throw e;
+    }
+  }
+
   const accounts = createAccounts(db, rt, getSite);
 
   return {
     ...accounts,
     ...createOAuth(db, rt),
     ...createForms(db, rt),
+    ...createDomains(db, rt),
+    exportSite,
+    importFiles,
     createSite,
     getSite,
     getSiteBySlug,

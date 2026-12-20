@@ -131,3 +131,9 @@ the rest of the site. Pages read them as static JSON (`/collections/menu.json`).
 
 **Not done yet in 2.4**: per-agent Site Spec rule variants and the eval suite (~50 editing tasks run
 against real models). The eval needs model access and a budget, so it is a separate decision.
+
+## Stage 2.5: custom domains, export and import
+
+- Migration 7 adds `custom_domains` (hostname, site, status `pending|active|failed`, provider id, DNS records to create). `apps/serve` routes a request whose host is not `<slug>.<SITES_DOMAIN>` through `siteIdForHostname`, active rows only, so it works even without `SITES_DOMAIN`.
+- The dashboard talks to the Cloudflare for SaaS API (`apps/web/src/lib/cms/cloudflare.ts`) with `CF_API_TOKEN` (secret), `CF_SAAS_ZONE_ID` and `CUSTOM_DOMAIN_TARGET`. Without all three the feature is off. Step-by-step setup (Russian): `docs/SETUP.md` 6.1.
+- Export: `GET /dashboard/<id>/export.tar` (session cookie, owner only). Import: dashboard upload, replaces the whole site and publishes through the same checks; refuses while a draft is open; a failed check leaves the live site untouched.

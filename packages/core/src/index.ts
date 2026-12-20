@@ -24,3 +24,7 @@ export type { AccessInfo, Grant, OAuthClient, TokenSet } from './oauth';
 export { cleanFields, FORM_NAME } from './forms';
 export type { Submission } from './forms';
 export { validateCollection, COLLECTION_NAME } from './collections';
+export { readTar, writeTar } from './archive';
+export type { ReadResult, TarLimits } from './archive';
+export { normalizeHostname, MAX_DOMAINS_PER_SITE } from './domains';
+export type { CustomDomain, DomainStatus } from './domains';

@@ -43,17 +43,27 @@ async function findSite(core: Core, slug: string): Promise<Site | null> {
   return site;
 }
 
+async function findSiteByHost(core: Core, hostname: string): Promise<Site | null> {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  const key = `host:${host}`;
+  const hit = siteCache.get(key);
+  if (hit && Date.now() - hit.at < SITE_CACHE_MS) return hit.site;
+  const id = await core.siteIdForHostname(host);
+  const site = id ? await core.getSite(id).catch(() => null) : null;
+  if (siteCache.size > 500) siteCache.clear();
+  siteCache.set(key, { at: Date.now(), site });
+  return site;
+}
+
 export async function handleFetch(request: Request, env: Env): Promise<Response> {
-  if (!env.SITES_DOMAIN) return text(404, 'Not found');
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return text(405, 'Method not allowed', { allow: 'GET, HEAD' });
   }
   const url = new URL(request.url);
-  const slug = slugFromHost(url.host, env.SITES_DOMAIN);
-  if (!slug) return text(404, 'Not found');
-
   const core = coreOf(env);
-  const site = await findSite(core, slug);
+  const slug = env.SITES_DOMAIN ? slugFromHost(url.host, env.SITES_DOMAIN) : null;
+  // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
+  const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
   if (!site || site.status === 'suspended' || !site.liveCommitId) return text(404, 'Not found');
   if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
     return text(410, 'This unclaimed site has expired.');
