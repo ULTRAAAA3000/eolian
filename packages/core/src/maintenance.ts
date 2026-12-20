@@ -231,6 +231,7 @@ export async function deleteAccountData(
     deps.db.prepare(`DELETE FROM oauth_codes WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM oauth_grants WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM sessions WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM extension_connections WHERE account_id = ?1`).bind(accountId),
     deps.db
       .prepare(
         `DELETE FROM auth_tokens WHERE account_id = ?1 OR email = (SELECT email FROM accounts WHERE id = ?1)`,

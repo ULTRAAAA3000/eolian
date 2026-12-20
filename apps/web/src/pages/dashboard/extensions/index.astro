@@ -1,0 +1,66 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { getExtensionRuntime } from '../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { EXTENSIONS } from '../../../lib/extensions/registry';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect('/signin');
+const connected = new Map(
+  (await rt.core.listExtensionConnections(account.id)).map((c) => [c.extensionId, c]),
+);
+---
+
+<Dash
+  title="Extensions"
+  eyebrow={account.email}
+  heading="Your <em>extensions.</em>"
+  signedIn
+  tab="extensions"
+>
+  <section class="wrap py-10 md:py-16">
+    <p class="max-w-[60ch] text-lg leading-snug text-ink-soft">
+      Extensions connect your other tools to Eolian. Each one has its own tab here, and your agent
+      can use them too.
+    </p>
+    {!rt.vault && (
+      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        Connecting is switched off on this server until EXTENSIONS_SECRET is set.
+      </p>
+    )}
+    <ul class="mt-10 grid gap-px border border-ink bg-ink md:grid-cols-2">
+      {EXTENSIONS.map((e) => {
+        const c = connected.get(e.id);
+        return (
+          <li class="bg-paper">
+            <a
+              href={`/dashboard/extensions/${e.id}`}
+              class="flex h-full min-h-48 flex-col gap-4 p-6 hover:bg-paper-deep/50"
+            >
+              <span class="flex flex-wrap items-center justify-between gap-2">
+                <span class="display text-3xl">{e.name}</span>
+                <span
+                  class:list={[
+                    'font-mono text-xs uppercase tracking-[0.14em]',
+                    c ? 'text-ok' : 'text-ink-soft',
+                  ]}
+                >
+                  {c ? 'Connected' : e.status === 'soon' ? 'Coming soon' : 'Not connected'}
+                </span>
+              </span>
+              <span class="max-w-[48ch] text-ink-soft">{e.tagline}</span>
+              <span class="mt-auto font-mono text-xs uppercase tracking-[0.14em]">
+                {c ? 'Open' : e.status === 'soon' ? 'Details' : 'Set up'}
+                <span aria-hidden="true">→</span>
+              </span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+</Dash>

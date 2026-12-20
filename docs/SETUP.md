@@ -369,6 +369,20 @@ password», смена пароля в пульте. Он **включается
 
 ---
 
+## 7.5 Расширения дашборда (Vane и другие) (⬜, 3 минуты)
+
+Во вкладке **Extensions** дашборда человек подключает внешние сервисы (Vane, позже Gladnod).
+Ключ каждого сервиса хранится в базе **в зашифрованном виде**. Ключ шифрования берётся из секрета
+`EXTENSIONS_SECRET`; пока его нет, вкладка видна, но подключить ничего нельзя.
+
+1. ⬜ Придумайте длинную случайную строку (минимум 24 символа). Проще всего выполнить в терминале:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+2. ⬜ Cloudflare → **Workers & Pages** → `eolian` → **Settings** → **Variables and Secrets** → **Add** →
+   тип **Secret**, имя `EXTENSIONS_SECRET`, значение из шага 1. Сохраните и задеплойте.
+3. ⬜ Сохраните строку в менеджере паролей. **Если её поменять или потерять, все подключения
+   расширений перестанут открываться**, людям придётся подключить сервисы заново (сами аккаунты и
+   сайты не пострадают).
+
 ## 8. Юридическое и реквизиты (⬜)
 
 - Страницы `/privacy` и `/terms` помечены как черновик, их нужно показать юристу до запуска.
@@ -403,27 +417,28 @@ password», смена пароля в пульте. Он **включается
 
 ### Worker `eolian`
 
-| Имя                                                                           | Тип      | Обязательно  | Для чего                                                    |
-| ----------------------------------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------- |
-| `RESEND_API_KEY`                                                              | Secret   | для писем    | Отправка писем (waitlist, формы)                            |
-| `WAITLIST_FROM`                                                               | Variable | нет          | Отправитель, по умолчанию `Eolian <hello@eolian.app>`       |
-| `WAITLIST_REPLY_TO`                                                           | Variable | нет          | Куда уходят ответы на приветственное письмо                 |
-| `WAITLIST_ADMIN_TOKEN`                                                        | Secret   | нет          | Разрешает `POST /api/waitlist/flush`                        |
-| `GOOGLE_CLIENT_ID`                                                            | Variable | для входа    | Вход через Google                                           |
-| `GOOGLE_CLIENT_SECRET`                                                        | Secret   | для входа    | Вход через Google                                           |
-| `SITES_DOMAIN`                                                                | Variable | для сайтов   | Домен сайтов клиентов, например `eolian.fyi`                |
-| `TURNSTILE_SITE_KEY`                                                          | Variable | для пароля   | Ключ сайта Turnstile (5.1)                                  |
-| `TURNSTILE_SECRET_KEY`                                                        | Secret   | для пароля   | Секретный ключ Turnstile (5.1)                              |
-| `CF_API_TOKEN`                                                                | Secret   | для доменов  | Токен Cloudflare для своих доменов клиентов (6.1)           |
-| `CF_SAAS_ZONE_ID`                                                             | Variable | для доменов  | Zone ID зоны сайтов клиентов (6.1)                          |
-| `CUSTOM_DOMAIN_TARGET`                                                        | Variable | для доменов  | Fallback origin, например `domains.eolian.fyi` (6.1)        |
-| `DASH_URL`                                                                    | Variable | для дашборда | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
-| `DASH_URL`                                                                    | Variable | для дашборда | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
-| `DASH_URL`                                                                    | Variable | для дашборда | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
-| `SITE_URL`                                                                    | Variable | нет          | Основной адрес в ссылках, по умолчанию `https://eolian.app` |
-| `ADMIN_*`                                                                     | Secret   | для админки  | Админка владельца, см. 7.3                                  |
-| `DOCTOR_KV` (binding)                                                         | KV       | нет          | Общий кэш и лимиты Doctor                                   |
-| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable | нет          | Тонкая настройка Doctor                                     |
+| Имя                                                                           | Тип      | Обязательно    | Для чего                                                    |
+| ----------------------------------------------------------------------------- | -------- | -------------- | ----------------------------------------------------------- |
+| `RESEND_API_KEY`                                                              | Secret   | для писем      | Отправка писем (waitlist, формы)                            |
+| `WAITLIST_FROM`                                                               | Variable | нет            | Отправитель, по умолчанию `Eolian <hello@eolian.app>`       |
+| `WAITLIST_REPLY_TO`                                                           | Variable | нет            | Куда уходят ответы на приветственное письмо                 |
+| `WAITLIST_ADMIN_TOKEN`                                                        | Secret   | нет            | Разрешает `POST /api/waitlist/flush`                        |
+| `GOOGLE_CLIENT_ID`                                                            | Variable | для входа      | Вход через Google                                           |
+| `GOOGLE_CLIENT_SECRET`                                                        | Secret   | для входа      | Вход через Google                                           |
+| `SITES_DOMAIN`                                                                | Variable | для сайтов     | Домен сайтов клиентов, например `eolian.fyi`                |
+| `TURNSTILE_SITE_KEY`                                                          | Variable | для пароля     | Ключ сайта Turnstile (5.1)                                  |
+| `TURNSTILE_SECRET_KEY`                                                        | Secret   | для пароля     | Секретный ключ Turnstile (5.1)                              |
+| `CF_API_TOKEN`                                                                | Secret   | для доменов    | Токен Cloudflare для своих доменов клиентов (6.1)           |
+| `CF_SAAS_ZONE_ID`                                                             | Variable | для доменов    | Zone ID зоны сайтов клиентов (6.1)                          |
+| `CUSTOM_DOMAIN_TARGET`                                                        | Variable | для доменов    | Fallback origin, например `domains.eolian.fyi` (6.1)        |
+| `EXTENSIONS_SECRET`                                                           | Secret   | для расширений | Шифрует ключи подключённых расширений (7.5)                 |
+| `DASH_URL`                                                                    | Variable | для дашборда   | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
+| `DASH_URL`                                                                    | Variable | для дашборда   | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
+| `DASH_URL`                                                                    | Variable | для дашборда   | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
+| `SITE_URL`                                                                    | Variable | нет            | Основной адрес в ссылках, по умолчанию `https://eolian.app` |
+| `ADMIN_*`                                                                     | Secret   | для админки    | Админка владельца, см. 7.3                                  |
+| `DOCTOR_KV` (binding)                                                         | KV       | нет            | Общий кэш и лимиты Doctor                                   |
+| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable | нет            | Тонкая настройка Doctor                                     |
 
 Привязки `WAITLIST_DB`, `CMS_DB` (D1) и `CMS_FILES` (R2) объявлены в коде и создаются сами.
 
