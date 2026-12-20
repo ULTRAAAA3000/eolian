@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import type { AuthDeps } from '../auth/flow';
+import { createResendMailer, type Mailer } from '../waitlist/mailer';
 import {
   applyMigrations,
   createCore,
@@ -20,6 +21,9 @@ interface CmsEnv {
   /** Google OAuth client (Cloud Console, "Web application"). The secret must be a Worker secret. */
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Same Resend settings as the waitlist. */
+  RESEND_API_KEY?: string;
+  WAITLIST_FROM?: string;
 }
 
 /** Hostname only: no scheme, path or port. Anything else disables the feature. */
@@ -35,6 +39,7 @@ export interface CmsRuntime {
   origin: string;
   sitesDomain?: string;
   google?: { clientId: string; clientSecret: string };
+  mailer: Mailer;
 }
 
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
@@ -49,6 +54,10 @@ export async function getCms(): Promise<CmsRuntime | null> {
     core: createCore({ db: e.CMS_DB, blobs: r2BlobStore(e.CMS_FILES) }),
     origin: (e.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
     sitesDomain: cleanDomain(e.SITES_DOMAIN),
+    mailer: createResendMailer({
+      apiKey: e.RESEND_API_KEY || undefined,
+      from: e.WAITLIST_FROM || 'Eolian <hello@eolian.app>',
+    }),
     google:
       e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET
         ? { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET }

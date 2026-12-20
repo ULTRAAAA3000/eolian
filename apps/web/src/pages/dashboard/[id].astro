@@ -59,6 +59,7 @@ const live = cms.sitesDomain
   : `${origin}/s/${site.slug}/`;
 const { commits } = await core.history(site.id, { limit: 30 });
 const tokens = (await core.listSiteTokens(site.id)).filter((t) => !t.revokedAt);
+const { submissions } = await core.listSubmissions(site.id, { limit: 20 });
 const fmt = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', {
     dateStyle: 'medium',
@@ -137,6 +138,35 @@ const fmt = (ms: number) =>
     <p class="mt-4 max-w-[60ch] text-sm text-ink-soft">
       Restoring is instant and recorded as a new version, so you can undo it the same way.
     </p>
+
+    <h2 class="display mt-16 text-3xl md:text-4xl">Form messages</h2>
+    {submissions.length === 0 ? (
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        {site.status === 'claimed'
+          ? 'Nothing yet. Ask your agent to add a contact form; messages arrive by email and appear here.'
+          : 'Forms switch on once the site is claimed.'}
+      </p>
+    ) : (
+      <ul class="mt-6 border-t border-ink">
+        {submissions.map((m) => (
+          <li class="border-b border-rule py-4">
+            <p class="font-mono text-xs text-ink-soft">
+              {fmt(m.createdAt)} · {m.form}
+            </p>
+            <dl class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
+              {Object.entries(m.fields).map(([k, v]) => (
+                <>
+                  <dt class="break-words font-mono text-xs text-ink-soft">{k}</dt>
+                  <dd class="whitespace-pre-wrap break-words">
+                    {v.length > 800 ? `${v.slice(0, 800)}…` : v}
+                  </dd>
+                </>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+    )}
 
     <h2 class="display mt-16 text-3xl md:text-4xl">Agent access</h2>
     <p class="mt-4 max-w-[60ch] text-ink-soft">
