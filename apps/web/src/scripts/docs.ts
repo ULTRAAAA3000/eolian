@@ -3,7 +3,7 @@ document.querySelectorAll<HTMLPreElement>('.prose pre').forEach((pre) => {
   const wrap = document.createElement('div');
   wrap.className = 'codewrap';
   pre.replaceWith(wrap);
-  wrap.append(pre);
+  wrap.appendChild(pre);
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'copy-btn';
@@ -22,7 +22,7 @@ document.querySelectorAll<HTMLPreElement>('.prose pre').forEach((pre) => {
     }
     setTimeout(() => (btn.textContent = 'Copy'), 1600);
   });
-  wrap.append(btn);
+  wrap.appendChild(btn);
 });
 
 const links = [...document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="On this page"] a')];
