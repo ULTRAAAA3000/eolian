@@ -236,6 +236,41 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX auth_attempts_bucket ON auth_attempts (bucket, at)`,
     ],
   },
+  {
+    id: 9,
+    name: 'admin',
+    statements: [
+      // Owner admin panel (docs/admin.md). Separate from customer sessions.
+      `CREATE TABLE admin_sessions (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        ip_hash TEXT NOT NULL DEFAULT '',
+        user_agent TEXT NOT NULL DEFAULT ''
+      )`,
+      // Append-only from the panel. No raw IPs: a keyed hash is enough to spot patterns.
+      `CREATE TABLE admin_audit (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL DEFAULT '',
+        detail TEXT NOT NULL DEFAULT '',
+        ip_hash TEXT NOT NULL DEFAULT ''
+      )`,
+      `CREATE INDEX admin_audit_at ON admin_audit (at)`,
+      // Throttle counters and one-time-use markers (TOTP codes).
+      `CREATE TABLE admin_attempts (
+        key TEXT NOT NULL,
+        window INTEGER NOT NULL,
+        count INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (key, window)
+      ) WITHOUT ROWID`,
+      `ALTER TABLE accounts ADD COLUMN blocked_at INTEGER`,
+      `ALTER TABLE accounts ADD COLUMN blocked_reason TEXT`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

@@ -108,7 +108,7 @@ export function createAccounts(
     const row = await db
       .prepare(
         `SELECT a.* FROM sessions s JOIN accounts a ON a.id = s.account_id
-         WHERE s.id = ? AND s.expires_at > ?`,
+         WHERE s.id = ? AND s.expires_at > ? AND a.blocked_at IS NULL`,
       )
       .bind(await hashOf(token), rt.now())
       .first<AccountRow>();

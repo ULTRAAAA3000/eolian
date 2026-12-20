@@ -1,0 +1,66 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { fmtTime } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const sessions = await deps.core.admin.listSessions();
+const totp = Boolean(deps.config.totpSecret);
+---
+
+<Admin title="Security" active="security" csrf={ctx.csrf}>
+  <p class="eyebrow">Sign-in protection</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Secu<em>rity.</em>
+  </h1>
+
+  <ul class="mt-8 max-w-xl space-y-2 text-sm">
+    <li class="flex justify-between gap-4 border border-rule px-4 py-3">
+      <span>Bot check (Turnstile)</span>
+      <span class="font-mono text-ok">on</span>
+    </li>
+    <li class="flex justify-between gap-4 border border-rule px-4 py-3">
+      <span>Attempt limit</span>
+      <span class="font-mono">5 per IP / 15 min</span>
+    </li>
+    <li class="flex justify-between gap-4 border border-rule px-4 py-3">
+      <span>Second factor (TOTP)</span>
+      <span class:list={['font-mono', totp ? 'text-ok' : 'text-warn']}>
+        {totp ? 'on' : 'off, set ADMIN_TOTP_SECRET'}
+      </span>
+    </li>
+  </ul>
+
+  <h2 class="display mt-12 text-3xl">Active sessions</h2>
+  <div class="mt-4 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[32rem] text-left text-sm">
+      <thead class="bg-paper-deep font-mono text-xs uppercase tracking-wider text-ink-soft">
+        <tr>
+          <th class="px-3 py-2">Started</th>
+          <th class="px-3 py-2">Last seen</th>
+          <th class="px-3 py-2">Browser</th>
+        </tr>
+      </thead>
+      <tbody>
+        {sessions.map((s) => (
+          <tr class="border-t border-rule">
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">
+              {fmtTime(s.createdAt)}
+              {s.id === ctx.session.id ? ' (this one)' : ''}
+            </td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">{fmtTime(s.lastSeenAt)}</td>
+            <td class="break-all px-3 py-2 text-xs text-ink-soft">{s.userAgent}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="/admin/logout" class="mt-4">
+    <input type="hidden" name="_csrf" value={ctx.csrf} />
+    <input type="hidden" name="all" value="1" />
+    <button class="btn btn-line" type="submit">
+      Sign out everywhere
+    </button>
+  </form>
+</Admin>

@@ -1,0 +1,10 @@
+---
+import NotFound from '../components/NotFound.astro';
+
+// Rewrite target for /admin while the panel is off: Astro cannot rewrite an on-demand route
+// to the prerendered 404, so this renders the same page with a real 404 status.
+export const prerender = false;
+Astro.response.status = 404;
+---
+
+<NotFound />

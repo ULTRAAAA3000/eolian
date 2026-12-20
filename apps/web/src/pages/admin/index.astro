@@ -1,0 +1,58 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import Stat from '../../components/admin/Stat.astro';
+import Bars from '../../components/admin/Bars.astro';
+import { fmtBytes } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const o = await deps.core.admin.overview();
+const domains = Object.entries(o.domains);
+---
+
+<Admin title="Overview" active="overview" csrf={ctx.csrf}>
+  <p class="eyebrow">Service</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Over<em>view.</em>
+  </h1>
+
+  <section class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Totals">
+    <Stat label="Accounts" value={o.accounts.total} note={`+${o.accounts.last7d} this week`} />
+    <Stat
+      label="Blocked accounts"
+      value={o.accounts.blocked}
+      tone={o.accounts.blocked ? 'warn' : undefined}
+    />
+    <Stat
+      label="Sites"
+      value={o.sites.total}
+      note={`${o.sites.claimed} claimed · ${o.sites.anonymous} anonymous`}
+    />
+    <Stat
+      label="Suspended sites"
+      value={o.sites.suspended}
+      tone={o.sites.suspended ? 'warn' : undefined}
+    />
+    <Stat label="Commits" value={o.commits.total} note={`${o.commits.last24h} in 24h`} />
+    <Stat
+      label="Failed live checks"
+      value={o.commits.verifyFailed}
+      tone={o.commits.verifyFailed ? 'bad' : undefined}
+    />
+    <Stat label="Storage" value={fmtBytes(o.storage.bytes)} note={`${o.storage.blobs} files`} />
+    <Stat label="Form messages" value={o.forms.total} note={`+${o.forms.last7d} this week`} />
+    <Stat label="Agent connections" value={o.grants.active} note="active OAuth grants" />
+    <Stat label="Site tokens" value={o.tokens.active} note="active" />
+    <Stat
+      label="Custom domains"
+      value={domains.reduce((a, [, n]) => a + n, 0)}
+      note={domains.map(([s, n]) => `${n} ${s}`).join(' · ') || 'none'}
+    />
+  </section>
+
+  <section class="mt-8 grid gap-3 md:grid-cols-2" aria-label="Activity">
+    <Bars label="New sites" data={o.sitesPerDay} />
+    <Bars label="Commits" data={o.commitsPerDay} />
+  </section>
+</Admin>
