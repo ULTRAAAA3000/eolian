@@ -88,6 +88,16 @@ describe('admin store', () => {
     expect(o.commits.total).toBe(0);
   });
 
+  it('series fills every day and clamps the range', async () => {
+    const { core } = await world();
+    await core.createSite({ name: 'One' });
+    const s = await core.admin.series(30);
+    expect(s.sites).toHaveLength(30);
+    expect(s.sites.at(-1)!.count).toBe(1);
+    expect(s.accounts.every((d) => d.count === 0)).toBe(true);
+    expect((await core.admin.series(100000)).commits).toHaveLength(365);
+  });
+
   it('a blocked account cannot use its dashboard session', async () => {
     const { core, db } = await world();
     const acc = await core.upsertAccount({ googleSub: 'g1', email: 'a@b.co' });

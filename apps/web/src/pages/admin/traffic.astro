@@ -1,0 +1,192 @@
+---
+import { env } from 'cloudflare:workers';
+import Admin from '../../layouts/Admin.astro';
+import Stat from '../../components/admin/Stat.astro';
+import Bars from '../../components/admin/Bars.astro';
+import { fetchCfTraffic } from '../../lib/admin/cf-analytics';
+import { fetchGscSummary, type GscRow } from '../../lib/admin/gsc';
+import { cached, loadIntegrations, type IntegrationEnv } from '../../lib/admin/integrations';
+import { fmtBytes } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { ctx } = Astro.locals.admin!;
+const asked = Number(Astro.url.searchParams.get('days'));
+const days = [7, 14, 28, 90].includes(asked) ? asked : 28;
+const { gsc, cf } = loadIntegrations(env as IntegrationEnv);
+
+const safe = async <T,>(load: () => Promise<T>): Promise<{ data?: T; error?: string }> => {
+  try {
+    return { data: await load() };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'Request failed.' };
+  }
+};
+const [g, c] = await Promise.all([
+  gsc ? safe(() => cached(`gsc:${days}`, 10 * 60_000, () => fetchGscSummary(gsc, days))) : null,
+  cf ? safe(() => cached(`cf:${days}`, 10 * 60_000, () => fetchCfTraffic(cf, days))) : null,
+]);
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+---
+
+<Admin title="Traffic & SEO" active="traffic" csrf={ctx.csrf}>
+  <p class="eyebrow">Google Search Console and Cloudflare, read only</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Traffic <em>&amp; SEO.</em>
+  </h1>
+
+  <nav class="mt-6 flex flex-wrap gap-2" aria-label="Range">
+    {[7, 14, 28, 90].map((d) => (
+      <a class:list={['btn', d === days ? 'btn-solid' : 'btn-line']} href={`?days=${d}`}>
+        {d} days
+      </a>
+    ))}
+  </nav>
+
+  <h2 class="display mt-10 text-3xl">Google Search Console</h2>
+  {!g ? (
+    <div class="mt-3 max-w-2xl border border-rule p-4 text-sm leading-relaxed">
+      <p class="font-medium">Not connected yet. Setup takes about ten minutes:</p>
+      <ol class="mt-2 list-decimal space-y-1 pl-5 text-ink-soft">
+        <li>
+          In Google Cloud Console create a project, enable the <b>Search Console API</b> and create
+          a <b>service account</b> with a JSON key.
+        </li>
+        <li>
+          In Search Console open <b>Settings, Users and permissions</b> for your property and add
+          the service account email as a <b>Restricted</b> (read only) user.
+        </li>
+        <li>
+          On the Worker set the secret <code class="font-mono">GSC_SERVICE_ACCOUNT_JSON</code> (the
+          whole JSON file) and the variable <code class="font-mono">GSC_SITE_URL</code> (for example{' '}
+          <code class="font-mono">sc-domain:eolian.app</code>).
+        </li>
+      </ol>
+      <p class="mt-2 text-xs text-ink-soft">Details: docs/SETUP.md, section 7.4.</p>
+    </div>
+  ) : g.error ? (
+    <p role="alert" class="mt-3 max-w-2xl border border-bad px-4 py-3 text-sm text-bad">
+      {g.error}
+    </p>
+  ) : (
+    <>
+      <p class="mt-2 font-mono text-xs text-ink-soft">
+        {g.data!.range.from} to {g.data!.range.to} (Google data trails by about two days)
+      </p>
+      <section class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Clicks" value={g.data!.totals.clicks} />
+        <Stat label="Impressions" value={g.data!.totals.impressions} />
+        <Stat label="Click rate" value={pct(g.data!.totals.ctr)} />
+        <Stat
+          label="Average position"
+          value={g.data!.totals.position ? g.data!.totals.position.toFixed(1) : '-'}
+        />
+      </section>
+      <section class="mt-4">
+        <Bars label="Clicks per day" data={g.data!.perDay} />
+      </section>
+      <section class="mt-4 grid gap-3 lg:grid-cols-2">
+        {[
+          ['Top queries', g.data!.queries],
+          ['Top pages', g.data!.pages],
+        ].map(([title, rows]) => (
+          <div class="overflow-x-auto border border-rule">
+            <p class="eyebrow px-3 pt-3">{title}</p>
+            <table class="mt-2 w-full min-w-[22rem] text-left text-xs">
+              <tbody>
+                {(rows as GscRow[]).length === 0 && (
+                  <tr>
+                    <td class="px-3 py-3 text-ink-soft">No data yet.</td>
+                  </tr>
+                )}
+                {(rows as GscRow[]).map((r) => (
+                  <tr class="border-t border-rule">
+                    <td class="break-all px-3 py-1.5">{r.key}</td>
+                    <td class="px-3 py-1.5 text-right font-mono">{r.clicks}</td>
+                    <td class="px-3 py-1.5 text-right font-mono text-ink-soft">{r.impressions}</td>
+                    <td class="px-3 py-1.5 text-right font-mono text-ink-soft">
+                      #{r.position.toFixed(1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </section>
+      <h3 class="display mt-6 text-2xl">Sitemaps</h3>
+      <ul class="mt-2 max-w-2xl space-y-2 text-sm">
+        {g.data!.sitemaps.length === 0 && (
+          <li class="text-ink-soft">
+            None submitted. Submit {`<site>/sitemap.xml`} in Search Console.
+          </li>
+        )}
+        {g.data!.sitemaps.map((m) => (
+          <li class="border border-rule px-4 py-2">
+            <span class="break-all font-mono text-xs">{m.path}</span>
+            <span class="block text-xs text-ink-soft">
+              {m.lastDownloaded ? `read ${m.lastDownloaded.slice(0, 10)}` : 'not read yet'} ·
+              <span class:list={[m.errors && 'text-bad']}> {m.errors} errors</span> · {m.warnings}{' '}
+              warnings
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )}
+
+  <h2 class="display mt-12 text-3xl">Cloudflare traffic</h2>
+  {!c ? (
+    <div class="mt-3 max-w-2xl border border-rule p-4 text-sm leading-relaxed">
+      <p class="font-medium">Not connected yet:</p>
+      <ol class="mt-2 list-decimal space-y-1 pl-5 text-ink-soft">
+        <li>
+          Cloudflare dashboard, <b>My Profile, API Tokens</b>: create a token with{' '}
+          <b>Zone, Analytics, Read</b> for the eolian.app zone only.
+        </li>
+        <li>
+          Copy the <b>Zone ID</b> from the zone's Overview page.
+        </li>
+        <li>
+          On the Worker set the secret <code class="font-mono">CF_ANALYTICS_TOKEN</code> and the
+          variable <code class="font-mono">CF_ANALYTICS_ZONE_ID</code>.
+        </li>
+      </ol>
+      <p class="mt-2 text-xs text-ink-soft">Details: docs/SETUP.md, section 7.4.</p>
+    </div>
+  ) : c.error ? (
+    <p role="alert" class="mt-3 max-w-2xl border border-bad px-4 py-3 text-sm text-bad">
+      {c.error}
+    </p>
+  ) : (
+    <>
+      <p class="mt-2 font-mono text-xs text-ink-soft">
+        {c.data!.range.from} to {c.data!.range.to}. Edge traffic: includes bots and crawlers.
+      </p>
+      <section class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat
+          label="Requests"
+          value={c.data!.totals.requests}
+          note={`${c.data!.totals.requests ? Math.round((c.data!.totals.cached / c.data!.totals.requests) * 100) : 0}% cached`}
+        />
+        <Stat label="Page views" value={c.data!.totals.pageViews} />
+        <Stat label="Data served" value={fmtBytes(c.data!.totals.bytes)} />
+        <Stat label="Threats blocked" value={c.data!.totals.threats} />
+      </section>
+      <section class="mt-4 grid gap-3 md:grid-cols-2">
+        <Bars label="Requests per day" data={c.data!.perDay} />
+        <div class="border border-rule bg-white/40 p-4">
+          <p class="eyebrow">Top countries</p>
+          <ul class="mt-3 space-y-1 font-mono text-xs">
+            {c.data!.countries.map((x) => (
+              <li class="flex justify-between">
+                <span>{x.country}</span>
+                <span>{x.requests}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </>
+  )}
+</Admin>

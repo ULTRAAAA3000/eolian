@@ -29,6 +29,7 @@
 | 11  | Cloudflare for SaaS: свои домены клиентов               | Клиент подключает `www.его-домен.com` к своему сайту   | ⬜ (после п. 5-6)         | 6.1    |
 | 12  | Turnstile: вход по email и паролю                       | Защита регистрации, входа и сброса от ботов            | ⬜ (нужен и Resend, п. 3) | 5.1    |
 | 13  | Админка владельца: Turnstile, пароль, секреты           | Ваша панель управления сервисом                        | ⬜                        | 7.3    |
+| 14  | Google Search Console и трафик Cloudflare в админке     | SEO и нагрузка в одном месте                           | ⬜ (необязательно)        | 7.4    |
 | 14  | Дашборд на `dash.eolian.app` и `DASH_URL`               | Cookie входа изолирована от главного сайта             | ⬜ (до п. 4 безопасно)    | 5.2    |
 
 Пока не сделаны пункты 3-6, продукт работает частично: Doctor, лендинг и анонимная публикация
@@ -333,6 +334,38 @@ password», смена пароля в пульте. Он **включается
 Если потеряли телефон с кодами: уберите `ADMIN_TOTP_SECRET` (вход станет по паролю), затем
 создайте новый секрет. Поля с несколькими неверными значениями (например, секрет короче 32
 символов или битый TOTP) тоже выключают панель целиком: это защита от случайной настройки без пароля.
+
+---
+
+## 7.4 Google Search Console и трафик в админке (⬜, необязательно, 15 минут)
+
+Страница **Traffic & SEO** в админке показывает поисковые клики, показы, позиции, топ запросов и
+страниц, состояние sitemap (Google) и нагрузку на сайт (Cloudflare). Пока ничего не задано,
+страница сама показывает короткую инструкцию. Обе части независимы.
+
+**Google Search Console** (только чтение, без экрана согласия):
+
+1. В [Search Console](https://search.google.com/search-console) добавьте ресурс `eolian.app`
+   (лучше «Домен», подтверждение через DNS TXT в Cloudflare) и отправьте `https://eolian.app/sitemap.xml`
+   в разделе Sitemaps.
+2. В [Google Cloud Console](https://console.cloud.google.com/) создайте проект (или возьмите тот,
+   что для Google-входа), включите **Google Search Console API** (APIs & Services, Library).
+3. IAM & Admin, **Service Accounts**, Create. Роли не нужны. Откройте созданный аккаунт, вкладка
+   Keys, Add key, **JSON**: скачается файл. Не публикуйте его.
+4. В Search Console: Settings, **Users and permissions**, Add user: email сервисного аккаунта
+   (`...@...iam.gserviceaccount.com`), доступ **Restricted** (только чтение).
+5. На Worker `eolian`: Secret `GSC_SERVICE_ACCOUNT_JSON` = **всё содержимое** JSON-файла;
+   Variable `GSC_SITE_URL` = `sc-domain:eolian.app` (для ресурса «Домен») или
+   `https://eolian.app/` (для «Префикс URL», со слешем в конце).
+
+Данные Google отстают примерно на 2 дня, новый ресурс заполняется через несколько дней.
+
+**Cloudflare** (нагрузка на edge, включает ботов и краулеров, это не «посетители»):
+
+1. Cloudflare, My Profile, **API Tokens**, Create Token, Custom: **Zone, Analytics, Read**, Zone
+   Resources: только зона `eolian.app`.
+2. На Overview зоны скопируйте **Zone ID**.
+3. На Worker `eolian`: Secret `CF_ANALYTICS_TOKEN`, Variable `CF_ANALYTICS_ZONE_ID`.
 
 ---
 
