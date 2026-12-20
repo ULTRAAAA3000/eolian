@@ -30,3 +30,36 @@ the rest of the site are unaffected.
   Physical cleanup (rows and R2 keys) is a Cron job planned for stage 2.2.
 - Abuse: site creation is limited per client IP; also add a Cloudflare WAF rate rule on `/mcp`.
 - Revoking access: `core.revokeSiteTokens(siteId)`; the dashboard will expose it in stage 2.3.
+
+## Stage 2.2: serving sites and background jobs
+
+`apps/serve` is a second Worker (`eolian-serve`) in this repo. It shares the D1 and R2 resources
+with the web Worker by name and has two jobs:
+
+- **fetch**: `GET/HEAD https://<slug>.<SITES_DOMAIN>/...` serves the live version of a site
+  (clean URLs, `404.html`, ETag). Unknown hosts, unpublished, suspended sites give 404; expired
+  anonymous sites give 410. A site hostname is exactly one label under `SITES_DOMAIN`.
+- **cron, every minute**: applies pending migrations, deletes expired anonymous sites with their
+  files, and runs the post-publish live check (three failed attempts roll the site back; see
+  `docs/core-architecture.md`, section 5).
+
+The cron works as soon as the Worker is deployed. Serving needs a domain.
+
+### Setup after the sites domain is chosen (Artem)
+
+1. Choose a **separate registrable domain** for user sites (not `eolian.app`) and add it to the
+   same Cloudflare account as a zone.
+2. Workers Builds: create a second project for the repository with root directory `apps/serve`
+   (same build settings as the web project, build command `pnpm build`).
+3. Set the variable `SITES_DOMAIN` (plain text, e.g. `eolian.site`) on **both** Workers
+   (`eolian` and `eolian-serve`). On `eolian` it makes links handed to agents use the real address and
+   redirects `/s/<slug>/` there.
+4. DNS: a proxied wildcard record `*` for the sites zone (any placeholder target works because the
+   Worker answers).
+5. In `apps/serve/cloudflare.config.ts` add `triggers.fetch({ pattern: '*.<domain>/*', zone: '<domain>' })`
+   next to the scheduled trigger and merge. Wildcard certificates for first-level subdomains are
+   covered by Cloudflare Universal SSL.
+6. Optional: `LIVE_CHECK_MODE=http` on `eolian-serve` makes the live check fetch the public URL
+   instead of reading the data in-process (stricter, also exercises DNS and the edge).
+
+Until then, published sites stay visible at `eolian.app/s/<slug>/`.

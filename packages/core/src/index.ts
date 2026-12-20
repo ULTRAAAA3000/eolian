@@ -15,3 +15,6 @@ export type { CheckFile, CheckLevel, Finding, Limits } from './checks';
 export { validatePath, contentTypeOf } from './paths';
 export { callTool, toolList, AGENT_RULES, type ToolContext, type ToolResult } from './tools';
 export type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site, SiteStatus } from './types';
+export { verifyLive, purgeExpiredSites, liveProblem } from './maintenance';
+export type { LiveResponse, VerifyDeps, VerifyResult } from './maintenance';
+export { resolveRef } from './checks';

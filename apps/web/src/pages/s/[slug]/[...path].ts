@@ -19,6 +19,11 @@ export const GET: APIRoute = async ({ params, request }) => {
   }
   const cms = await getCms();
   if (!cms) return new Response('Not found', { status: 404 });
+  if (cms.sitesDomain) {
+    // The real address exists: send visitors (and old links) there.
+    const rest = params.path ? `/${params.path}` : '/';
+    return Response.redirect(`https://${params.slug}.${cms.sitesDomain}${rest}${url.search}`, 308);
+  }
   const site = await cms.core.getSiteBySlug(params.slug ?? '');
   if (!site || site.status === 'suspended' || !site.liveCommitId) {
     return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });

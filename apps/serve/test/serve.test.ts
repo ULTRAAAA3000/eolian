@@ -1,0 +1,148 @@
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import {
+  MemoryBlobStore,
+  applyMigrations,
+  createCore,
+  type R2BucketLike,
+  type SqlDatabase,
+  type SqlStatement,
+} from '@eolian/core';
+import { handleFetch, handleScheduled, type Env } from '../src';
+import { slugFromHost } from '../src/host';
+
+function sqliteD1(): SqlDatabase {
+  const sqlite = new DatabaseSync(':memory:');
+  const stmt = (sql: string, params: unknown[] = []): SqlStatement => ({
+    bind: (...v) => stmt(sql, v),
+    first: async <T>() => (sqlite.prepare(sql).get(...(params as never[])) as T) ?? null,
+    run: async () => ({
+      meta: { changes: Number(sqlite.prepare(sql).run(...(params as never[])).changes) },
+    }),
+    all: async <T>() => ({ results: sqlite.prepare(sql).all(...(params as never[])) as T[] }),
+  });
+  return {
+    prepare: (s) => stmt(s),
+    async batch(list) {
+      sqlite.exec('BEGIN');
+      try {
+        const out = [];
+        for (const s of list) out.push(await s.run());
+        sqlite.exec('COMMIT');
+        return out;
+      } catch (e) {
+        sqlite.exec('ROLLBACK');
+        throw e;
+      }
+    },
+  };
+}
+
+/** R2-shaped wrapper over MemoryBlobStore. */
+function fakeR2(store: MemoryBlobStore): R2BucketLike {
+  return {
+    put: (k, v) => store.put(k, v),
+    get: async (k) => {
+      const b = await store.get(k);
+      return b
+        ? {
+            arrayBuffer: async () =>
+              b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer,
+          }
+        : null;
+    },
+    delete: (k) => store.delete(k),
+  };
+}
+
+async function world() {
+  const db = sqliteD1();
+  await applyMigrations(db);
+  const blobs = new MemoryBlobStore();
+  const env: Env = { CMS_DB: db, CMS_FILES: fakeR2(blobs), SITES_DOMAIN: 'sites.test' };
+  const core = createCore({ db, blobs });
+  const site = await core.createSite({ name: 'Cafe', accountId: 'acc' });
+  const enc = (s: string) => new TextEncoder().encode(s);
+  await core.writeDraft(site.id, [
+    {
+      path: 'index.html',
+      content: enc(
+        '<!doctype html><title>Cafe</title><meta name="description" content="d"><a href="menu">Menu</a>',
+      ),
+    },
+    {
+      path: 'menu.html',
+      content: enc('<!doctype html><title>Menu</title><meta name="description" content="d">'),
+    },
+  ]);
+  await core.publish(site.id, { message: 'v1' });
+  return { env, core, db, site, host: `${site.slug}.sites.test` };
+}
+
+describe('slugFromHost', () => {
+  it('accepts exactly one label under the sites domain', () => {
+    expect(slugFromHost('Cafe-ab12.Sites.Test:443', 'sites.test')).toBe('cafe-ab12');
+    expect(slugFromHost('sites.test', 'sites.test')).toBeNull();
+    expect(slugFromHost('a.b.sites.test', 'sites.test')).toBeNull();
+    expect(slugFromHost('evilsites.test', 'sites.test')).toBeNull();
+    expect(slugFromHost('x.other.test', 'sites.test')).toBeNull();
+    expect(slugFromHost('-x.sites.test', 'sites.test')).toBeNull();
+    expect(slugFromHost(null, 'sites.test')).toBeNull();
+  });
+});
+
+describe('serve worker', () => {
+  it('serves the live version by hostname, with ETag and HEAD', async () => {
+    const { env, host } = await world();
+    const res = await handleFetch(new Request(`https://${host}/`), env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<title>Cafe</title>');
+    expect((await handleFetch(new Request(`https://${host}/menu`), env)).status).toBe(200);
+    const etag = res.headers.get('etag')!;
+    const again = await handleFetch(
+      new Request(`https://${host}/`, { headers: { 'if-none-match': etag } }),
+      env,
+    );
+    expect(again.status).toBe(304);
+    const head = await handleFetch(new Request(`https://${host}/`, { method: 'HEAD' }), env);
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+    expect(
+      (await handleFetch(new Request(`https://${host}/`, { method: 'POST' }), env)).status,
+    ).toBe(405);
+  });
+
+  it('does not serve unknown hosts, unpublished, expired or suspended sites, or an unconfigured domain', async () => {
+    const { env, core, db, host, site } = await world();
+    expect((await handleFetch(new Request('https://nope.sites.test/'), env)).status).toBe(404);
+    expect((await handleFetch(new Request('https://example.org/'), env)).status).toBe(404);
+    expect(
+      (await handleFetch(new Request(`https://${host}/`), { ...env, SITES_DOMAIN: undefined }))
+        .status,
+    ).toBe(404);
+    const empty = await core.createSite({ name: 'Empty', accountId: 'a' });
+    expect((await handleFetch(new Request(`https://${empty.slug}.sites.test/`), env)).status).toBe(
+      404,
+    );
+    await db.prepare(`UPDATE sites SET expires_at = 1 WHERE id = ?`).bind(site.id).run();
+    // cache window: a fresh isolate sees the change
+    await new Promise((r) => setTimeout(r, 5_100));
+    expect((await handleFetch(new Request(`https://${host}/`), env)).status).toBe(410);
+  }, 15_000);
+
+  it('runs the scheduled jobs (migrations, purge, live check) without a domain being reachable', async () => {
+    const { env, db, site } = await world();
+    await db.prepare(`UPDATE commits SET created_at = 1`).run();
+    const r = await handleScheduled(env);
+    expect(r.verified).toMatchObject({ checked: 1, ok: 1 });
+    expect(r.purged).toBe(0);
+    expect(
+      (
+        await db
+          .prepare(`SELECT verify_state FROM commits WHERE site_id = ?`)
+          .bind(site.id)
+          .first<{ verify_state: string }>()
+      )?.verify_state,
+    ).toBe('ok');
+  });
+});

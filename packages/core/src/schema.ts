@@ -87,6 +87,17 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX site_tokens_site ON site_tokens (site_id)`,
     ],
   },
+  {
+    id: 3,
+    name: 'commit_verification',
+    statements: [
+      // Post-publish live check (spec 8.1): NULL = not checked yet, 'ok', or 'failed' after 3 tries.
+      `ALTER TABLE commits ADD COLUMN verify_state TEXT CHECK (verify_state IN ('ok','failed'))`,
+      `ALTER TABLE commits ADD COLUMN verify_attempts INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE commits ADD COLUMN verify_error TEXT`,
+      `CREATE INDEX commits_unverified ON commits (created_at) WHERE verify_state IS NULL AND kind = 'publish'`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

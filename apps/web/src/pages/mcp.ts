@@ -11,7 +11,12 @@ export const ALL: APIRoute = async ({ request }) => {
   const deps = getDoctorDeps();
   const cms = request.method === 'POST' ? await getCms() : null;
   const ext = cms
-    ? createCmsExtension({ core: cms.core, origin: cms.origin, store: deps.store })
+    ? createCmsExtension({
+        core: cms.core,
+        origin: cms.origin,
+        sitesDomain: cms.sitesDomain,
+        store: deps.store,
+      })
     : undefined;
   return handleMcpRequest(request, deps, ext);
 };

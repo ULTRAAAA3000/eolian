@@ -14,6 +14,14 @@ interface CmsEnv {
   CMS_FILES?: R2BucketLike;
   /** Public origin used in links handed to agents. */
   SITE_URL?: string;
+  /** Base domain for published sites, e.g. "eolian.site". Unset: sites are shown under /s/<slug>/. */
+  SITES_DOMAIN?: string;
+}
+
+/** Hostname only: no scheme, path or port. Anything else disables the feature. */
+function cleanDomain(v: string | undefined): string | undefined {
+  const d = (v ?? '').trim().toLowerCase();
+  return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(d) && d.includes('.') ? d : undefined;
 }
 
 const migrated = new WeakSet<object>();
@@ -21,6 +29,7 @@ const migrated = new WeakSet<object>();
 export interface CmsRuntime {
   core: Core;
   origin: string;
+  sitesDomain?: string;
 }
 
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
@@ -34,5 +43,6 @@ export async function getCms(): Promise<CmsRuntime | null> {
   return {
     core: createCore({ db: e.CMS_DB, blobs: r2BlobStore(e.CMS_FILES) }),
     origin: (e.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+    sitesDomain: cleanDomain(e.SITES_DOMAIN),
   };
 }
