@@ -29,6 +29,9 @@ interface CmsEnv {
   CF_API_TOKEN?: string;
   CF_SAAS_ZONE_ID?: string;
   CUSTOM_DOMAIN_TARGET?: string;
+  /** Cloudflare Turnstile widget keys. Email + password sign-in needs both and RESEND_API_KEY. */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 /** Hostname only: no scheme, path or port. Anything else disables the feature. */
@@ -47,6 +50,8 @@ export interface CmsRuntime {
   mailer: Mailer;
   /** Set when custom domains are configured; absent means the feature is off. */
   saas?: SaasConfig;
+  turnstile?: { siteKey: string; secret: string };
+  mailEnabled: boolean;
 }
 
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
@@ -65,6 +70,11 @@ export async function getCms(): Promise<CmsRuntime | null> {
       apiKey: e.RESEND_API_KEY || undefined,
       from: e.WAITLIST_FROM || 'Eolian <hello@eolian.app>',
     }),
+    turnstile:
+      e.TURNSTILE_SITE_KEY && e.TURNSTILE_SECRET_KEY
+        ? { siteKey: e.TURNSTILE_SITE_KEY, secret: e.TURNSTILE_SECRET_KEY }
+        : undefined,
+    mailEnabled: !!e.RESEND_API_KEY,
     saas:
       e.CF_API_TOKEN && e.CF_SAAS_ZONE_ID && cleanDomain(e.CUSTOM_DOMAIN_TARGET)
         ? {
@@ -83,5 +93,12 @@ export async function getCms(): Promise<CmsRuntime | null> {
 /** Everything the sign-in and dashboard code needs, or null when the CMS bindings are missing. */
 export async function getAuthDeps(): Promise<AuthDeps | null> {
   const cms = await getCms();
-  return cms ? { core: cms.core, origin: cms.origin, google: cms.google } : null;
+  if (!cms) return null;
+  return {
+    core: cms.core,
+    origin: cms.origin,
+    google: cms.google,
+    password:
+      cms.turnstile && cms.mailEnabled ? { ...cms.turnstile, mailer: cms.mailer } : undefined,
+  };
 }

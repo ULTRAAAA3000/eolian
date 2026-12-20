@@ -1,0 +1,56 @@
+---
+import Dash from '../layouts/Dash.astro';
+import { getAuthDeps } from '../lib/cms/runtime';
+import { AUTH_MESSAGES } from '../lib/auth/messages';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+const token = Astro.url.searchParams.get('token') ?? '';
+const error = Astro.url.searchParams.get('error');
+const valid = !!deps?.password && token.length < 100 && (await deps.core.resetTokenValid(token));
+---
+
+<Dash title="New password" eyebrow="Account" heading="Choose a new <em>password.</em>">
+  <section class="wrap py-12 md:py-20">
+    <div class="max-w-[26rem]">
+      {valid ? (
+        <form method="post" action="/api/auth/password/reset">
+          {error && (
+            <p role="alert" class="mb-8 border border-warn px-4 py-3 text-sm text-warn">
+              {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}
+            </p>
+          )}
+          <input type="hidden" name="token" value={token} />
+          <label class="block">
+            <span class="eyebrow">New password</span>
+            <input
+              name="password"
+              type="password"
+              required
+              minlength="10"
+              maxlength="128"
+              autocomplete="new-password"
+              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+            />
+          </label>
+          <p class="mt-2 text-sm text-ink-soft">
+            10 characters or more. You will be signed out everywhere else.
+          </p>
+          <button type="submit" class="btn btn-solid mt-6">
+            Save password
+          </button>
+        </form>
+      ) : (
+        <div>
+          <p class="text-lg text-ink-soft">{AUTH_MESSAGES.link}</p>
+          <p class="mt-6">
+            <a href="/forgot" class="btn btn-line">
+              Request a new link
+            </a>
+          </p>
+        </div>
+      )}
+    </div>
+  </section>
+</Dash>

@@ -1,0 +1,62 @@
+---
+import Dash from '../layouts/Dash.astro';
+import Turnstile from '../components/Turnstile.astro';
+import { getAuthDeps } from '../lib/cms/runtime';
+import { AUTH_MESSAGES } from '../lib/auth/messages';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+const password = deps?.password;
+const error = Astro.url.searchParams.get('error');
+const sent = Astro.url.searchParams.get('sent');
+---
+
+<Dash title="Reset password" eyebrow="Account" heading="Reset your <em>password.</em>">
+  <section class="wrap py-12 md:py-20">
+    <div class="max-w-[26rem]">
+      {sent ? (
+        <div role="status">
+          <p class="text-xl leading-snug">Check your inbox.</p>
+          <p class="mt-4 text-ink-soft">
+            If there is an account for that address, we sent a link to choose a new password. It
+            works for 1 hour. This also works if you have only used Google so far.
+          </p>
+        </div>
+      ) : password ? (
+        <form method="post" action="/api/auth/password/forgot">
+          {error && (
+            <p role="alert" class="mb-8 border border-warn px-4 py-3 text-sm text-warn">
+              {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}
+            </p>
+          )}
+          <p class="mb-6 text-ink-soft">
+            Enter your email and we will send a link to set a new password.
+          </p>
+          <label class="block">
+            <span class="eyebrow">Email</span>
+            <input
+              name="email"
+              type="email"
+              required
+              autocomplete="username"
+              maxlength="254"
+              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+            />
+          </label>
+          <Turnstile siteKey={password.siteKey} />
+          <button type="submit" class="btn btn-solid mt-6">
+            Send the link
+          </button>
+          <p class="mt-6 text-sm text-ink-soft">
+            <a href="/signin" class="underline underline-offset-2">
+              Back to sign in
+            </a>
+          </p>
+        </form>
+      ) : (
+        <p class="text-lg text-ink-soft">Password sign-in is not switched on yet.</p>
+      )}
+    </div>
+  </section>
+</Dash>

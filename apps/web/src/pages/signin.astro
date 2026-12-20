@@ -1,7 +1,9 @@
 ---
 import Dash from '../layouts/Dash.astro';
+import Turnstile from '../components/Turnstile.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { accountFromRequest } from '../lib/auth/flow';
+import { AUTH_MESSAGES } from '../lib/auth/messages';
 
 export const prerender = false;
 
@@ -10,12 +12,18 @@ if (deps && (await accountFromRequest(Astro.request, deps.core)))
   return Astro.redirect('/dashboard');
 
 const error = Astro.url.searchParams.get('error');
-const MESSAGES: Record<string, string> = {
-  not_configured: 'Sign-in is not switched on yet. It will be available when Eolian opens.',
-  failed: 'Sign-in did not complete. Please try again.',
-  claim_invalid: 'That claim link has expired or was already used. Ask your agent for a new one.',
-};
-const enabled = !!deps?.google;
+const reset = Astro.url.searchParams.get('reset');
+const rawNext = Astro.url.searchParams.get('next') ?? '';
+const next = /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(rawNext) ? rawNext : '';
+const rawClaim = Astro.url.searchParams.get('claim') ?? '';
+const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
+const googleParams = new URLSearchParams();
+if (next) googleParams.set('next', next);
+if (claim) googleParams.set('claim', claim);
+const googleHref = `/api/auth/google/start${googleParams.size ? `?${googleParams}` : ''}`;
+const signupHref = `/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+const google = !!deps?.google;
+const password = deps?.password;
 ---
 
 <Dash title="Sign in" eyebrow="Account" heading="Sign in <em>to Eolian.</em>">
@@ -23,7 +31,12 @@ const enabled = !!deps?.google;
     <div class="md:col-span-6">
       {error && (
         <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
-          {MESSAGES[error] ?? MESSAGES.failed}
+          {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}
+        </p>
+      )}
+      {reset && (
+        <p role="status" class="mb-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+          Password updated. Sign in with the new one.
         </p>
       )}
       <p class="max-w-[44ch] text-xl leading-snug">
@@ -31,8 +44,8 @@ const enabled = !!deps?.google;
         an old one and deciding what your agents may touch.
       </p>
       <div class="mt-8">
-        {enabled ? (
-          <a href="/api/auth/google/start" class="btn btn-solid">
+        {google ? (
+          <a href={googleHref} class="btn btn-solid">
             Continue with Google{' '}
             <span class="arrow" aria-hidden="true">
               →
@@ -44,9 +57,54 @@ const enabled = !!deps?.google;
           </span>
         )}
       </div>
-      <p class="mt-4 max-w-[44ch] text-sm text-ink-soft">
-        No password to create. We only read your name and email from Google.
-      </p>
+
+      <div class="mt-12 max-w-[26rem]">
+        <p class="eyebrow">Or with email</p>
+        {password ? (
+          <form method="post" action="/api/auth/password/login" class="mt-4">
+            {next && <input type="hidden" name="next" value={next} />}
+            {claim && <input type="hidden" name="claim" value={claim} />}
+            <label class="block">
+              <span class="eyebrow">Email</span>
+              <input
+                name="email"
+                type="email"
+                required
+                autocomplete="username"
+                maxlength="254"
+                class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+              />
+            </label>
+            <label class="mt-6 block">
+              <span class="eyebrow">Password</span>
+              <input
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password"
+                maxlength="1000"
+                class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+              />
+            </label>
+            <Turnstile siteKey={password.siteKey} />
+            <button type="submit" class="btn btn-solid mt-6">
+              Sign in
+            </button>
+            <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-soft">
+              <a href="/forgot" class="underline underline-offset-2">
+                Forgot password?
+              </a>
+              <a href={signupHref} class="underline underline-offset-2">
+                Create an account
+              </a>
+            </p>
+          </form>
+        ) : (
+          <p class="mt-3 text-sm text-ink-soft">
+            Sign-in with email and password is not switched on yet.
+          </p>
+        )}
+      </div>
     </div>
 
     <figure class="md:col-span-5 md:col-start-8" aria-hidden="true">

@@ -231,6 +231,12 @@ export async function deleteAccountData(
     deps.db.prepare(`DELETE FROM oauth_codes WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM oauth_grants WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM sessions WHERE account_id = ?1`).bind(accountId),
+    deps.db
+      .prepare(
+        `DELETE FROM auth_tokens WHERE account_id = ?1 OR email = (SELECT email FROM accounts WHERE id = ?1)`,
+      )
+      .bind(accountId),
+    deps.db.prepare(`DELETE FROM password_credentials WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
   ]);
   return { sites: sites.length, domains };
@@ -279,4 +285,16 @@ export async function collectOrphanBlobs(deps: {
     }
   }
   return { removed };
+}
+
+/** Drops expired sign-in links, old rate-limit counters and expired sessions. */
+export async function purgeAuthData(deps: { db: SqlDatabase; runtime?: Runtime }): Promise<void> {
+  const now = (deps.runtime ?? systemRuntime).now();
+  await deps.db.batch([
+    deps.db
+      .prepare(`DELETE FROM auth_tokens WHERE expires_at < ?1 OR used_at IS NOT NULL`)
+      .bind(now - 24 * 3600_000),
+    deps.db.prepare(`DELETE FROM auth_attempts WHERE at < ?1`).bind(now - 24 * 3600_000),
+    deps.db.prepare(`DELETE FROM sessions WHERE expires_at < ?1`).bind(now),
+  ]);
 }

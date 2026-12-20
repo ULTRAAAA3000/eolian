@@ -2,6 +2,7 @@ import {
   applyMigrations,
   createCore,
   collectOrphanBlobs,
+  purgeAuthData,
   purgeExpiredSites,
   r2BlobStore,
   verifyLive,
@@ -85,6 +86,7 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
   const blobs = r2BlobStore(env.CMS_FILES);
   const { purged } = await purgeExpiredSites({ db: env.CMS_DB, blobs });
   await collectOrphanBlobs({ db: env.CMS_DB, blobs }).catch(() => undefined);
+  await purgeAuthData({ db: env.CMS_DB }).catch(() => undefined);
 
   const http = env.LIVE_CHECK_MODE === 'http' && !!env.SITES_DOMAIN;
   const fetchLive = async (

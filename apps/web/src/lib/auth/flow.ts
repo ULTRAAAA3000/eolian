@@ -1,5 +1,6 @@
 import type { Account, Core } from '@eolian/core';
 import { clearCookie, parseCookies, setCookie } from './cookies';
+import type { Mailer } from '../waitlist/mailer';
 import { buildAuthUrl, exchangeCode, parseIdToken, pkceChallenge, randomUrlSafe } from './google';
 
 /**
@@ -12,6 +13,8 @@ export interface AuthDeps {
   core: Core;
   origin: string;
   google?: { clientId: string; clientSecret: string };
+  /** Email + password sign-in is on only when both Turnstile and the mailer are configured. */
+  password?: { siteKey: string; secret: string; mailer: Mailer };
   fetch?: typeof fetch;
   now?: () => number;
 }
@@ -21,13 +24,13 @@ const OAUTH_COOKIE = 'eol_oauth';
 const CLAIM_COOKIE = 'eol_claim';
 const AUTH_PATH = '/api/auth';
 
-const redirect = (to: string, cookies: string[] = []): Response => {
+export const redirect = (to: string, cookies: string[] = []): Response => {
   const h = new Headers({ location: to, 'cache-control': 'no-store' });
   for (const c of cookies) h.append('set-cookie', c);
   return new Response(null, { status: 303, headers: h });
 };
 
-const secure = (d: AuthDeps) => d.origin.startsWith('https://');
+export const secure = (d: AuthDeps) => d.origin.startsWith('https://');
 const redirectUri = (d: AuthDeps) => `${d.origin}/api/auth/google/callback`;
 
 export async function accountFromRequest(request: Request, core: Core): Promise<Account | null> {
