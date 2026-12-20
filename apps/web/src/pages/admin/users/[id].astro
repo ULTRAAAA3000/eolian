@@ -1,0 +1,130 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import ActionForm from '../../../components/admin/ActionForm.astro';
+import { postRedirect } from '../../../lib/admin/actions';
+import { fmtBytes, fmtTime } from '../../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+if (Astro.request.method === 'POST') {
+  return postRedirect(Astro.request, Astro.url, deps, ctx);
+}
+const detail = await deps.core.admin.accountDetail(Astro.params.id ?? '');
+if (!detail) return Astro.rewrite('/not-found');
+const { account, sites, grants, sessions } = detail;
+---
+
+<Admin title={account.email} active="users" csrf={ctx.csrf}>
+  <p class="eyebrow">
+    <a href="/admin/users" class="underline underline-offset-4">
+      Users
+    </a>{' '}
+    / account
+  </p>
+  <h1 class="display mt-3 break-all text-4xl md:text-5xl">{account.email}</h1>
+  <p class="mt-2 font-mono text-xs text-ink-soft">{account.id}</p>
+
+  <dl class="mt-6 grid max-w-2xl grid-cols-2 gap-3 text-sm md:grid-cols-4">
+    <div>
+      <dt class="eyebrow">Plan</dt>
+      <dd class="mt-1">{account.plan}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Joined</dt>
+      <dd class="mt-1 font-mono text-xs">{fmtTime(account.createdAt)}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Last login</dt>
+      <dd class="mt-1 font-mono text-xs">{fmtTime(account.lastLoginAt)}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Open sessions</dt>
+      <dd class="mt-1">{sessions}</dd>
+    </div>
+  </dl>
+
+  <section class="mt-8 max-w-2xl border border-rule p-4">
+    <h2 class="display text-2xl">Moderation</h2>
+    {account.blockedAt ? (
+      <>
+        <p class="mt-2 text-sm text-bad">
+          Blocked {fmtTime(account.blockedAt)}
+          {account.blockedReason ? `: ${account.blockedReason}` : ''}
+        </p>
+        <div class="mt-3">
+          <ActionForm csrf={ctx.csrf} action="user.unblock" id={account.id} label="Unblock" />
+        </div>
+      </>
+    ) : (
+      <div class="mt-3 space-y-3">
+        <ActionForm
+          csrf={ctx.csrf}
+          action="user.block"
+          id={account.id}
+          label="Block account"
+          reason
+          tone="danger"
+        />
+        <ActionForm
+          csrf={ctx.csrf}
+          action="user.signout"
+          id={account.id}
+          label="Sign out everywhere"
+        />
+      </div>
+    )}
+    <p class="mt-3 text-xs text-ink-soft">
+      Blocking ends dashboard sessions and agent connections. Sites stay as they are; suspend them
+      separately.
+    </p>
+  </section>
+
+  <h2 class="display mt-10 text-3xl">Sites ({sites.length})</h2>
+  <div class="mt-3 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[32rem] text-left text-sm">
+      <tbody>
+        {sites.length === 0 && (
+          <tr>
+            <td class="px-3 py-4 text-ink-soft">No sites.</td>
+          </tr>
+        )}
+        {sites.map((s) => (
+          <tr class="border-t border-rule first:border-t-0">
+            <td class="px-3 py-2">
+              <a class="underline underline-offset-4" href={`/admin/sites/${s.id}`}>
+                {s.name}
+              </a>
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">{s.slug}</td>
+            <td class="px-3 py-2 font-mono text-xs">{s.status}</td>
+            <td class="px-3 py-2 font-mono text-xs">{fmtBytes(s.bytes)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="display mt-10 text-3xl">Agent connections ({grants.length})</h2>
+  <ul class="mt-3 max-w-2xl space-y-2">
+    {grants.length === 0 && <li class="text-sm text-ink-soft">None.</li>}
+    {grants.map((g) => (
+      <li class="flex flex-wrap items-center justify-between gap-3 border border-rule px-4 py-3 text-sm">
+        <span>
+          {g.clientName}{' '}
+          <span class="font-mono text-xs text-ink-soft">
+            · {fmtTime(g.createdAt).slice(0, 10)}
+            {g.siteId ? ' · one site' : ' · all sites'}
+          </span>
+        </span>
+        <ActionForm
+          csrf={ctx.csrf}
+          action="user.revoke_grant"
+          id={account.id}
+          fields={{ grant: g.id }}
+          label="Revoke"
+        />
+      </li>
+    ))}
+  </ul>
+</Admin>

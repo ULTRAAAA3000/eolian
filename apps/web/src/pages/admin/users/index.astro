@@ -1,0 +1,102 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { fmtTime } from '../../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const q = (Astro.url.searchParams.get('q') ?? '').slice(0, 80);
+const blockedOnly = Astro.url.searchParams.get('blocked') === '1';
+const offset = Math.max(Number(Astro.url.searchParams.get('offset')) || 0, 0);
+const { rows, hasMore } = await deps.core.admin.listAccounts({ q, blockedOnly, offset, limit: 50 });
+const page = (o: number) =>
+  `?${new URLSearchParams({ ...(q && { q }), ...(blockedOnly && { blocked: '1' }), offset: String(o) })}`;
+---
+
+<Admin title="Users" active="users" csrf={ctx.csrf}>
+  <p class="eyebrow">Accounts</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Us<em>ers.</em>
+  </h1>
+
+  <form method="get" class="mt-6 flex max-w-xl flex-wrap gap-2">
+    <input
+      name="q"
+      value={q}
+      placeholder="Email, name or account id"
+      class="min-w-0 flex-1 border border-ink bg-white/60 px-3 py-2 text-sm"
+    />
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" name="blocked" value="1" checked={blockedOnly} /> Blocked only
+    </label>
+    <button class="btn btn-line" type="submit">
+      Search
+    </button>
+  </form>
+
+  <div class="mt-6 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[44rem] text-left text-sm">
+      <thead class="bg-paper-deep font-mono text-xs uppercase tracking-wider text-ink-soft">
+        <tr>
+          <th class="px-3 py-2">Email</th>
+          <th class="px-3 py-2">Sign-in</th>
+          <th class="px-3 py-2">Sites</th>
+          <th class="px-3 py-2">Joined</th>
+          <th class="px-3 py-2">Last login</th>
+          <th class="px-3 py-2">State</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <td colspan="6" class="px-3 py-6 text-ink-soft">
+              No accounts.
+            </td>
+          </tr>
+        )}
+        {rows.map((a) => (
+          <tr class="border-t border-rule">
+            <td class="break-all px-3 py-2">
+              <a
+                class="underline decoration-rule underline-offset-4 hover:decoration-brand"
+                href={`/admin/users/${a.id}`}
+              >
+                {a.email}
+              </a>
+              {a.name && <span class="block text-xs text-ink-soft">{a.name}</span>}
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">
+              {[a.hasGoogle && 'google', a.hasPassword && 'password'].filter(Boolean).join(' + ')}
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">{a.sites}</td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">
+              {fmtTime(a.createdAt).slice(0, 10)}
+            </td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">
+              {fmtTime(a.lastLoginAt).slice(0, 10)}
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">
+              {a.blockedAt ? (
+                <span class="text-bad">blocked</span>
+              ) : (
+                <span class="text-ok">active</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <div class="mt-4 flex gap-2">
+    {offset > 0 && (
+      <a class="btn btn-line" href={page(Math.max(offset - 50, 0))}>
+        Newer
+      </a>
+    )}
+    {hasMore && (
+      <a class="btn btn-line" href={page(offset + 50)}>
+        Older
+      </a>
+    )}
+  </div>
+</Admin>

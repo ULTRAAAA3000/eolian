@@ -2,13 +2,14 @@
 import Admin from '../../layouts/Admin.astro';
 import Stat from '../../components/admin/Stat.astro';
 import Bars from '../../components/admin/Bars.astro';
-import { fmtBytes } from '../../lib/admin/format';
+import { fmtBytes, fmtTime } from '../../lib/admin/format';
 
 export const prerender = false;
 
 const { deps, ctx } = Astro.locals.admin!;
 const o = await deps.core.admin.overview();
 const domains = Object.entries(o.domains);
+const failed = await deps.core.admin.listFailedChecks(10);
 ---
 
 <Admin title="Overview" active="overview" csrf={ctx.csrf}>
@@ -55,4 +56,24 @@ const domains = Object.entries(o.domains);
     <Bars label="New sites" data={o.sitesPerDay} />
     <Bars label="Commits" data={o.commitsPerDay} />
   </section>
+
+  {failed.length > 0 && (
+    <section class="mt-8" aria-label="Failed live checks">
+      <h2 class="display text-3xl">Failed live checks</h2>
+      <ul class="mt-3 max-w-3xl space-y-2">
+        {failed.map((f) => (
+          <li class="border border-bad/40 px-4 py-3 text-sm">
+            <a class="underline underline-offset-4" href={`/admin/sites/${f.siteId}`}>
+              {f.siteSlug}
+            </a>
+            <span class="font-mono text-xs text-ink-soft">
+              {' '}
+              · v{f.seq} · {fmtTime(f.at)}
+            </span>
+            <span class="block text-xs text-bad">{f.error}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
 </Admin>

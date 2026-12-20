@@ -1,6 +1,7 @@
 import { runChecks, hasBlockers, DEFAULT_LIMITS, type Finding, type Limits } from './checks';
 import { createAccounts } from './accounts';
 import { createAdminStore } from './admin';
+import { createAdminDirectory } from './admin-directory';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
@@ -744,7 +745,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createOAuth(db, rt),
     ...createForms(db, rt),
     ...createDomains(db, rt),
-    admin: createAdminStore(db, rt),
+    admin: { ...createAdminStore(db, rt), ...createAdminDirectory(db, rt) },
     exportSite,
     importFiles,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),

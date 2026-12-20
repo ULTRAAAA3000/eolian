@@ -1,0 +1,99 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { fmtBytes, fmtTime } from '../../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const q = (Astro.url.searchParams.get('q') ?? '').slice(0, 80);
+const status = Astro.url.searchParams.get('status') ?? '';
+const offset = Math.max(Number(Astro.url.searchParams.get('offset')) || 0, 0);
+const { rows, hasMore } = await deps.core.admin.listSites({ q, status, offset, limit: 50 });
+const page = (o: number) =>
+  `?${new URLSearchParams({ ...(q && { q }), ...(status && { status }), offset: String(o) })}`;
+---
+
+<Admin title="Sites" active="sites" csrf={ctx.csrf}>
+  <p class="eyebrow">Everything published or in progress</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Si<em>tes.</em>
+  </h1>
+
+  <form method="get" class="mt-6 flex max-w-xl flex-wrap gap-2">
+    <input
+      name="q"
+      value={q}
+      placeholder="Name, slug, owner email or site id"
+      class="min-w-0 flex-1 border border-ink bg-white/60 px-3 py-2 text-sm"
+    />
+    <select name="status" class="border border-ink bg-white/60 px-3 py-2 text-sm">
+      <option value="">Any status</option>
+      {['claimed', 'anonymous', 'suspended'].map((s) => (
+        <option value={s} selected={s === status}>
+          {s}
+        </option>
+      ))}
+    </select>
+    <button class="btn btn-line" type="submit">
+      Search
+    </button>
+  </form>
+
+  <div class="mt-6 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[46rem] text-left text-sm">
+      <thead class="bg-paper-deep font-mono text-xs uppercase tracking-wider text-ink-soft">
+        <tr>
+          <th class="px-3 py-2">Site</th>
+          <th class="px-3 py-2">Owner</th>
+          <th class="px-3 py-2">Status</th>
+          <th class="px-3 py-2">Live</th>
+          <th class="px-3 py-2">Size</th>
+          <th class="px-3 py-2">Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <td colspan="6" class="px-3 py-6 text-ink-soft">
+              No sites.
+            </td>
+          </tr>
+        )}
+        {rows.map((s) => (
+          <tr class="border-t border-rule">
+            <td class="px-3 py-2">
+              <a
+                class="underline decoration-rule underline-offset-4 hover:decoration-brand"
+                href={`/admin/sites/${s.id}`}
+              >
+                {s.name}
+              </a>
+              <span class="block font-mono text-xs text-ink-soft">{s.slug}</span>
+            </td>
+            <td class="break-all px-3 py-2 text-xs">{s.ownerEmail ?? 'anonymous'}</td>
+            <td class="px-3 py-2 font-mono text-xs">
+              <span class:list={[s.status === 'suspended' && 'text-bad']}>{s.status}</span>
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">{s.liveSeq ? `v${s.liveSeq}` : 'none'}</td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">{fmtBytes(s.bytes)}</td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">
+              {fmtTime(s.createdAt).slice(0, 10)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <div class="mt-4 flex gap-2">
+    {offset > 0 && (
+      <a class="btn btn-line" href={page(Math.max(offset - 50, 0))}>
+        Newer
+      </a>
+    )}
+    {hasMore && (
+      <a class="btn btn-line" href={page(offset + 50)}>
+        Older
+      </a>
+    )}
+  </div>
+</Admin>

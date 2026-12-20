@@ -8,8 +8,14 @@ interface Props {
   csrf?: string;
 }
 const { title, active = '', csrf } = Astro.props;
+const ok = Astro.url.searchParams.get('ok');
+const err = Astro.url.searchParams.get('err');
 const nav = [
   { id: 'overview', href: '/admin', label: 'Overview' },
+  { id: 'users', href: '/admin/users', label: 'Users' },
+  { id: 'sites', href: '/admin/sites', label: 'Sites' },
+  { id: 'messages', href: '/admin/messages', label: 'Messages' },
+  { id: 'domains', href: '/admin/domains', label: 'Domains' },
   { id: 'audit', href: '/admin/audit', label: 'Audit log' },
   { id: 'security', href: '/admin/security', label: 'Security' },
 ];
@@ -56,6 +62,17 @@ const nav = [
       </aside>
     )}
     <main class="min-w-0 px-5 py-8 md:px-10 md:py-12">
+      {(ok || err) && (
+        <p
+          role={err ? 'alert' : 'status'}
+          class:list={[
+            'mb-6 max-w-3xl border px-4 py-3 text-sm',
+            err ? 'border-bad text-bad' : 'border-ok text-ok',
+          ]}
+        >
+          {(ok ?? err)!.slice(0, 300)}
+        </p>
+      )}
       <slot />
       {csrf !== undefined && (
         <form method="post" action="/admin/logout" class="mt-12 md:hidden">

@@ -39,3 +39,10 @@ export type { CustomDomain, DomainStatus } from './domains';
 export { createAdminStore, ADMIN_ABSOLUTE_MS, ADMIN_IDLE_MS } from './admin';
 export type { AdminSession, AdminStore, AuditEntry, DayCount, OverviewStats } from './admin';
 export { validatePassword, normalizeEmail, hashPassword, verifyPassword } from './passwords';
+export type {
+  AdminAccountRow,
+  AdminDomainRow,
+  AdminSiteRow,
+  AdminSubmissionRow,
+  FailedCheckRow,
+} from './admin-directory';

@@ -1,0 +1,74 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { fmtTime } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const status = Astro.url.searchParams.get('status') ?? '';
+const rows = await deps.core.admin.listAllDomains(
+  ['pending', 'active', 'failed'].includes(status) ? status : undefined,
+);
+---
+
+<Admin title="Domains" active="domains" csrf={ctx.csrf}>
+  <p class="eyebrow">Customers' own domains</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Do<em>mains.</em>
+  </h1>
+  <nav class="mt-6 flex gap-2 text-sm" aria-label="Filter">
+    {['', 'pending', 'active', 'failed'].map((s) => (
+      <a
+        class:list={['btn', s === status ? 'btn-solid' : 'btn-line']}
+        href={s ? `?status=${s}` : '?'}
+      >
+        {s || 'all'}
+      </a>
+    ))}
+  </nav>
+  <div class="mt-6 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[36rem] text-left text-sm">
+      <thead class="bg-paper-deep font-mono text-xs uppercase tracking-wider text-ink-soft">
+        <tr>
+          <th class="px-3 py-2">Hostname</th>
+          <th class="px-3 py-2">Site</th>
+          <th class="px-3 py-2">Status</th>
+          <th class="px-3 py-2">Added</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 && (
+          <tr>
+            <td colspan="4" class="px-3 py-6 text-ink-soft">
+              None.
+            </td>
+          </tr>
+        )}
+        {rows.map((d) => (
+          <tr class="border-t border-rule align-top">
+            <td class="break-all px-3 py-2 font-mono text-xs">{d.hostname}</td>
+            <td class="px-3 py-2">
+              <a class="underline underline-offset-4" href={`/admin/sites/${d.siteId}`}>
+                {d.siteSlug}
+              </a>
+            </td>
+            <td class="px-3 py-2 font-mono text-xs">
+              <span
+                class:list={[
+                  d.status === 'failed' && 'text-bad',
+                  d.status === 'active' && 'text-ok',
+                ]}
+              >
+                {d.status}
+              </span>
+              {d.error && <span class="block text-bad">{d.error}</span>}
+            </td>
+            <td class="whitespace-nowrap px-3 py-2 font-mono text-xs">
+              {fmtTime(d.createdAt).slice(0, 10)}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Admin>

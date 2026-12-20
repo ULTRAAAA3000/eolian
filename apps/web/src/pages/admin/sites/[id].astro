@@ -1,0 +1,193 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import ActionForm from '../../../components/admin/ActionForm.astro';
+import { postRedirect } from '../../../lib/admin/actions';
+import { fmtBytes, fmtTime } from '../../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+if (Astro.request.method === 'POST') {
+  return postRedirect(Astro.request, Astro.url, deps, ctx);
+}
+const detail = await deps.core.admin.siteDetail(Astro.params.id ?? '');
+if (!detail) return Astro.rewrite('/not-found');
+const { site, tokens, domains, liveFiles, liveBytes, submissions } = detail;
+const history = await deps.core.history(site.id, { limit: 20 });
+const liveUrl = `/s/${site.slug}/`;
+---
+
+<Admin title={site.name} active="sites" csrf={ctx.csrf}>
+  <p class="eyebrow">
+    <a href="/admin/sites" class="underline underline-offset-4">
+      Sites
+    </a>{' '}
+    / site
+  </p>
+  <h1 class="display mt-3 break-words text-4xl md:text-5xl">{site.name}</h1>
+  <p class="mt-2 font-mono text-xs text-ink-soft">
+    {site.id} · {site.slug}
+  </p>
+
+  <dl class="mt-6 grid max-w-3xl grid-cols-2 gap-3 text-sm md:grid-cols-4">
+    <div>
+      <dt class="eyebrow">Status</dt>
+      <dd class:list={['mt-1', site.status === 'suspended' && 'text-bad']}>{site.status}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Owner</dt>
+      <dd class="mt-1 break-all">
+        {site.accountId ? (
+          <a class="underline underline-offset-4" href={`/admin/users/${site.accountId}`}>
+            {site.ownerEmail}
+          </a>
+        ) : (
+          'anonymous'
+        )}
+      </dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Live version</dt>
+      <dd class="mt-1">{site.liveSeq ? `v${site.liveSeq}` : 'none'}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Created</dt>
+      <dd class="mt-1 font-mono text-xs">{fmtTime(site.createdAt)}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Storage</dt>
+      <dd class="mt-1">{fmtBytes(site.bytes)}</dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Live files</dt>
+      <dd class="mt-1">
+        {liveFiles} · {fmtBytes(liveBytes)}
+      </dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Form messages</dt>
+      <dd class="mt-1">
+        <a class="underline underline-offset-4" href={`/admin/messages?site=${site.id}`}>
+          {submissions}
+        </a>
+      </dd>
+    </div>
+    <div>
+      <dt class="eyebrow">Expires</dt>
+      <dd class="mt-1 font-mono text-xs">{site.expiresAt ? fmtTime(site.expiresAt) : 'never'}</dd>
+    </div>
+  </dl>
+  {site.status !== 'suspended' && site.liveSeq && (
+    <p class="mt-3 text-sm">
+      <a class="underline underline-offset-4" href={liveUrl} rel="noopener">
+        Open the site
+      </a>
+    </p>
+  )}
+
+  <section class="mt-8 max-w-2xl border border-rule p-4">
+    <h2 class="display text-2xl">Moderation</h2>
+    <div class="mt-3 space-y-3">
+      {site.status === 'suspended' ? (
+        <ActionForm csrf={ctx.csrf} action="site.unsuspend" id={site.id} label="Restore site" />
+      ) : (
+        <ActionForm
+          csrf={ctx.csrf}
+          action="site.suspend"
+          id={site.id}
+          label="Suspend site"
+          reason
+          tone="danger"
+        />
+      )}
+    </div>
+    <p class="mt-3 text-xs text-ink-soft">
+      A suspended site is not served, cannot be edited and its tokens are revoked.
+    </p>
+  </section>
+
+  <h2 class="display mt-10 text-3xl">Versions</h2>
+  <div class="mt-3 overflow-x-auto border border-rule">
+    <table class="w-full min-w-[36rem] text-left text-sm">
+      <tbody>
+        {history.commits.length === 0 && (
+          <tr>
+            <td class="px-3 py-4 text-ink-soft">No versions yet.</td>
+          </tr>
+        )}
+        {history.commits.map((c) => (
+          <tr class="border-t border-rule first:border-t-0">
+            <td class="px-3 py-2 font-mono text-xs">
+              v{c.seq}
+              {c.isLive ? ' · live' : ''}
+            </td>
+            <td class="px-3 py-2">{c.message}</td>
+            <td class="px-3 py-2 font-mono text-xs text-ink-soft">
+              {c.author} · {fmtTime(c.createdAt)}
+            </td>
+            <td class="px-3 py-2">
+              {!c.isLive && site.status !== 'suspended' && (
+                <ActionForm
+                  csrf={ctx.csrf}
+                  action="site.rollback"
+                  id={site.id}
+                  fields={{ commit: c.id }}
+                  label="Restore"
+                />
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="display mt-10 text-3xl">Tokens</h2>
+  <ul class="mt-3 max-w-2xl space-y-2">
+    {tokens.length === 0 && <li class="text-sm text-ink-soft">None.</li>}
+    {tokens.map((t) => (
+      <li class="flex flex-wrap items-center justify-between gap-3 border border-rule px-4 py-3 text-sm">
+        <span>
+          {t.label || 'unnamed'}
+          <span class="block font-mono text-xs text-ink-soft">
+            created {fmtTime(t.createdAt).slice(0, 10)} ·{' '}
+            {t.lastUsedAt ? `used ${fmtTime(t.lastUsedAt).slice(0, 10)}` : 'never used'}
+          </span>
+        </span>
+        {t.revokedAt ? (
+          <span class="font-mono text-xs text-ink-soft">revoked</span>
+        ) : (
+          <ActionForm
+            csrf={ctx.csrf}
+            action="site.revoke_token"
+            id={site.id}
+            fields={{ token: t.id }}
+            label="Revoke"
+          />
+        )}
+      </li>
+    ))}
+  </ul>
+  {tokens.some((t) => !t.revokedAt) && (
+    <div class="mt-3">
+      <ActionForm
+        csrf={ctx.csrf}
+        action="site.revoke_all_tokens"
+        id={site.id}
+        label="Revoke all tokens"
+        tone="danger"
+      />
+    </div>
+  )}
+
+  <h2 class="display mt-10 text-3xl">Custom domains</h2>
+  <ul class="mt-3 max-w-2xl space-y-2">
+    {domains.length === 0 && <li class="text-sm text-ink-soft">None.</li>}
+    {domains.map((d) => (
+      <li class="border border-rule px-4 py-3 text-sm">
+        <span class="font-mono text-xs">{d.hostname}</span> · {d.status}
+        {d.error && <span class="block text-xs text-bad">{d.error}</span>}
+      </li>
+    ))}
+  </ul>
+</Admin>
