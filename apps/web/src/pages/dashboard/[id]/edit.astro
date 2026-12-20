@@ -1,0 +1,128 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { CoreError } from '@eolian/core';
+import { getCms } from '../../../lib/cms/runtime';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { accountFromRequest } from '../../../lib/auth/flow';
+
+export const prerender = false;
+
+const EDITABLE = /\.(html?|css|js|mjs|json|txt|md|xml|svg)$/i;
+const MAX_EDIT_BYTES = 200 * 1024;
+
+const cms = await getCms();
+if (!cms) return new Response('Not found', { status: 404 });
+const { core, origin } = cms;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect('/signin');
+const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
+if (!site) return new Response('Not found', { status: 404 });
+if (!site.liveCommitId) return Astro.redirect(`/dashboard/${site.id}`);
+
+const here = `/dashboard/${site.id}/edit`;
+const files = (await core.listFiles(site.id)).filter(
+  (f) => EDITABLE.test(f.path) && f.size <= MAX_EDIT_BYTES,
+);
+let path = Astro.url.searchParams.get('path') ?? '';
+let problem: string | null = null;
+let draftText: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, origin)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  path = String(form.get('path') ?? '');
+  const text = String(form.get('content') ?? '');
+  draftText = text;
+  try {
+    if (!files.some((f) => f.path === path)) throw new CoreError('not_found', 'File not found.');
+    if (new TextEncoder().encode(text).length > MAX_EDIT_BYTES) {
+      throw new CoreError('limit', 'That file is too large to edit here.');
+    }
+    if ((await core.draftStatus(site.id)).exists) {
+      throw new CoreError(
+        'conflict',
+        'Your agent has unpublished changes open. Ask it to publish or discard them first.',
+      );
+    }
+    await core.writeDraft(site.id, [{ path, content: new TextEncoder().encode(text) }]);
+    try {
+      const r = await core.publish(site.id, {
+        message: `Edited ${path} in the dashboard`.slice(0, 200),
+        author: 'user',
+      });
+      return Astro.redirect(`/dashboard/${site.id}?edited=${r.commit.seq}`, 303);
+    } catch (e) {
+      await core.discardDraft(site.id);
+      throw e;
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    const bad = (e.findings ?? [])
+      .filter((f) => f.level === 'block')
+      .slice(0, 3)
+      .map((f) => `${f.path ? f.path + ': ' : ''}${f.message}`)
+      .join(' ');
+    problem = bad ? `${e.message} ${bad}` : e.message;
+  }
+}
+
+let content = '';
+if (path && files.some((f) => f.path === path)) {
+  content = draftText ?? new TextDecoder().decode(await core.readFile(site.id, path));
+} else {
+  path = '';
+}
+---
+
+<Dash
+  title={`Edit ${site.name}`}
+  eyebrow="Site"
+  heading={site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}
+  signedIn
+>
+  <section class="wrap py-10 md:py-16">
+    <a href={`/dashboard/${site.id}`} class="text-sm text-ink-soft underline underline-offset-2">
+      ← Back to site
+    </a>
+    {problem && (
+      <p role="alert" class="mt-6 max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
+        {problem}
+      </p>
+    )}
+    <h2 class="display mt-8 text-3xl md:text-4xl">Edit a file</h2>
+    <p class="mt-4 max-w-[60ch] text-ink-soft">
+      Fix a typo or change a line. Saving publishes right away, after the same checks as any other
+      publish, and you can restore the previous version from the site page.
+    </p>
+    <ul class="mt-6 flex flex-wrap gap-2">
+      {files.map((f) => (
+        <li>
+          <a
+            href={`${here}?path=${encodeURIComponent(f.path)}`}
+            class={`btn btn-line min-h-11 break-all font-mono text-xs ${f.path === path ? 'border-ink' : ''}`}
+            aria-current={f.path === path ? 'page' : undefined}
+          >
+            {f.path}
+          </a>
+        </li>
+      ))}
+    </ul>
+    {path && (
+      <form method="post" class="mt-8">
+        <input type="hidden" name="path" value={path} />
+        <label>
+          <span class="eyebrow">{path}</span>
+          <textarea
+            name="content"
+            spellcheck="false"
+            rows="24"
+            class="mt-2 block w-full min-w-0 border border-ink bg-transparent p-3 font-mono text-sm leading-relaxed outline-none"
+          >{content}</textarea>
+        </label>
+        <button type="submit" class="btn btn-solid mt-4">
+          Save and publish
+        </button>
+      </form>
+    )}
+  </section>
+</Dash>

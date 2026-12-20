@@ -98,6 +98,8 @@ if (Astro.url.searchParams.get('claimed'))
   notice = 'Done. This site is now yours and will not be deleted.';
 else if (Astro.url.searchParams.get('restored'))
   notice = `Restored. It is live again as version ${Astro.url.searchParams.get('restored')}.`;
+else if (Astro.url.searchParams.get('edited'))
+  notice = `Saved and published as version ${Astro.url.searchParams.get('edited')}.`;
 else if (Astro.url.searchParams.get('revoked')) notice = 'Access revoked.';
 else if (Astro.url.searchParams.get('imported')) {
   const n = Number(Astro.url.searchParams.get('skipped') ?? 0);
@@ -168,6 +170,14 @@ const fmt = (ms: number) =>
         <span class="text-ink-soft">Not published yet. Ask your agent to publish.</span>
       )}
     </div>
+
+    {site.liveCommitId && (
+      <p class="mt-4">
+        <a href={`${here}/edit`} class="btn btn-line">
+          Edit text
+        </a>
+      </p>
+    )}
 
     <h2 class="display mt-14 text-3xl md:text-4xl">Versions</h2>
     {commits.length === 0 ? (
