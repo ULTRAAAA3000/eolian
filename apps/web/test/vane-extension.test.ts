@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { VaneApiError, VaneClient, type VanePost } from '../src/lib/extensions/vane/client';
-import { groupPosts, toScheduledAt } from '../src/lib/extensions/vane/format';
+import {
+  barHeights,
+  change,
+  compact,
+  groupPosts,
+  toScheduledAt,
+} from '../src/lib/extensions/vane/format';
 import { vane } from '../src/lib/extensions/defs/vane';
 import { ExtensionError } from '../src/lib/extensions/types';
 
@@ -162,5 +168,59 @@ describe('formatting', () => {
     const g = groupPosts([row('1', 'a', 'One'), row('2', 'a', 'Two'), row('3', 'b', 'Three')]);
     expect(g).toHaveLength(2);
     expect(g[0]!.channels.map((c) => c.name)).toEqual(['One', 'Two']);
+  });
+});
+
+describe('analytics and inbox', () => {
+  it('reads analytics and inbox through the v1 API', async () => {
+    const a = recorder(
+      reply({ ok: true, days: 14, totals: {}, prev: {}, daily: [], top: [], recent: [] }),
+    );
+    expect((await new VaneClient(KEY, a.f).analytics(14)).days).toBe(14);
+    expect(a.calls[0]!.url).toBe('https://vaneapp.dev/api/v1/analytics?days=14');
+    const i = recorder(reply({ ok: true, items: [], counts: { open: 2, done: 0 } }));
+    expect((await new VaneClient(KEY, i.f).inbox('open')).counts.open).toBe(2);
+    expect(i.calls[0]!.url).toBe('https://vaneapp.dev/api/v1/inbox?status=open');
+  });
+
+  it('replies, marks and syncs with the right verbs and bodies', async () => {
+    const r = recorder(reply({ ok: true, test: true }), reply({ ok: true }), reply({ ok: true }));
+    const c = new VaneClient(KEY, r.f);
+    expect(await c.inboxReply('i1', 'Thanks')).toEqual({ url: null, test: true });
+    await c.inboxMark(['i1'], 'done');
+    await c.inboxSync();
+    expect(r.calls.map((x) => x.init.method)).toEqual(['POST', 'PATCH', 'POST']);
+    expect(JSON.parse(r.calls[0]!.init.body as string)).toEqual({
+      action: 'reply',
+      id: 'i1',
+      text: 'Thanks',
+    });
+    expect(JSON.parse(r.calls[1]!.init.body as string)).toEqual({ ids: ['i1'], status: 'done' });
+  });
+
+  it("shows a closed module as Vane's own sentence", async () => {
+    const { f } = recorder(
+      reply(
+        { ok: false, code: 'module_disabled', error: 'This module is not available right now.' },
+        503,
+      ),
+    );
+    const e = await new VaneClient(KEY, f).inbox('open').catch((x) => x);
+    expect(e.message).toBe('This module is not available right now.');
+    expect(e.keyRejected).toBe(false);
+  });
+
+  it('computes changes, bar heights and short numbers', () => {
+    expect(change(12, 10)).toEqual({ text: '+20%', up: true });
+    expect(change(5, 10)).toEqual({ text: '-50%', up: false });
+    expect(change(3, 0)).toEqual({ text: 'new', up: true });
+    expect(change(0, 0)).toBeNull();
+    expect(barHeights([0, 5, 10])).toEqual([0, 50, 100]);
+    expect(barHeights([0, 0])).toEqual([0, 0]);
+    expect(barHeights([1, 1000])[0]).toBe(4);
+    expect(compact(null)).toBe('–');
+    expect(compact(999)).toBe('999');
+    expect(compact(1500)).toBe('1.5k');
+    expect(compact(25000)).toBe('25k');
   });
 });

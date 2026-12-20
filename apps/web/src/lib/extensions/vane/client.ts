@@ -34,6 +34,53 @@ export interface VaneMe {
 }
 
 /** An error answer from Vane. `message` is Vane's own sentence and is safe to show. */
+export interface VaneTotals {
+  posts: number;
+  views: number;
+  likes: number;
+  replies: number;
+  reposts: number;
+}
+
+export interface VaneAnalyticsPost {
+  id: string;
+  type: string;
+  channel: string;
+  content: string;
+  /** Unix seconds. */
+  sent_at: number;
+  views: number | null;
+  likes: number | null;
+  replies: number | null;
+  reposts: number | null;
+}
+
+export interface VaneAnalytics {
+  days: number;
+  totals: VaneTotals;
+  prev: VaneTotals;
+  daily: ({ day: string } & VaneTotals)[];
+  top: VaneAnalyticsPost[];
+  recent: VaneAnalyticsPost[];
+}
+
+export interface VaneInboxItem {
+  id: string;
+  network: string;
+  kind: string;
+  author: string;
+  authorName: string;
+  text: string;
+  url: string;
+  onText: string;
+  canReply: boolean;
+  status: 'open' | 'done';
+  repliedAt: number | null;
+  replyText: string;
+  /** Unix seconds. */
+  createdAt: number;
+}
+
 export class VaneApiError extends ExtensionError {
   constructor(
     readonly status: number,
@@ -116,5 +163,32 @@ export class VaneClient {
 
   async cancelPost(id: string): Promise<void> {
     await this.call('DELETE', `/posts/${encodeURIComponent(id)}`);
+  }
+
+  async analytics(days: number): Promise<VaneAnalytics> {
+    return this.call<VaneAnalytics>('GET', `/analytics?days=${days}`);
+  }
+
+  async inbox(
+    status: 'open' | 'done',
+  ): Promise<{ items: VaneInboxItem[]; counts: { open: number; done: number } }> {
+    return this.call('GET', `/inbox?status=${status}`);
+  }
+
+  async inboxReply(id: string, text: string): Promise<{ url: string | null; test: boolean }> {
+    const d = await this.call<{ url?: string; test?: boolean }>('POST', '/inbox', {
+      action: 'reply',
+      id,
+      text,
+    });
+    return { url: d.url ?? null, test: d.test === true };
+  }
+
+  async inboxMark(ids: string[], status: 'open' | 'done'): Promise<void> {
+    await this.call('PATCH', '/inbox', { ids, status });
+  }
+
+  async inboxSync(): Promise<void> {
+    await this.call('POST', '/inbox', { action: 'sync' });
   }
 }

@@ -11,8 +11,13 @@ export const vane: ExtensionDef = {
   name: 'Vane',
   tagline: 'Plan, write and schedule social posts for your site.',
   description:
-    'Vane runs your social media from one place. Connect it to write posts, schedule them across your channels and see what is coming up and what went out, without leaving Eolian.',
-  features: ['Post composer', 'Scheduled and sent posts', 'Telegram, Bluesky, Mastodon and more'],
+    'Vane runs your social media from one place. Connect it to write posts, schedule them across your channels, see how they perform and answer replies, without leaving Eolian.',
+  features: [
+    'Post composer',
+    'Simple analytics',
+    'Inbox for replies',
+    'Telegram, Bluesky, Mastodon and more',
+  ],
   provider: { name: 'Vane', url: VANE_ORIGIN },
   status: 'available',
   home: '/dashboard/extensions/vane/post',

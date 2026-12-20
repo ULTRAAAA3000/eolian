@@ -4,10 +4,14 @@ import Dash from '../../layouts/Dash.astro';
 interface Props {
   title: string;
   email: string;
-  active: 'post';
+  active: 'post' | 'analytics' | 'inbox';
 }
 const { title, email, active } = Astro.props;
-const sections = [{ id: 'post', label: 'Post', href: '/dashboard/extensions/vane/post' }];
+const sections = [
+  { id: 'post', label: 'Post', href: '/dashboard/extensions/vane/post' },
+  { id: 'analytics', label: 'Analytics', href: '/dashboard/extensions/vane/analytics' },
+  { id: 'inbox', label: 'Inbox', href: '/dashboard/extensions/vane/inbox' },
+];
 ---
 
 <Dash title={`Vane · ${title}`} eyebrow={email} heading="<em>Vane.</em>" signedIn tab="extensions">
