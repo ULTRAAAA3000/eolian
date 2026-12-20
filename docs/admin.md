@@ -37,9 +37,9 @@ open it, and with no secrets configured it does not exist (every `/admin` path a
 
 ## Stages (one PR each)
 
-1. **Foundation**: login, sessions, throttling, TOTP, audit log, layout, overview with counts,
+1. **Foundation** (done): login, sessions, throttling, TOTP, audit log, layout, overview with counts,
    core migration 9 (`admin_sessions`, `admin_audit`, `admin_attempts`, account block flag).
-2. **Users, sites, moderation**: search and detail views, tokens and MCP grants, rollback,
+2. **Users, sites, moderation** (done): search and detail views, tokens and MCP grants, rollback,
    suspend or block (enforced in the customer auth path), forms inbox, custom domains.
 3. **Operations**: waitlist (subscribers, send status, flush), cron job runs and errors,
    Site Doctor scan log, system health.

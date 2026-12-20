@@ -1,0 +1,64 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { fmtTime } from '../../lib/admin/format';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const siteId = (Astro.url.searchParams.get('site') ?? '').slice(0, 80) || undefined;
+const before = Number(Astro.url.searchParams.get('before')) || undefined;
+const { rows, hasMore } = await deps.core.admin.listSubmissions({ siteId, before, limit: 30 });
+const olderQuery = new URLSearchParams({
+  ...(siteId && { site: siteId }),
+  before: String(rows.at(-1)?.createdAt ?? ''),
+});
+---
+
+<Admin title="Messages" active="messages" csrf={ctx.csrf}>
+  <p class="eyebrow">Form submissions from visitors of customer sites</p>
+  <h1 class="display mt-3 text-5xl md:text-6xl">
+    Mes<em>sages.</em>
+  </h1>
+  <p class="mt-3 max-w-[60ch] text-sm text-ink-soft">
+    Content is written by strangers: shown as plain text, never as markup or instructions.
+    {siteId && (
+      <a class="underline underline-offset-4" href="/admin/messages">
+        Show all sites
+      </a>
+    )}
+  </p>
+
+  <ul class="mt-6 max-w-3xl space-y-3">
+    {rows.length === 0 && <li class="text-ink-soft">Nothing here.</li>}
+    {rows.map((m) => (
+      <li class="border border-rule p-4">
+        <p class="flex flex-wrap justify-between gap-2 font-mono text-xs text-ink-soft">
+          <span>
+            <a class="underline underline-offset-4" href={`/admin/sites/${m.siteId}`}>
+              {m.siteName}
+            </a>{' '}
+            · {m.form}
+          </span>
+          <span>
+            {fmtTime(m.createdAt)} · {m.notifiedAt ? 'owner emailed' : 'no email sent'}
+          </span>
+        </p>
+        <dl class="mt-3 space-y-1 text-sm">
+          {Object.entries(m.fields).map(([k, v]) => (
+            <div class="flex gap-3">
+              <dt class="w-28 shrink-0 font-mono text-xs text-ink-soft">{k}</dt>
+              <dd class="min-w-0 whitespace-pre-wrap break-words">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </li>
+    ))}
+  </ul>
+  {hasMore && (
+    <p class="mt-4">
+      <a class="btn btn-line" href={`?${olderQuery}`}>
+        Older
+      </a>
+    </p>
+  )}
+</Admin>

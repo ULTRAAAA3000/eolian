@@ -1,0 +1,41 @@
+---
+interface Props {
+  csrf: string;
+  action: string;
+  id: string;
+  label: string;
+  /** Ask for a reason (stored in the audit log). */
+  reason?: boolean;
+  fields?: Record<string, string>;
+  tone?: 'danger' | 'line';
+}
+const { csrf, action, id, label, reason, fields = {}, tone = 'line' } = Astro.props;
+---
+
+<form method="post" class="flex flex-wrap items-center gap-2">
+  <input type="hidden" name="_csrf" value={csrf} />
+  <input type="hidden" name="action" value={action} />
+  <input type="hidden" name="id" value={id} />
+  {Object.entries(fields).map(([k, v]) => (
+    <input type="hidden" name={k} value={v} />
+  ))}
+  {reason && (
+    <input
+      name="reason"
+      required
+      minlength="3"
+      maxlength="300"
+      placeholder="Reason (kept in the audit log)"
+      class="min-w-0 flex-1 border border-ink bg-white/60 px-3 py-2 text-sm"
+    />
+  )}
+  <button
+    type="submit"
+    class:list={[
+      'btn',
+      tone === 'danger' ? 'border-bad text-bad hover:bg-bad hover:text-paper' : 'btn-line',
+    ]}
+  >
+    {label}
+  </button>
+</form>
