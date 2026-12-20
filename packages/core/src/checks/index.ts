@@ -1,0 +1,321 @@
+import { extensionOf } from '../paths';
+
+/** Publish checks (TZ section 8.2). Deterministic, no network, no AI. */
+
+export type CheckLevel = 'block' | 'warn';
+
+export interface Finding {
+  code: string;
+  level: CheckLevel;
+  path?: string;
+  message: string;
+  /** What the agent should do about it. */
+  fix?: string;
+}
+
+export interface CheckFile {
+  path: string;
+  size: number;
+  bytes(): Promise<Uint8Array>;
+}
+
+export interface Limits {
+  maxFiles: number;
+  maxFileBytes: number;
+  maxTotalBytes: number;
+}
+
+/** Free-tier defaults for the beta. Numbers are provisional (TZ 8.3, open question). */
+export const DEFAULT_LIMITS: Limits = {
+  maxFiles: 500,
+  maxFileBytes: 5 * 1024 * 1024,
+  maxTotalBytes: 50 * 1024 * 1024,
+};
+
+const HEAVY_IMAGE_BYTES = 1024 * 1024;
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
+const DB_EXT = new Set(['sqlite', 'sqlite3', 'db', 'mdb']);
+const TEXT_EXT = new Set(['html', 'htm', 'css', 'js', 'mjs', 'json', 'txt', 'xml', 'md', 'svg']);
+
+/** Hosts whose scripts a site may load without being flagged (C-007). Grows with integrations. */
+export const SCRIPT_ALLOWLIST = ['gladnod.com', 'visora.app'];
+
+const SECRET_PATTERNS: [string, RegExp][] = [
+  ['private key', /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/],
+  ['AWS access key', /\bAKIA[0-9A-Z]{16}\b/],
+  ['Stripe secret key', /\b[sr]k_(?:live|test)_[0-9a-zA-Z]{16,}\b/],
+  ['GitHub token', /\bgh[pousr]_[0-9A-Za-z]{30,}\b/],
+  ['Anthropic/OpenAI-style API key', /\bsk-(?:ant-|proj-)?[0-9A-Za-z_-]{32,}\b/],
+  ['Slack token', /\bxox[abprs]-[0-9A-Za-z-]{10,}\b/],
+  ['Cloudflare API token assignment', /CLOUDFLARE_API_TOKEN\s*[=:]\s*\S{20,}/],
+];
+
+const decoder = new TextDecoder('utf-8', { fatal: false });
+const isHtml = (p: string) => ['html', 'htm'].includes(extensionOf(p));
+
+/** Resolve a reference found in `fromPath` to a site path, or null for external/ignored refs. */
+export function resolveRef(fromPath: string, ref: string): string | null {
+  const raw = ref.trim();
+  if (!raw || raw.startsWith('#')) return null;
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return null; // http:, mailto:, tel:, data:, //cdn
+  const clean = raw.split('#')[0]!.split('?')[0]!;
+  if (!clean) return null;
+  const baseDir = fromPath.includes('/') ? fromPath.slice(0, fromPath.lastIndexOf('/') + 1) : '';
+  const joined = clean.startsWith('/') ? clean.slice(1) : baseDir + clean;
+  const out: string[] = [];
+  for (const seg of joined.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') out.pop();
+    else out.push(decodeURIComponentSafe(seg));
+  }
+  return out.join('/');
+}
+
+function decodeURIComponentSafe(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** A site path is served for these request paths (mirrors serve.ts candidate rules). */
+function refExists(target: string, paths: Set<string>): boolean {
+  if (target === '') return paths.has('index.html');
+  return paths.has(target) || paths.has(`${target}.html`) || paths.has(`${target}/index.html`);
+}
+
+const attr = (tag: string, name: string): string | null => {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null;
+};
+
+function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]) {
+  const broken = new Set<string>();
+  for (const m of html.matchAll(/<(a|link|script|img|source|video|audio|iframe)\b[^>]*>/gi)) {
+    const tag = m[0];
+    const name = m[1]!.toLowerCase();
+    const ref = attr(tag, name === 'a' || name === 'link' ? 'href' : 'src');
+    if (ref === null) continue;
+
+    if (
+      /^(?:https?:)?\/\/(?:localhost|127\.|0\.0\.0\.0|\[::1\])|^file:|^[a-z]:[\\/]/i.test(
+        ref.trim(),
+      )
+    ) {
+      out.push({
+        code: 'C-002',
+        level: 'block',
+        path,
+        message: `Reference to a local address or path: ${ref}`,
+        fix: 'Replace it with a relative path to a file inside the site.',
+      });
+      continue;
+    }
+    if (name === 'script' && /^(?:https?:)?\/\//i.test(ref.trim())) {
+      const host = new URL(ref.trim().startsWith('//') ? `https:${ref.trim()}` : ref.trim())
+        .hostname;
+      if (!SCRIPT_ALLOWLIST.some((h) => host === h || host.endsWith(`.${h}`))) {
+        out.push({
+          code: 'C-007',
+          level: 'block',
+          path,
+          message: `External script from ${host} is not on the allowlist.`,
+          fix: 'Inline the logic, host the file in the site, or use an Eolian integration.',
+        });
+      }
+      continue;
+    }
+    const target = resolveRef(path, ref);
+    if (target !== null && !refExists(target, paths)) broken.add(ref);
+  }
+  for (const ref of broken) {
+    out.push({
+      code: 'C-001',
+      level: 'block',
+      path,
+      message: `Broken internal link or resource: ${ref}`,
+      fix: 'Create the missing file or fix the path.',
+    });
+  }
+
+  // CSS url(...) in inline styles is skipped on purpose; stylesheet files are scanned below.
+  if (!/<title[^>]*>\s*\S/i.test(html)) {
+    out.push({
+      code: 'C-005',
+      level: 'warn',
+      path,
+      message: 'Missing <title>.',
+      fix: 'Add a descriptive <title>.',
+    });
+  }
+  const desc = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i.exec(html);
+  if (!desc || !(attr(desc[0], 'content') ?? '').trim()) {
+    out.push({
+      code: 'C-005',
+      level: 'warn',
+      path,
+      message: 'Missing meta description.',
+      fix: 'Add <meta name="description" content="...">.',
+    });
+  }
+  const robots = /<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*>/i.exec(html);
+  if (robots && /noindex/i.test(attr(robots[0], 'content') ?? '')) {
+    out.push({
+      code: 'C-008',
+      level: 'warn',
+      path,
+      message: 'Page has noindex and will not appear in search.',
+      fix: 'Remove noindex unless this page is meant to be private.',
+    });
+  }
+}
+
+function scanCss(path: string, css: string, paths: Set<string>, out: Finding[]) {
+  const seen = new Set<string>();
+  for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi)) {
+    const ref = m[1] ?? m[2] ?? m[3] ?? '';
+    const t = resolveRef(path, ref);
+    if (t === null || seen.has(ref)) continue;
+    seen.add(ref);
+    if (!paths.has(t)) {
+      out.push({
+        code: 'C-001',
+        level: 'block',
+        path,
+        message: `Broken resource in CSS: ${ref}`,
+        fix: 'Create the missing file or fix the path.',
+      });
+    }
+  }
+}
+
+export async function runChecks(
+  files: CheckFile[],
+  limits: Limits = DEFAULT_LIMITS,
+): Promise<Finding[]> {
+  const out: Finding[] = [];
+  const paths = new Set(files.map((f) => f.path));
+
+  // C-010 limits
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (files.length > limits.maxFiles) {
+    out.push({
+      code: 'C-010',
+      level: 'block',
+      message: `Site has ${files.length} files; the limit is ${limits.maxFiles}.`,
+      fix: 'Remove unused files.',
+    });
+  }
+  if (total > limits.maxTotalBytes) {
+    out.push({
+      code: 'C-010',
+      level: 'block',
+      message: `Site is ${total} bytes; the limit is ${limits.maxTotalBytes}.`,
+      fix: 'Remove or compress large files.',
+    });
+  }
+
+  // C-009 site.json
+  const siteJson = files.find((f) => f.path === 'site.json');
+  if (siteJson) {
+    const err = validateSiteJson(decoder.decode(await siteJson.bytes()));
+    if (err) {
+      out.push({
+        code: 'C-009',
+        level: 'block',
+        path: 'site.json',
+        message: err,
+        fix: 'Fix site.json.',
+      });
+    }
+  }
+
+  for (const f of files) {
+    const ext = extensionOf(f.path);
+    if (f.size > limits.maxFileBytes) {
+      out.push({
+        code: 'C-010',
+        level: 'block',
+        path: f.path,
+        message: `File is ${f.size} bytes; the per-file limit is ${limits.maxFileBytes}.`,
+        fix: 'Compress or remove it.',
+      });
+      continue;
+    }
+    if (DB_EXT.has(ext)) {
+      out.push({
+        code: 'C-004',
+        level: 'block',
+        path: f.path,
+        message: 'Database files must not be published.',
+        fix: 'Remove it; use Eolian collections for structured data.',
+      });
+      continue;
+    }
+    if (IMAGE_EXT.has(ext) && f.size > HEAVY_IMAGE_BYTES) {
+      out.push({
+        code: 'C-006',
+        level: 'warn',
+        path: f.path,
+        message: `Image is ${(f.size / 1024 / 1024).toFixed(1)} MB; pages will load slowly.`,
+        fix: 'Resize and compress it (WebP/AVIF, under 1 MB).',
+      });
+    }
+    if (!TEXT_EXT.has(ext)) continue;
+    const text = decoder.decode(await f.bytes());
+
+    for (const [label, re] of SECRET_PATTERNS) {
+      if (re.test(text)) {
+        out.push({
+          code: 'C-003',
+          level: 'block',
+          path: f.path,
+          message: `Looks like a secret (${label}).`,
+          fix: 'Remove it and rotate the key. Secrets must never be in site files.',
+        });
+        break;
+      }
+    }
+    if (isHtml(f.path)) scanHtml(f.path, text, paths, out);
+    else if (ext === 'css') scanCss(f.path, text, paths, out);
+    if (
+      !isHtml(f.path) &&
+      ext !== 'json' &&
+      /(?:localhost|127\.0\.0\.1)(?::\d+)?\//i.test(text) &&
+      ext !== 'md' &&
+      ext !== 'txt'
+    ) {
+      out.push({
+        code: 'C-002',
+        level: 'block',
+        path: f.path,
+        message: 'Reference to localhost.',
+        fix: 'Use relative paths or the production URL.',
+      });
+    }
+  }
+  return out;
+}
+
+export function validateSiteJson(text: string): string | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return 'site.json is not valid JSON.';
+  }
+  if (typeof v !== 'object' || v === null || Array.isArray(v))
+    return 'site.json must be an object.';
+  const o = v as Record<string, unknown>;
+  if (typeof o.name !== 'string' || !o.name.trim()) return 'site.json needs a non-empty "name".';
+  if (
+    o.lang !== undefined &&
+    (typeof o.lang !== 'string' || !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(o.lang))
+  ) {
+    return 'site.json "lang" must be a language tag like "en" or "pt-BR".';
+  }
+  return null;
+}
+
+export const hasBlockers = (f: Finding[]) => f.some((x) => x.level === 'block');

@@ -1,0 +1,171 @@
+# Eolian core: architecture plan
+
+Status: plan plus the first implemented slice (`packages/core`). Source: the product spec of
+2026-12-19 (sections 5-8, 13, 16-17). Items marked **Open** need a decision before the stage that
+depends on them.
+
+## 1. What the core is
+
+A cloud CMS with no admin panel. A site is a versioned set of static files plus structured data.
+An AI agent edits it through MCP: write to a draft, run checks, publish, roll back. Everything
+else (domain, SSL, caching) is the platform's job.
+
+Guiding decisions, in the order they constrain the design:
+
+1. **Storage ports, not Cloudflare calls.** The core talks to `SqlDatabase` and `BlobStore`
+   interfaces. D1 and R2 satisfy them directly; tests use `node:sqlite` and memory; the local mode
+   (spec section 16) will use a SQLite file and a folder. One code path, one test suite.
+2. **Git-shaped history without git.** A commit is a manifest (path to content hash) plus author,
+   message and parent. Export to a real git repository is a pure function of this data.
+3. **Safety lives in the core, not in the prompt.** There is no tool that writes to live, and no
+   argument that skips checks. An agent that ignores every rule still cannot publish a broken site.
+4. **Small answers.** Tools return short text plus structured data, paged.
+
+## 2. Packages and Workers
+
+| Unit                             | Role                                                                                | Status             |
+| -------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
+| `packages/core` (`@eolian/core`) | Domain logic, schema, checks, tool layer. No runtime dependencies.                  | **Done (slice 1)** |
+| `packages/doctor`                | Site Doctor engine.                                                                 | Done               |
+| `apps/web`                       | Marketing site, Doctor API, waitlist, and later the MCP endpoint and the dashboard. | Exists             |
+| `apps/serve` (new Worker)        | Serves user sites by hostname from R2. Built on `core.serve`.                       | Stage 2            |
+
+User sites are served from a **separate registrable domain**, never from `eolian.app`
+(phishing and account-ban risk, spec 6.4). The domain is **Open**; the code only needs a function
+that maps a hostname to a site (`<slug>.<sites-domain>` first, custom hostnames later).
+
+One MCP endpoint serves CMS and Doctor tools (Claude Free allows a single custom connector). The
+current `/mcp` route will keep its Doctor tools and gain `toolList()` from the core.
+
+## 3. Data model (D1)
+
+Defined in `packages/core/src/schema.ts` as numbered migrations, applied by `applyMigrations`
+(tracked in `schema_migrations`). Never edit an applied migration.
+
+| Table          | Purpose                                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sites`        | id, slug (unique, random suffix), status (anonymous / claimed / suspended), live pointer, `commit_seq`, brief, `expires_at` for unclaimed sites |
+| `commits`      | One row per version: per-site `seq` (user-facing number), parent, kind (publish / rollback), author, message                                    |
+| `commit_files` | Manifest of a commit: path, blob hash, size                                                                                                     |
+| `blobs`        | Which content hashes a site owns (per site)                                                                                                     |
+| `drafts`       | At most one open draft per site: base commit and a `rev` counter                                                                                |
+| `draft_files`  | Overlay: only paths changed in the draft; `blob_hash NULL` marks a deletion                                                                     |
+
+Decisions and why:
+
+- **Per-site blobs, no cross-site dedup.** Deduplicating across tenants lets a user probe whether
+  someone else stored a given file. Dedup inside a site is enough: unchanged files between commits
+  share a hash.
+- **Manifests as rows, not JSON in R2.** Queryable (diffs, "which commits touch this file"), and a
+  commit is written by one `INSERT ... SELECT` that copies the draft overlay onto the base
+  manifest, so large sites do not need hundreds of bound parameters. Cost: rows per commit grow
+  with file count. Revisit with a count of rows at 1,000 active sites (**Open**: D1 size limits,
+  spec 6.5). If it hurts, store the manifest of old commits as a compressed blob and keep rows only
+  for the latest few.
+- **Overlay drafts.** A draft stores only what changed, so writing one file never copies the site,
+  and "what changed" is exact.
+- **Rollback is a commit.** It copies the target manifest into a new commit (one `INSERT ... SELECT`,
+  no files copied) and moves the pointer. History stays linear, rollbacks are visible and can be
+  undone. The spec says rollback is a pointer move; this keeps that cost and adds an audit trail.
+- **Domains are not part of commits** (spec 8.4): the `domains` table will be a separate entity.
+
+### Concurrency
+
+D1 `batch` is one transaction. Publish is a single batch of conditional statements: the commit is
+inserted only if `live_commit_id` still equals what was read and the draft `rev` is unchanged; every
+later statement depends on the commit existing. If the first statement inserts nothing (another
+writer won) the call fails with `conflict` and nothing changed. `UNIQUE(site_id, seq)` is the
+second line of defence. Writers to different paths of one draft do not conflict (overlay), which
+suits two agents connected at once; a publish that overlaps a draft change is refused and retried.
+
+A draft whose base is no longer live (for example after a rollback) is `stale`: publish refuses
+and tells the agent to `draft_rebase` (re-apply the overlay on current live) or discard.
+
+## 4. Files in R2
+
+Key: `sites/{siteId}/{sha256}`. Content-addressed, immutable, written before the metadata
+transaction (a crash leaves an orphan, never a dangling reference). Serving never lists R2: it
+resolves path to hash through D1 and fetches the key.
+
+- Limits (beta defaults, **Open**): 500 files, 5 MB per file, 50 MB per site. Enforced on write
+  and re-checked at publish (C-010).
+- **Orphan GC** (stage 3): a Cron job deletes blobs not referenced by any commit or draft and older
+  than a grace period. Blobs of history are kept (history is the backup).
+- Unclaimed sites: Cron deletes sites past `expires_at` and their keys.
+
+## 5. Publish pipeline and checks
+
+`draft_write` then `draft_check` then `publish`. Publish re-runs the checks itself and never trusts
+an earlier result. Implemented (C-001..C-010 of the spec):
+
+| Check                                 | Level | Notes                                                                                       |
+| ------------------------------------- | ----- | ------------------------------------------------------------------------------------------- |
+| C-001 broken internal links/resources | block | HTML links, scripts, images, media; CSS `url()`; clean URLs (`/about` matches `about.html`) |
+| C-002 localhost / local paths         | block |                                                                                             |
+| C-003 secrets                         | block | Private keys, AWS, Stripe, GitHub, Anthropic/OpenAI-style, Slack tokens                     |
+| C-004 database files                  | block | `.sqlite`, `.db`, ...                                                                       |
+| C-005 title/description               | warn  |                                                                                             |
+| C-006 heavy images                    | warn  | over 1 MB                                                                                   |
+| C-007 external scripts                | block | allowlist in `SCRIPT_ALLOWLIST` (grows with integrations)                                   |
+| C-008 noindex                         | warn  |                                                                                             |
+| C-009 `site.json`                     | block | valid JSON, non-empty `name`; schema grows with the Site Spec                               |
+| C-010 limits                          | block |                                                                                             |
+
+Next: the post-publish live check (spec 8.1): a Cron/Queue job requests the home page and key
+links three times with spacing and rolls back only after three failures. It needs the serve Worker.
+
+## 6. Tool layer (MCP)
+
+`packages/core/src/tools.ts` is transport-agnostic: `toolList()` and `callTool(ctx, name, args)`.
+The host supplies `resolveSite` (authorization) and URL builders. Implemented tools:
+`site_create`, `site_rules`, `site_brief_set`, `files_list`, `file_read`, `draft_write`,
+`draft_check`, `draft_rebase`, `draft_discard`, `publish`, `history`, `rollback`.
+
+Planned: `collection_*`, `forms_inbox` (marks data untrusted, needs dashboard confirmation for
+risky actions), `domain_connect` / `domain_status`, `integrations_*`, `export`. Doctor tools stay in
+the same server.
+
+Prompt-injection posture: file contents and (later) form submissions are returned as data with
+`untrusted: true` and the rules tell the agent so. Actions with lasting external effect (publish to
+a custom domain, billing, domain changes) will require confirmation in the dashboard rather than
+trusting the agent's judgment.
+
+## 7. Authentication and multi-site
+
+Not in slice 1 (the core takes a `siteId` and trusts the caller); designed here so the interfaces
+fit.
+
+- **Accounts:** Google sign-in (spec 7.2), `accounts` table (id, email, google_sub, plan).
+- **MCP auth:** OAuth 2.1 with dynamic client registration; one token pair per client (Claude,
+  Cursor), short lived access tokens, refresh tokens hashed in D1, revocable in the dashboard.
+  Tokens are scoped to an account and, optionally, to sites. This is what implements
+  `ToolContext.resolveSite`: it returns only sites the token may use, or the single site if the
+  token has one.
+- **Anonymous first publish:** `site_create` without a token mints a site with `status =
+anonymous`, a 48-hour `expires_at` and a **site token** that authorises only that site. Claiming
+  it (Google sign-in) attaches `account_id`, sets `claimed` and clears the expiry. Anonymous sites
+  get no forms or external scripts (C-007 tightens, forms stay off) and IP/site-count limits at the
+  edge.
+- **Agencies:** a site has an owner account; later a `site_members` table adds roles
+  (owner / editor / approver). "Approver" can only press publish on a draft, never write.
+
+## 8. Roadmap
+
+| Stage      | Content                                                                                                            | Gate                                                     |
+| ---------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| 2.0 (done) | Core library: schema, draft/commit/publish/rollback, checks C-001..C-010, tool layer, serve logic, 26 tests        | tests green                                              |
+| 2.1        | Wire into `apps/web`: D1 + R2 bindings, `/mcp` exposes CMS tools, site tokens for anonymous publish, preview route | an agent can publish a site over MCP on a preview domain |
+| 2.2        | `apps/serve` Worker + sites domain, edge cache, post-publish live check, Cron cleanup                              | a published site is reachable by URL                     |
+| 2.3        | Google sign-in, OAuth for MCP, claim flow, minimal dashboard (versions, rollback, text edit)                       | claim works end to end                                   |
+| 2.4        | Collections, forms (confirmed recipient, rate limits), Site Spec rules per agent, eval suite (50 tasks)            | eval run gives the first baseline                        |
+| 2.5        | Custom domains via Cloudflare for SaaS + Doctor integration, git export/import                                     | 5-10 beta sites incl. WYSB                               |
+| 3          | Integrations (Gladnod, Vane, Visora), server AI, agencies, ChatGPT connector                                       |                                                          |
+
+## 9. Open decisions
+
+1. **Sites domain** (the separate registrable domain for user sites). Needed at stage 2.2.
+2. **Beta limits** (files, size, history size): placeholders in `DEFAULT_LIMITS`.
+3. **Manifest storage at scale** (rows vs compressed blob) and D1 sharding trigger.
+4. **Cloudflare plan questions** from spec 6.5 (apex via NS delegation, TLS details in Workers).
+5. **Open-source split** (spec 18): the interfaces here are designed so `packages/core` can be open
+   without the cloud adapters.
