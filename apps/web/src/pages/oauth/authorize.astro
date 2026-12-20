@@ -1,0 +1,93 @@
+---
+import Dash from '../../layouts/Dash.astro';
+import { getCms } from '../../lib/cms/runtime';
+import { isSameOrigin } from '../../lib/auth/cookies';
+import { accountFromRequest } from '../../lib/auth/flow';
+import { parseAuthorizeRequest, redirectBack } from '../../lib/oauth/http';
+
+export const prerender = false;
+
+const cms = await getCms();
+if (!cms) return new Response('Not found', { status: 404 });
+const { core, origin } = cms;
+
+const parsed = await parseAuthorizeRequest(Astro.url.searchParams, core);
+let fatal: string | null = null;
+let req = null;
+if (parsed.ok) req = parsed.req;
+else fatal = parsed.fatal;
+
+const account = req ? await accountFromRequest(Astro.request, core) : null;
+if (req && !account) {
+  if (!cms.google) fatal = 'Sign-in is not switched on yet.';
+  else {
+    const next = `/oauth/authorize${Astro.url.search}`;
+    return Astro.redirect(`/api/auth/google/start?next=${encodeURIComponent(next)}`);
+  }
+}
+const sites = account ? await core.listSitesForAccount(account.id) : [];
+
+if (req && account && Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, origin)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  if (form.get('decision') !== 'allow') return redirectBack(req, { error: 'access_denied' });
+  const choice = String(form.get('site') ?? 'all');
+  let siteId: string | null = null;
+  if (choice !== 'all') {
+    const own = await core.siteOfAccount(account.id, choice);
+    if (!own) return redirectBack(req, { error: 'invalid_request' });
+    siteId = own.id;
+  }
+  const code = await core.createAuthCode({
+    clientId: req.clientId,
+    accountId: account.id,
+    siteId,
+    redirectUri: req.redirectUri,
+    codeChallenge: req.codeChallenge,
+  });
+  return redirectBack(req, { code });
+}
+---
+
+<Dash
+  title="Connect an agent"
+  eyebrow={account ? account.email : 'Connect'}
+  heading={fatal ? 'This request <em>cannot be used.</em>' : 'Allow <em>access?</em>'}
+>
+  <section class="wrap py-10 md:py-16">
+    {fatal || !req ? (
+      <p role="alert" class="max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
+        {fatal}
+      </p>
+    ) : (
+      <form method="post" class="max-w-[60ch]">
+        <p class="text-lg leading-snug">
+          <strong class="font-medium">{req.clientName}</strong> wants to read and change sites on
+          your Eolian account: edit drafts, publish and restore versions. It cannot skip the safety
+          checks. You can revoke access any time in your dashboard.
+        </p>
+        <fieldset class="mt-8">
+          <legend class="eyebrow">Which sites</legend>
+          <label class="mt-3 flex min-h-12 items-center gap-3">
+            <input type="radio" name="site" value="all" checked />
+            <span>All my sites, including new ones</span>
+          </label>
+          {sites.map((s) => (
+            <label class="flex min-h-12 items-center gap-3">
+              <input type="radio" name="site" value={s.id} />
+              <span class="min-w-0 break-words">Only {s.name}</span>
+            </label>
+          ))}
+        </fieldset>
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+          <button type="submit" name="decision" value="allow" class="btn btn-solid">
+            Allow access
+          </button>
+          <button type="submit" name="decision" value="deny" class="btn btn-line">
+            Cancel
+          </button>
+        </div>
+      </form>
+    )}
+  </section>
+</Dash>

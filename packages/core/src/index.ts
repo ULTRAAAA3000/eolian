@@ -19,3 +19,5 @@ export { verifyLive, purgeExpiredSites, liveProblem } from './maintenance';
 export type { LiveResponse, VerifyDeps, VerifyResult } from './maintenance';
 export { resolveRef } from './checks';
 export type { Account, SiteTokenInfo } from './accounts';
+export { validRedirectUri } from './oauth';
+export type { AccessInfo, Grant, OAuthClient, TokenSet } from './oauth';

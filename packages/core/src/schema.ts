@@ -130,6 +130,46 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX claim_codes_site ON claim_codes (site_id)`,
     ],
   },
+  {
+    id: 5,
+    name: 'oauth',
+    statements: [
+      `CREATE TABLE oauth_clients (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        redirect_uris TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE oauth_codes (
+        code_hash TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL REFERENCES oauth_clients (id),
+        account_id TEXT NOT NULL REFERENCES accounts (id),
+        site_id TEXT,
+        redirect_uri TEXT NOT NULL,
+        code_challenge TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER,
+        grant_id TEXT
+      )`,
+      // One row per approved connection of an agent. Current token hashes live on the row,
+      // so refreshing rotates them in place and revoking is one update.
+      `CREATE TABLE oauth_grants (
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL REFERENCES oauth_clients (id),
+        account_id TEXT NOT NULL REFERENCES accounts (id),
+        site_id TEXT,
+        created_at INTEGER NOT NULL,
+        access_hash TEXT,
+        access_expires_at INTEGER,
+        refresh_hash TEXT,
+        refresh_expires_at INTEGER,
+        revoked_at INTEGER
+      )`,
+      `CREATE INDEX oauth_grants_access ON oauth_grants (access_hash)`,
+      `CREATE INDEX oauth_grants_refresh ON oauth_grants (refresh_hash)`,
+      `CREATE INDEX oauth_grants_account ON oauth_grants (account_id)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

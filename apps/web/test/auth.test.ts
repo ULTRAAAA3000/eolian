@@ -131,6 +131,39 @@ describe('cookies', () => {
 });
 
 describe('sign-in flow', () => {
+  it('returns to the consent page after sign-in, but never to arbitrary addresses', async () => {
+    const { deps } = await world();
+    const walk = async (next: string) => {
+      const start = await startSignIn(
+        new Request(`${ORIGIN}/api/auth/google/start?next=${encodeURIComponent(next)}`),
+        deps,
+      );
+      const auth = new URL(start.headers.get('location')!);
+      const f = (async () =>
+        Response.json({
+          id_token: idToken(goodClaims(auth.searchParams.get('nonce')!)),
+        })) as unknown as typeof fetch;
+      return finishSignIn(
+        new Request(
+          `${ORIGIN}/api/auth/google/callback?code=a&state=${auth.searchParams.get('state')}`,
+          { headers: { cookie: cookieHeader(start) } },
+        ),
+        { ...deps, fetch: f },
+      );
+    };
+    const good = '/oauth/authorize?client_id=cli_1&state=x';
+    expect((await walk(good)).headers.get('location')).toBe(good);
+    for (const bad of [
+      'https://evil.test/',
+      '//evil.test',
+      '/dashboard',
+      '/oauth/authorize',
+      '/oauth/authorize?x= y',
+    ]) {
+      expect((await walk(bad)).headers.get('location')).toBe('/dashboard');
+    }
+  });
+
   it('signs a person in, creates the account and a hardened session cookie', async () => {
     const { deps, core } = await world();
     const { start, callback } = await signIn(deps);
