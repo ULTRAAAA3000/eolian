@@ -28,10 +28,18 @@ const who = [
       </p>
     </div>
     <ul class="md:col-span-7 md:col-start-6">
-      {who.map((w) => (
-        <li data-reveal class="border-t border-ink py-7 first:border-t-0 first:pt-0">
-          <h3 class="text-xl font-medium tracking-tight md:text-2xl">{w.t}</h3>
-          <p class="mt-2 max-w-[50ch] leading-relaxed text-ink-soft">{w.d}</p>
+      {who.map((w, n) => (
+        <li
+          data-reveal
+          class="group grid grid-cols-[2.5rem_1fr] gap-3 border-t border-ink py-8 first:border-t-0 first:pt-0 md:grid-cols-[3.5rem_1fr]"
+        >
+          <span class="font-mono text-xs text-brand-deep">0{n + 1}</span>
+          <div>
+            <h3 class="font-serif text-3xl leading-tight transition-transform duration-300 group-hover:translate-x-2 md:text-4xl">
+              {w.t}
+            </h3>
+            <p class="mt-3 max-w-[50ch] leading-relaxed text-ink-soft">{w.d}</p>
+          </div>
         </li>
       ))}
     </ul>

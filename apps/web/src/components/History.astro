@@ -25,31 +25,76 @@ const log = [
         </p>
       </div>
     </div>
-    <figure data-reveal style="--i:1" class="md:col-span-7">
-      <div class="overflow-x-auto border border-ink bg-white">
-        <table class="w-full min-w-[30rem] text-left text-sm">
+    <figure data-reveal style="--i:1" class="min-w-0 md:col-span-7">
+      <div class="relative overflow-x-auto border border-ink bg-white">
+        <table class="w-full sm:min-w-[36rem] text-left text-sm">
           <caption class="sr-only">Example commit history</caption>
           <thead class="border-b border-ink font-mono text-[0.7rem] uppercase tracking-wider text-ink-soft">
             <tr>
               <th class="px-4 py-3 font-normal">Commit</th>
               <th class="px-4 py-3 font-normal">Message</th>
-              <th class="px-4 py-3 font-normal">By</th>
-              <th class="px-4 py-3 font-normal">When</th>
+              <th class="hidden px-4 py-3 font-normal sm:table-cell">By</th>
+              <th class="hidden px-4 py-3 font-normal sm:table-cell">When</th>
+              <th class="px-4 py-3 font-normal">
+                <span class="sr-only">Action</span>
+              </th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-rule">
+          <tbody id="hist-body" class="divide-y divide-rule">
             {log.map((r) => (
               <tr>
                 <td class="px-4 py-3.5 font-mono text-brand-deep">{r[0]}</td>
                 <td class="px-4 py-3.5">{r[1]}</td>
-                <td class="px-4 py-3.5 text-ink-soft">{r[2]}</td>
-                <td class="whitespace-nowrap px-4 py-3.5 text-ink-soft">{r[3]}</td>
+                <td class="hidden px-4 py-3.5 text-ink-soft sm:table-cell">{r[2]}</td>
+                <td class="hidden whitespace-nowrap px-4 py-3.5 text-ink-soft sm:table-cell">
+                  {r[3]}
+                </td>
+                <td class="px-2 py-1.5 text-right">
+                  <button
+                    type="button"
+                    data-restore
+                    class="min-h-10 border border-ink px-3 text-xs transition-colors hover:bg-ink hover:text-paper"
+                  >
+                    Restore
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <figcaption class="eyebrow mt-3">Example history, not a real site</figcaption>
+      <figcaption class="eyebrow mt-3">
+        Example history, not a real site. Try “Restore”: it adds a commit, nothing is deleted.
+      </figcaption>
     </figure>
   </div>
 </section>
+
+<script>
+  const body = document.querySelector<HTMLElement>('#hist-body');
+  if (body) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rand = () => Math.random().toString(16).slice(2, 9);
+    body.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-restore]');
+      if (!btn) return;
+      const row = btn.closest('tr')!;
+      const msg = row.children[1].textContent ?? '';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="px-4 py-3.5 font-mono text-brand-deep"></td><td class="px-4 py-3.5"></td><td class="hidden px-4 py-3.5 text-ink-soft sm:table-cell">you</td><td class="hidden whitespace-nowrap px-4 py-3.5 text-ink-soft sm:table-cell">just now</td><td></td>`;
+      tr.children[0].textContent = rand();
+      tr.children[1].textContent = `Restore: ${msg}`;
+      tr.className = 'bg-brand/10';
+      if (!reduce)
+        tr.animate(
+          [
+            { opacity: 0, transform: 'translateY(-8px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 450, easing: 'cubic-bezier(.22,1,.36,1)' },
+        );
+      body.prepend(tr);
+      while (body.children.length > 8) body.lastElementChild?.remove();
+    });
+  }
+</script>

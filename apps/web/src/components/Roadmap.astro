@@ -27,12 +27,27 @@ const stages = [
 ];
 ---
 
-<ol class="mt-12 grid gap-px border border-ink bg-ink md:grid-cols-4">
+<ol class="mt-14 grid gap-8 md:grid-cols-4 md:gap-0">
   {stages.map((s, n) => (
-    <li data-reveal style={`--i:${n}`} class="bg-paper p-6">
-      <span class={`tag ${s.tone}`}>{s.state}</span>
-      <h3 class="mt-4 text-xl font-medium tracking-tight">{s.name}</h3>
-      <p class="mt-2 leading-relaxed text-ink-soft">{s.text}</p>
+    <li
+      data-reveal
+      style={`--i:${n}`}
+      class="relative border-l border-ink pl-6 md:border-l-0 md:pl-0 md:pr-6"
+    >
+      <!-- Rail: a line across on desktop, a vertical line on phones. -->
+      <span
+        aria-hidden="true"
+        class="absolute left-0 top-0 hidden h-px w-full bg-ink md:block"
+      ></span>
+      <span
+        aria-hidden="true"
+        class={`absolute -left-[0.4rem] top-0 h-3 w-3 rounded-full border border-ink md:-top-[0.4rem] md:left-0 ${n === 0 ? 'bg-brand-deep' : 'bg-paper'}`}
+      ></span>
+      <div class="md:pt-8">
+        <span class={`tag ${s.tone}`}>{s.state}</span>
+        <h3 class="mt-4 font-serif text-3xl leading-tight">{s.name}</h3>
+        <p class="mt-2 max-w-[30ch] leading-relaxed text-ink-soft">{s.text}</p>
+      </div>
     </li>
   ))}
 </ol>

@@ -45,9 +45,12 @@ const turns = [
         <div class="border-b border-white/10 px-4 py-2.5 text-[0.7rem] uppercase tracking-wider">
           Illustrative session
         </div>
-        <ol class="divide-y divide-white/10">
-          {turns.map((t) => (
-            <li class="grid grid-cols-[4.2rem_1fr] gap-3 px-4 py-3.5 sm:grid-cols-[5rem_1fr] sm:px-5">
+        <ol class="seq divide-y divide-white/10">
+          {turns.map((t, i) => (
+            <li
+              style={`--i:${i}`}
+              class="grid grid-cols-[4.2rem_1fr] gap-3 px-4 py-3.5 sm:grid-cols-[5rem_1fr] sm:px-5"
+            >
               <span
                 class={t.who === 'you' ? 'text-brand' : t.who === 'eolian' ? 'text-[#7fd6a3]' : ''}
               >
