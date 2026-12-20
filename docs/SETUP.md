@@ -29,6 +29,7 @@
 | 11  | Cloudflare for SaaS: свои домены клиентов               | Клиент подключает `www.его-домен.com` к своему сайту   | ⬜ (после п. 5-6)         | 6.1    |
 | 12  | Turnstile: вход по email и паролю                       | Защита регистрации, входа и сброса от ботов            | ⬜ (нужен и Resend, п. 3) | 5.1    |
 | 13  | Админка владельца: Turnstile, пароль, секреты           | Ваша панель управления сервисом                        | ⬜                        | 7.3    |
+| 14  | Дашборд на `dash.eolian.app` и `DASH_URL`               | Cookie входа изолирована от главного сайта             | ⬜ (до п. 4 безопасно)    | 5.2    |
 
 Пока не сделаны пункты 3-6, продукт работает частично: Doctor, лендинг и анонимная публикация
 через MCP живут; письма не уходят, вход выключен, сайты видны только по адресу `eolian.app/s/<имя>/`.
@@ -136,7 +137,9 @@ Cursor «через аккаунт». Пока не настроено, стра
      `https://eolian.app/privacy` и условия `https://eolian.app/terms`;
    - области доступа: только `openid`, `email`, `profile` (никаких чувствительных).
 3. ⬜ **Credentials** → **Create credentials** → **OAuth client ID** → тип **Web application**:
-   - **Authorized redirect URIs**: `https://eolian.app/api/auth/google/callback`
+   - **Authorized redirect URIs**: `https://dash.eolian.app/api/auth/google/callback` (вход
+     живёт на поддомене, см. 5.2; пока дашборд не переехал, можно добавить и
+     `https://eolian.app/api/auth/google/callback`)
      (для локальной разработки можно добавить `http://localhost:4321/api/auth/google/callback`).
 4. ⬜ Скопируйте **Client ID** и **Client secret**.
 5. ⬜ На Worker `eolian` (**Settings** → **Variables and Secrets**) добавьте:
@@ -144,7 +147,7 @@ Cursor «через аккаунт». Пока не настроено, стра
 6. ⬜ Вернитесь на consent screen и нажмите **Publish app** (иначе зайти смогут только
    тестовые пользователи из списка). Для базовых областей проверка Google не требуется.
 
-Проверка: откройте https://eolian.app/signin, кнопка «Continue with Google» должна стать
+Проверка: откройте https://dash.eolian.app/signin (или eolian.app/signin до переезда), кнопка «Continue with Google» должна стать
 активной и вести на вход Google, а после входа открыть `/dashboard`.
 
 ### 5.1 Вход по email и паролю и Turnstile (⬜)
@@ -178,19 +181,45 @@ password», смена пароля в пульте. Он **включается
   присоединяется сам (почта подтверждена обоими способами);
 - удаление аккаунта убирает и пароль, и письменные ссылки.
 
+### 5.2 Дашборд на поддомене `dash.eolian.app` (⬜)
+
+Вход, регистрация, сброс пароля, клейм сайта, дашборд и страница согласия для агентов живут на
+**отдельном адресе** `dash.eolian.app`. Это безопаснее: cookie входа привязана только к этому
+хосту и недоступна ничему на главном сайте. Остаётся на `eolian.app`: лендинг, Doctor,
+`https://eolian.app/mcp` и `https://eolian.app/mcp/account` (адрес для подключения агента не
+меняется), `/oauth/token`, `/oauth/register`, формы сайтов `/f/…`.
+
+Делайте строго в таком порядке (до шага 4 ничего не ломается):
+
+1. ⬜ **Workers & Pages** → Worker `eolian` → **Settings** → **Domains & Routes** → **Add** →
+   **Custom domain** → `dash.eolian.app`. DNS-запись и сертификат Cloudflare создаст сам.
+2. ⬜ Google Cloud Console → ваш OAuth client → **Authorized redirect URIs** → добавьте
+   `https://dash.eolian.app/api/auth/google/callback` (старый можно оставить до проверки).
+3. ⬜ Cloudflare → **Turnstile** → ваш виджет → **Hostnames** → добавьте `dash.eolian.app`
+   (иначе проверка «вы человек» на форме входа не пройдёт).
+4. ⬜ На Worker `eolian` добавьте переменную `DASH_URL` = `https://dash.eolian.app`
+   (**Variable**, без слэша на конце). Сразу после деплоя: старые адреса `/dashboard`,
+   `/signin`, `/claim`, `/api/auth/…` на `eolian.app` перекидывают на `dash.eolian.app`, ссылки
+   в письмах (подтверждение, сброс, «открыть пульт», ссылка закрепления сайта агентом) ведут
+   туда же, страница согласия для агентов открывается там.
+5. ⬜ Проверка: `https://eolian.app/dashboard` → оказываетесь на `dash.eolian.app/signin`;
+   вход через Google возвращает в `dash.eolian.app/dashboard`. Подключите агента к
+   `https://eolian.app/mcp/account`: окно согласия откроется на `dash.eolian.app`.
+
+Если что-то пошло не так, удалите переменную `DASH_URL`: всё сразу вернётся на `eolian.app`.
+Заходящих на `dash.eolian.app/` перекидывает в дашборд, на остальные страницы сайта (`/pricing`
+и т.п.) на главный домен; поисковикам `dash.eolian.app` закрыт целиком (`robots.txt`).
+
 ---
 
 ## 6. Домен для сайтов клиентов и второй Worker
 
 Сайты клиентов нельзя держать на `eolian.app`: если кто-то разместит фишинг, пострадает основной
-домен и ваш аккаунт Cloudflare. Поэтому нужен **отдельный домен** (пример ниже: `eolian.site`;
-выберите свой и скажите мне, я добавлю его в конфиг).
+домен и ваш аккаунт Cloudflare. Для этого выбран **`eolian.fyi`** (куплен). Сайты будут жить на
+`имя.eolian.fyi`. Пока шаги ниже не сделаны, всё работает по запасному адресу
+`eolian.app/s/<имя>/` (в песочнице, без индексации).
 
-Пока вы не выбрали домен, всё работает по запасному адресу `eolian.app/s/<имя>/` (в песочнице,
-без индексации).
-
-1. ⬜ Купите домен у любого регистратора (или в Cloudflare Registrar) и **добавьте в тот же
-   аккаунт Cloudflare**: **Websites** → **Add a site**, план Free, смените серверы имён у
+1. ⬜ **Добавьте `eolian.fyi` в тот же аккаунт Cloudflare**, где `eolian.app`: **Websites** → **Add a site**, план Free, смените серверы имён у
    регистратора на те, что покажет Cloudflare.
 2. ⬜ В DNS этого домена добавьте запись: тип **A**, имя `*`, значение `192.0.2.1`, **Proxied**
    (оранжевое облако). Адрес-заглушка нормален: ответит Worker.
@@ -198,10 +227,11 @@ password», смена пароля в пульте. Он **включается
    репозиторий `ULTRAAAA3000/eolian`, имя Worker `eolian-serve`, корневая папка `apps/serve`,
    команда сборки `pnpm build` (остальное как у проекта `eolian`).
 4. ⬜ Добавьте переменную `SITES_DOMAIN` (обычная переменная, значение без `https://`, например
-   `eolian.site`) на **оба** Worker: `eolian` и `eolian-serve`.
-5. ⬜ Скажите мне домен, я добавлю в `apps/serve/cloudflare.config.ts` строку
-   `triggers.fetch({ pattern: '*.eolian.site/*', zone: 'eolian.site' })` и смержу. Либо
-   сделайте сами по инструкции в комментарии в этом файле.
+   `eolian.fyi`) на **оба** Worker: `eolian` и `eolian-serve`.
+5. ✅ Маршрут `*/*` на зону `eolian.fyi` уже прописан в `apps/serve/cloudflare.config.ts`
+   (`triggers.fetch`), он создастся при первом деплое проекта `eolian-serve`. Поэтому зона из
+   шага 1 должна быть в аккаунте **до** создания проекта, иначе деплой упадёт с понятной
+   ошибкой про зону; тогда добавьте зону и перезапустите сборку.
 6. ✅ Сертификаты: Cloudflare Universal SSL покрывает `имя.домен` первого уровня автоматически.
 7. ⬜ Необязательно: переменная `LIVE_CHECK_MODE=http` на `eolian-serve` заставит проверку после
    публикации ходить по настоящему адресу сайта (строже, чем проверка изнутри).
@@ -209,7 +239,7 @@ password», смена пароля в пульте. Он **включается
 Фоновые задачи (проверка после публикации с автооткатом и удаление анонимных сайтов через
 48 часов) заработают после шага 3, домен им не нужен.
 
-Проверка: опубликуйте тестовый сайт через агента, откройте `https://<имя>.eolian.site/`.
+Проверка: опубликуйте тестовый сайт через агента, откройте `https://<имя>.eolian.fyi/`.
 
 ---
 
@@ -224,19 +254,18 @@ password», смена пароля в пульте. Он **включается
    цену проверьте на странице Cloudflare перед запуском.
 2. ⬜ В DNS этой зоны создайте запись для **fallback origin**: тип **A**, имя `domains`,
    значение `192.0.2.1`, **Proxied**. Затем в **Custom Hostnames** → **Fallback Origin** укажите
-   `domains.eolian.site` (подставьте свой домен).
-3. ⬜ **Workers** → `eolian-serve` → **Settings** → **Domains & Routes** → добавьте маршрут
-   `*/*` на зону сайтов клиентов (подойдёт и для `имя.домен`, и для чужих доменов). Если я уже
-   добавил `triggers.fetch` с шаблоном `*/*`, этот шаг не нужен.
+   `domains.eolian.fyi` (подставьте свой домен).
+3. ✅ Маршрут `*/*` на зону уже есть в конфиге `eolian-serve` (см. 6, шаг 5): он ловит и
+   `имя.eolian.fyi`, и чужие домены через Custom Hostnames. Руками ничего.
 4. ⬜ Создайте **API-токен**: профиль → **API Tokens** → **Create Token** → Custom, разрешение
    **Zone → SSL and Certificates → Edit**, только на зону сайтов клиентов.
 5. ⬜ На Worker `eolian` добавьте: `CF_API_TOKEN` (**Secret**, токен из шага 4), `CF_SAAS_ZONE_ID`
    (Variable, **Zone ID** со страницы Overview зоны сайтов) и `CUSTOM_DOMAIN_TARGET` (Variable,
-   `domains.eolian.site`, то есть fallback origin из шага 2).
+   `domains.eolian.fyi`, то есть fallback origin из шага 2).
 6. ⬜ Проверка: в пульте добавьте свой домен, создайте показанные DNS-записи, нажмите «Check».
    Когда статус станет `active`, сайт открывается по вашему домену.
 
-Клиентам подсказка: для `www.домен.com` нужен CNAME на `domains.eolian.site`; корневой домен
+Клиентам подсказка: для `www.домен.com` нужен CNAME на `domains.eolian.fyi`; корневой домен
 (`домен.com` без www) работает только у DNS-провайдеров с CNAME flattening (Cloudflare, и др.).
 
 Ограничение беты: на сайт максимум 3 домена; пока нет уведомлений, если сертификат не выпустился,
@@ -341,24 +370,27 @@ password», смена пароля в пульте. Он **включается
 
 ### Worker `eolian`
 
-| Имя                                                                           | Тип      | Обязательно | Для чего                                                    |
-| ----------------------------------------------------------------------------- | -------- | ----------- | ----------------------------------------------------------- |
-| `RESEND_API_KEY`                                                              | Secret   | для писем   | Отправка писем (waitlist, формы)                            |
-| `WAITLIST_FROM`                                                               | Variable | нет         | Отправитель, по умолчанию `Eolian <hello@eolian.app>`       |
-| `WAITLIST_REPLY_TO`                                                           | Variable | нет         | Куда уходят ответы на приветственное письмо                 |
-| `WAITLIST_ADMIN_TOKEN`                                                        | Secret   | нет         | Разрешает `POST /api/waitlist/flush`                        |
-| `GOOGLE_CLIENT_ID`                                                            | Variable | для входа   | Вход через Google                                           |
-| `GOOGLE_CLIENT_SECRET`                                                        | Secret   | для входа   | Вход через Google                                           |
-| `SITES_DOMAIN`                                                                | Variable | для сайтов  | Домен сайтов клиентов, например `eolian.site`               |
-| `TURNSTILE_SITE_KEY`                                                          | Variable | для пароля  | Ключ сайта Turnstile (5.1)                                  |
-| `TURNSTILE_SECRET_KEY`                                                        | Secret   | для пароля  | Секретный ключ Turnstile (5.1)                              |
-| `CF_API_TOKEN`                                                                | Secret   | для доменов | Токен Cloudflare для своих доменов клиентов (6.1)           |
-| `CF_SAAS_ZONE_ID`                                                             | Variable | для доменов | Zone ID зоны сайтов клиентов (6.1)                          |
-| `CUSTOM_DOMAIN_TARGET`                                                        | Variable | для доменов | Fallback origin, например `domains.eolian.site` (6.1)       |
-| `SITE_URL`                                                                    | Variable | нет         | Основной адрес в ссылках, по умолчанию `https://eolian.app` |
-| `ADMIN_*`                                                                     | Secret   | для админки | Админка владельца, см. 7.3                                  |
-| `DOCTOR_KV` (binding)                                                         | KV       | нет         | Общий кэш и лимиты Doctor                                   |
-| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable | нет         | Тонкая настройка Doctor                                     |
+| Имя                                                                           | Тип      | Обязательно  | Для чего                                                    |
+| ----------------------------------------------------------------------------- | -------- | ------------ | ----------------------------------------------------------- |
+| `RESEND_API_KEY`                                                              | Secret   | для писем    | Отправка писем (waitlist, формы)                            |
+| `WAITLIST_FROM`                                                               | Variable | нет          | Отправитель, по умолчанию `Eolian <hello@eolian.app>`       |
+| `WAITLIST_REPLY_TO`                                                           | Variable | нет          | Куда уходят ответы на приветственное письмо                 |
+| `WAITLIST_ADMIN_TOKEN`                                                        | Secret   | нет          | Разрешает `POST /api/waitlist/flush`                        |
+| `GOOGLE_CLIENT_ID`                                                            | Variable | для входа    | Вход через Google                                           |
+| `GOOGLE_CLIENT_SECRET`                                                        | Secret   | для входа    | Вход через Google                                           |
+| `SITES_DOMAIN`                                                                | Variable | для сайтов   | Домен сайтов клиентов, например `eolian.fyi`                |
+| `TURNSTILE_SITE_KEY`                                                          | Variable | для пароля   | Ключ сайта Turnstile (5.1)                                  |
+| `TURNSTILE_SECRET_KEY`                                                        | Secret   | для пароля   | Секретный ключ Turnstile (5.1)                              |
+| `CF_API_TOKEN`                                                                | Secret   | для доменов  | Токен Cloudflare для своих доменов клиентов (6.1)           |
+| `CF_SAAS_ZONE_ID`                                                             | Variable | для доменов  | Zone ID зоны сайтов клиентов (6.1)                          |
+| `CUSTOM_DOMAIN_TARGET`                                                        | Variable | для доменов  | Fallback origin, например `domains.eolian.fyi` (6.1)        |
+| `DASH_URL`                                                                    | Variable | для дашборда | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
+| `DASH_URL`                                                                    | Variable | для дашборда | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
+| `DASH_URL`                                                                    | Variable | для дашборда | Адрес дашборда, `https://dash.eolian.app` (5.2)             |
+| `SITE_URL`                                                                    | Variable | нет          | Основной адрес в ссылках, по умолчанию `https://eolian.app` |
+| `ADMIN_*`                                                                     | Secret   | для админки  | Админка владельца, см. 7.3                                  |
+| `DOCTOR_KV` (binding)                                                         | KV       | нет          | Общий кэш и лимиты Doctor                                   |
+| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable | нет          | Тонкая настройка Doctor                                     |
 
 Привязки `WAITLIST_DB`, `CMS_DB` (D1) и `CMS_FILES` (R2) объявлены в коде и создаются сами.
 

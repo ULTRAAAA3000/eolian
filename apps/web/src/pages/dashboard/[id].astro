@@ -22,7 +22,8 @@ let notice: string | null = null;
 let problem: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  if (!isSameOrigin(Astro.request, origin)) return new Response('Forbidden', { status: 403 });
+  if (!isSameOrigin(Astro.request, cms.dashOrigin))
+    return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? '');
   try {
@@ -53,9 +54,12 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(`${here}?imported=${r.commit.seq}&skipped=${skipped.length}`, 303);
     } else if (action === 'add-domain') {
       if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
-      const reserved = [cms.sitesDomain, new URL(origin).hostname, cms.saas.target].filter(
-        (d): d is string => !!d,
-      );
+      const reserved = [
+        cms.sitesDomain,
+        new URL(origin).hostname,
+        new URL(cms.dashOrigin).hostname,
+        cms.saas.target,
+      ].filter((d): d is string => !!d);
       const d = await core.addDomain(site.id, String(form.get('hostname') ?? ''), { reserved });
       try {
         const st = await createHostname(cms.saas, d.hostname);

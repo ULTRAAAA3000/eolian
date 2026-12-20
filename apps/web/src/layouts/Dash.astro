@@ -2,6 +2,7 @@
 import Base from './Base.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import { hostConfig } from '../lib/cms/runtime';
 
 interface Props {
   title: string;
@@ -11,10 +12,13 @@ interface Props {
   signedIn?: boolean;
 }
 const { title, eyebrow, heading, signedIn } = Astro.props;
+// On the account origin the marketing links must point back to the main site.
+const cfg = hostConfig();
+const base = cfg.main !== cfg.dash && Astro.url.host === new URL(cfg.dash).host ? cfg.main : '';
 ---
 
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
-  <Header />
+  <Header base={base} />
   <main>
     <section class="on-dark relative isolate overflow-hidden bg-night text-paper">
       <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
@@ -51,5 +55,5 @@ const { title, eyebrow, heading, signedIn } = Astro.props;
     </section>
     <slot />
   </main>
-  <Footer />
+  <Footer base={base} />
 </Base>

@@ -12,6 +12,8 @@ import { buildAuthUrl, exchangeCode, parseIdToken, pkceChallenge, randomUrlSafe 
 export interface AuthDeps {
   core: Core;
   origin: string;
+  /** Origin of the account area (cookies, redirect URIs, links in emails). Default: origin. */
+  dash?: string;
   google?: { clientId: string; clientSecret: string };
   /** Email + password sign-in is on only when both Turnstile and the mailer are configured. */
   password?: { siteKey: string; secret: string; mailer: Mailer };
@@ -30,8 +32,9 @@ export const redirect = (to: string, cookies: string[] = []): Response => {
   return new Response(null, { status: 303, headers: h });
 };
 
-export const secure = (d: AuthDeps) => d.origin.startsWith('https://');
-const redirectUri = (d: AuthDeps) => `${d.origin}/api/auth/google/callback`;
+export const dashOf = (d: AuthDeps) => d.dash ?? d.origin;
+export const secure = (d: AuthDeps) => dashOf(d).startsWith('https://');
+const redirectUri = (d: AuthDeps) => `${dashOf(d)}/api/auth/google/callback`;
 
 export async function accountFromRequest(request: Request, core: Core): Promise<Account | null> {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];

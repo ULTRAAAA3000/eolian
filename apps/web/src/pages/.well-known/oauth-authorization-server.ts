@@ -7,6 +7,6 @@ export const prerender = false;
 export const GET: APIRoute = async () => {
   const cms = await getCms();
   return cms
-    ? metadataResponse(authServerMetadata(cms.origin))
+    ? metadataResponse(authServerMetadata(cms.origin, cms.dashOrigin))
     : new Response('Not found', { status: 404 });
 };

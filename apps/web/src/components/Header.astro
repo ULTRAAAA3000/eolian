@@ -4,28 +4,31 @@ import { NAV } from '../lib/site';
 interface Props {
   /** Kept for older callers; links are absolute now. */
   home?: string;
+  /** Origin prefix for links when the page is served from another origin (account area). */
+  base?: string;
 }
+const { base = '' } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const isCurrent = (href: string) => path === href || (href !== '/' && path.startsWith(`${href}/`));
 ---
 
 <header class="sticky top-0 z-40 border-b border-rule bg-paper/95">
   <div class="wrap flex h-16 items-center justify-between">
-    <a href="/" class="flex items-center gap-2.5" aria-label="Eolian home">
+    <a href={`${base}/`} class="flex items-center gap-2.5" aria-label="Eolian home">
       <img src="/logo-mark.svg" alt="" width="30" height="30" class="h-8 w-8" />
       <span class="font-serif text-[1.7rem] leading-none tracking-tight">Eolian</span>
     </a>
     <nav class="hidden items-center gap-7 text-[0.92rem] md:flex" aria-label="Main">
       {NAV.map((l) => (
         <a
-          href={l.href}
+          href={`${base}${l.href}`}
           aria-current={isCurrent(l.href) ? 'page' : undefined}
           class="text-ink-soft transition-colors hover:text-ink aria-[current=page]:text-ink aria-[current=page]:underline aria-[current=page]:decoration-brand aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-[10px]"
         >
           {l.label}
         </a>
       ))}
-      <a href="/#waitlist" class="btn btn-solid !min-h-10 !px-4 !text-sm">
+      <a href={`${base}/#waitlist`} class="btn btn-solid !min-h-10 !px-4 !text-sm">
         Join waitlist
       </a>
     </nav>
@@ -58,14 +61,14 @@ const isCurrent = (href: string) => path === href || (href !== '/' && path.start
   >
     {NAV.map((l) => (
       <a
-        href={l.href}
+        href={`${base}${l.href}`}
         aria-current={isCurrent(l.href) ? 'page' : undefined}
         class="block border-b border-rule/60 py-3.5 font-serif text-2xl aria-[current=page]:text-brand-deep"
       >
         {l.label}
       </a>
     ))}
-    <a href="/#waitlist" class="btn btn-solid mt-5 w-full">
+    <a href={`${base}/#waitlist`} class="btn btn-solid mt-5 w-full">
       Join the waitlist
     </a>
   </nav>

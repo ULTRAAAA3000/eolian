@@ -20,6 +20,10 @@ import Footer from '../components/Footer.astro';
 ---
 
 <Base>
+  <script is:inline>
+    // The account origin (dash.*) shares these static files: send its front door to the dashboard.
+    if (/^dash\./.test(location.hostname)) location.replace('/dashboard');
+  </script>
   <Header />
   <main>
     <Hero />
