@@ -63,3 +63,28 @@ The cron works as soon as the Worker is deployed. Serving needs a domain.
    instead of reading the data in-process (stricter, also exercises DNS and the edge).
 
 Until then, published sites stay visible at `eolian.app/s/<slug>/`.
+
+## Stage 2.3: accounts, claiming and the dashboard
+
+Pages: `/signin`, `/claim?c=...`, `/dashboard`, `/dashboard/<site id>` (all noindex, disallowed in
+robots.txt). Everything works without Google configured except signing in: the pages explain that
+sign-in is not switched on yet.
+
+### Switching sign-in on (Artem)
+
+1. Google Cloud Console, project of your choice: APIs & Services, OAuth consent screen
+   (External; app name Eolian; scopes `openid`, `email`, `profile`; add the privacy and terms URLs).
+2. Credentials, Create OAuth client ID, type **Web application**. Authorised redirect URI:
+   `https://eolian.app/api/auth/google/callback` (add `http://localhost:4321/api/auth/google/callback`
+   for local development if you want it).
+3. On the `eolian` Worker add `GOOGLE_CLIENT_ID` (plain text) and `GOOGLE_CLIENT_SECRET` (**secret**).
+4. Publish the consent screen (move it out of "Testing"), otherwise only listed test users can sign in.
+
+### How it behaves
+
+- An agent creates a site (48-hour clock) and calls `site_claim_link`; the owner opens the link,
+  signs in with Google and the site becomes theirs permanently.
+- Signed-in owners see their sites, the version list (restore any earlier version in one click,
+  recorded as a new version) and a list of agent access tokens with create and revoke.
+- Data stored per account: Google id, email, name, plan, sessions (hashed). Deleting an account is
+  not self-service yet; the privacy page covers the data (draft).

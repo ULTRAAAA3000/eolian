@@ -18,3 +18,4 @@ export type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site, SiteStatus 
 export { verifyLive, purgeExpiredSites, liveProblem } from './maintenance';
 export type { LiveResponse, VerifyDeps, VerifyResult } from './maintenance';
 export { resolveRef } from './checks';
+export type { Account, SiteTokenInfo } from './accounts';

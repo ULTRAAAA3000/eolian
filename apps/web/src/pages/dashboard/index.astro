@@ -1,0 +1,49 @@
+---
+import Dash from '../../layouts/Dash.astro';
+import { getAuthDeps } from '../../lib/cms/runtime';
+import { accountFromRequest } from '../../lib/auth/flow';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+if (!deps) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, deps.core);
+if (!account) return Astro.redirect('/signin');
+const sites = await deps.core.listSitesForAccount(account.id);
+const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
+---
+
+<Dash title="Dashboard" eyebrow={account.email} heading="Your <em>sites.</em>" signedIn>
+  <section class="wrap py-10 md:py-16">
+    {claimFailed && (
+      <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        That claim link expired or was already used. Ask your agent for a new one.
+      </p>
+    )}
+    {sites.length === 0 ? (
+      <div class="max-w-[56ch]">
+        <p class="text-lg leading-snug text-ink-soft">
+          No sites yet. Connect an agent to{' '}
+          <code class="font-mono text-base">{deps.origin}/mcp</code>
+          and ask it to build one. When it is ready, the agent gives you a link to claim it.
+        </p>
+      </div>
+    ) : (
+      <ul class="border-t border-ink">
+        {sites.map((s) => (
+          <li class="border-b border-rule">
+            <a
+              href={`/dashboard/${s.id}`}
+              class="flex min-h-20 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-4 hover:bg-paper-deep/50"
+            >
+              <span class="min-w-0 text-xl font-medium">{s.name}</span>
+              <span class="font-mono text-xs text-ink-soft">
+                {s.liveCommitId ? 'published' : 'not published yet'} →
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+</Dash>

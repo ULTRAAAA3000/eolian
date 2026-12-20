@@ -107,7 +107,10 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
           if (authed && (!ref || ref === authed.id || ref === authed.slug)) return authed;
           return { error: 'This token does not give access to that site.' };
         },
-        urls: { live: siteUrl },
+        urls: {
+          live: siteUrl,
+          claim: (code) => `${deps.origin}/claim?c=${encodeURIComponent(code)}`,
+        },
         issueToken: (site) => deps.core.issueSiteToken(site.id, 'anonymous publish'),
       };
       return callTool(ctx, name, args);

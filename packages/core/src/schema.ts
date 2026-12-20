@@ -98,6 +98,38 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX commits_unverified ON commits (created_at) WHERE verify_state IS NULL AND kind = 'publish'`,
     ],
   },
+  {
+    id: 4,
+    name: 'accounts',
+    statements: [
+      `CREATE TABLE accounts (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL,
+        google_sub TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL DEFAULT '',
+        plan TEXT NOT NULL DEFAULT 'free',
+        created_at INTEGER NOT NULL,
+        last_login_at INTEGER NOT NULL
+      )`,
+      // Dashboard sessions. The primary key is the SHA-256 of the cookie value.
+      `CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL REFERENCES accounts (id),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX sessions_account ON sessions (account_id)`,
+      // One-time codes that let a signed-in person take over an anonymous site.
+      `CREATE TABLE claim_codes (
+        code_hash TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER
+      )`,
+      `CREATE INDEX claim_codes_site ON claim_codes (site_id)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {
