@@ -1,0 +1,39 @@
+---
+import Dash from '../../layouts/Dash.astro';
+
+interface Props {
+  title: string;
+  email: string;
+  active: 'post';
+}
+const { title, email, active } = Astro.props;
+const sections = [{ id: 'post', label: 'Post', href: '/dashboard/extensions/vane/post' }];
+---
+
+<Dash title={`Vane · ${title}`} eyebrow={email} heading="<em>Vane.</em>" signedIn tab="extensions">
+  <nav aria-label="Vane" class="border-b border-rule bg-paper-deep/40">
+    <div class="wrap flex items-center gap-6 overflow-x-auto">
+      {sections.map((s) => (
+        <a
+          href={s.href}
+          aria-current={s.id === active ? 'page' : undefined}
+          class:list={[
+            'inline-flex min-h-11 items-center border-b-2 font-mono text-xs uppercase tracking-[0.14em]',
+            s.id === active
+              ? 'border-brand-deep text-ink'
+              : 'border-transparent text-ink-soft hover:text-ink',
+          ]}
+        >
+          {s.label}
+        </a>
+      ))}
+      <a
+        href="/dashboard/extensions/vane"
+        class="ml-auto inline-flex min-h-11 items-center font-mono text-xs uppercase tracking-[0.14em] text-ink-soft hover:text-ink"
+      >
+        Connection
+      </a>
+    </div>
+  </nav>
+  <slot />
+</Dash>
