@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import type { AuthDeps } from '../auth/flow';
+import type { SaasConfig } from './cloudflare';
 import { createResendMailer, type Mailer } from '../waitlist/mailer';
 import {
   applyMigrations,
@@ -24,6 +25,10 @@ interface CmsEnv {
   /** Same Resend settings as the waitlist. */
   RESEND_API_KEY?: string;
   WAITLIST_FROM?: string;
+  /** Cloudflare for SaaS (custom domains). All three are needed; secret token. */
+  CF_API_TOKEN?: string;
+  CF_SAAS_ZONE_ID?: string;
+  CUSTOM_DOMAIN_TARGET?: string;
 }
 
 /** Hostname only: no scheme, path or port. Anything else disables the feature. */
@@ -40,6 +45,8 @@ export interface CmsRuntime {
   sitesDomain?: string;
   google?: { clientId: string; clientSecret: string };
   mailer: Mailer;
+  /** Set when custom domains are configured; absent means the feature is off. */
+  saas?: SaasConfig;
 }
 
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
@@ -58,6 +65,14 @@ export async function getCms(): Promise<CmsRuntime | null> {
       apiKey: e.RESEND_API_KEY || undefined,
       from: e.WAITLIST_FROM || 'Eolian <hello@eolian.app>',
     }),
+    saas:
+      e.CF_API_TOKEN && e.CF_SAAS_ZONE_ID && cleanDomain(e.CUSTOM_DOMAIN_TARGET)
+        ? {
+            token: e.CF_API_TOKEN,
+            zoneId: e.CF_SAAS_ZONE_ID,
+            target: cleanDomain(e.CUSTOM_DOMAIN_TARGET)!,
+          }
+        : undefined,
     google:
       e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET
         ? { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET }

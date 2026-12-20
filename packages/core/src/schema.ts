@@ -187,6 +187,23 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX form_submissions_site ON form_submissions (site_id, created_at)`,
     ],
   },
+  {
+    id: 7,
+    name: 'custom_domains',
+    statements: [
+      // A customer hostname served by the same site. Only status 'active' is routed.
+      `CREATE TABLE custom_domains (
+        hostname TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        status TEXT NOT NULL,
+        provider_id TEXT,
+        dns_records TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX custom_domains_site ON custom_domains (site_id)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

@@ -1,6 +1,6 @@
 /**
  * Maps a request hostname to a site slug: `<slug>.<sitesDomain>`. One label only, so
- * `a.b.sites.example` is not a site. Custom domains (stage 2.5) will be looked up in D1 instead.
+ * `a.b.sites.example` is not a site. Custom domains are looked up in D1 instead (see index.ts).
  */
 export function slugFromHost(hostHeader: string | null, sitesDomain: string): string | null {
   if (!hostHeader) return null;

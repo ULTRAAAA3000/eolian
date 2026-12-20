@@ -1,6 +1,7 @@
 ---
 import Dash from '../../layouts/Dash.astro';
-import { CoreError } from '@eolian/core';
+import { CoreError, readTar, DEFAULT_LIMITS } from '@eolian/core';
+import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/cloudflare';
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest } from '../../lib/auth/flow';
@@ -38,6 +39,45 @@ if (Astro.request.method === 'POST') {
           .trim()
           .slice(0, 80) || 'Agent';
       newToken = await core.issueSiteToken(site.id, label);
+    } else if (action === 'import') {
+      const file = form.get('archive');
+      if (!(file instanceof File) || file.size === 0) {
+        throw new CoreError('invalid', 'Choose a .tar archive to import.');
+      }
+      if (file.size > 20 * 1024 * 1024) throw new CoreError('limit', 'The archive is over 20 MB.');
+      const { files, skipped } = readTar(new Uint8Array(await file.arrayBuffer()), DEFAULT_LIMITS);
+      const r = await core.importFiles(site.id, files, {
+        message: `Imported ${file.name.slice(0, 80)}`,
+        author: 'user',
+      });
+      return Astro.redirect(`${here}?imported=${r.commit.seq}&skipped=${skipped.length}`, 303);
+    } else if (action === 'add-domain') {
+      if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
+      const reserved = [cms.sitesDomain, new URL(origin).hostname, cms.saas.target].filter(
+        (d): d is string => !!d,
+      );
+      const d = await core.addDomain(site.id, String(form.get('hostname') ?? ''), { reserved });
+      try {
+        const st = await createHostname(cms.saas, d.hostname);
+        await core.updateDomain(d.hostname, st);
+      } catch (e) {
+        await core.removeDomain(site.id, d.hostname);
+        throw new CoreError('invalid', `Could not add the domain: ${(e as Error).message}`);
+      }
+      return Astro.redirect(`${here}?domain=added`, 303);
+    } else if (action === 'check-domain') {
+      const d = await core.getDomain(String(form.get('hostname') ?? ''));
+      if (cms.saas && d && d.siteId === site.id && d.providerId) {
+        await core.updateDomain(d.hostname, await checkHostname(cms.saas, d.providerId));
+      }
+      return Astro.redirect(`${here}?domain=checked`, 303);
+    } else if (action === 'remove-domain') {
+      const d = await core.getDomain(String(form.get('hostname') ?? ''));
+      if (cms.saas && d && d.siteId === site.id && d.providerId) {
+        await deleteHostname(cms.saas, d.providerId).catch(() => {});
+      }
+      if (d) await core.removeDomain(site.id, d.hostname);
+      return Astro.redirect(`${here}?domain=removed`, 303);
     } else if (action === 'revoke-token') {
       await core.revokeSiteToken(site.id, String(form.get('token') ?? ''));
       return Astro.redirect(`${here}?revoked=1`, 303);
@@ -45,6 +85,12 @@ if (Astro.request.method === 'POST') {
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;
     problem = e.message;
+    const bad = (e.findings ?? [])
+      .filter((f) => f.level === 'block')
+      .slice(0, 3)
+      .map((f) => `${f.path ? f.path + ': ' : ''}${f.message}`)
+      .join(' ');
+    if (bad) problem = `${e.message} ${bad}`;
   }
 }
 
@@ -53,6 +99,24 @@ if (Astro.url.searchParams.get('claimed'))
 else if (Astro.url.searchParams.get('restored'))
   notice = `Restored. It is live again as version ${Astro.url.searchParams.get('restored')}.`;
 else if (Astro.url.searchParams.get('revoked')) notice = 'Access revoked.';
+else if (Astro.url.searchParams.get('imported')) {
+  const n = Number(Astro.url.searchParams.get('skipped') ?? 0);
+  notice = `Imported and published as version ${Astro.url.searchParams.get('imported')}.${n ? ` ${n} entries were skipped (hidden or unsafe files).` : ''}`;
+} else if (Astro.url.searchParams.get('domain')) {
+  notice = 'Domain updated.';
+}
+
+if (cms.saas) {
+  for (const d of await core.listDomains(site.id)) {
+    if (d.status === 'pending' && d.providerId) {
+      await core.updateDomain(
+        d.hostname,
+        await checkHostname(cms.saas, d.providerId).catch(() => ({})),
+      );
+    }
+  }
+}
+const domains = await core.listDomains(site.id);
 
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
@@ -167,6 +231,111 @@ const fmt = (ms: number) =>
         ))}
       </ul>
     )}
+
+    <h2 class="display mt-16 text-3xl md:text-4xl">Your own domain</h2>
+    {!cms.saas ? (
+      <p class="mt-4 max-w-[60ch] text-ink-soft">Custom domains are not switched on yet.</p>
+    ) : (
+      <>
+        <p class="mt-4 max-w-[60ch] text-ink-soft">
+          Serve this site from your own domain. After adding it, create the DNS records shown below
+          at your DNS provider. The certificate is issued automatically and renews itself.
+        </p>
+        <ul class="mt-6 border-t border-ink">
+          {domains.map((d) => (
+            <li class="border-b border-rule py-4">
+              <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                <p class="min-w-0 break-all font-mono text-sm">
+                  {d.hostname}
+                  <span
+                    class={`tag ml-2 ${d.status === 'active' ? 'text-ok' : d.status === 'failed' ? 'text-bad' : ''}`}
+                  >
+                    {d.status}
+                  </span>
+                </p>
+                <form method="post" class="flex gap-2">
+                  <input type="hidden" name="hostname" value={d.hostname} />
+                  {d.status !== 'active' && (
+                    <button name="action" value="check-domain" class="btn btn-line min-h-11">
+                      Check
+                    </button>
+                  )}
+                  <button name="action" value="remove-domain" class="btn btn-line min-h-11">
+                    Remove
+                  </button>
+                </form>
+              </div>
+              {d.status !== 'active' && d.dnsRecords.length > 0 && (
+                <dl class="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[4rem_1fr]">
+                  {d.dnsRecords.map((r) => (
+                    <>
+                      <dt class="font-mono text-xs text-ink-soft">{r.type}</dt>
+                      <dd class="break-all font-mono text-xs">
+                        {r.name} → {r.value}
+                      </dd>
+                    </>
+                  ))}
+                </dl>
+              )}
+              {d.error && <p class="mt-2 text-sm text-bad">{d.error}</p>}
+            </li>
+          ))}
+          {domains.length === 0 && (
+            <li class="border-b border-rule py-4 text-ink-soft">No custom domains.</li>
+          )}
+        </ul>
+        <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+          <input type="hidden" name="action" value="add-domain" />
+          <label class="min-w-0 flex-1 basis-56">
+            <span class="eyebrow">Domain</span>
+            <input
+              name="hostname"
+              required
+              maxlength="253"
+              placeholder="www.example.com"
+              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+            />
+          </label>
+          <button type="submit" class="btn btn-solid">
+            Add domain
+          </button>
+        </form>
+      </>
+    )}
+
+    <h2 class="display mt-16 text-3xl md:text-4xl">Export and import</h2>
+    <p class="mt-4 max-w-[60ch] text-ink-soft">
+      Your site is plain files, and it is yours. Download the live version as a .tar archive (unpack
+      it, put it in git, host it anywhere). Importing replaces the whole site with the contents of
+      an archive and publishes it, after the same checks as any other publish.
+    </p>
+    <div class="mt-6 flex flex-wrap items-center gap-4">
+      {site.liveCommitId && (
+        <a href={`${here}/export.tar`} class="btn btn-line">
+          Download .tar
+        </a>
+      )}
+    </div>
+    <form
+      method="post"
+      enctype="multipart/form-data"
+      class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4"
+    >
+      <input type="hidden" name="action" value="import" />
+      <label class="min-w-0 flex-1 basis-56">
+        <span class="eyebrow">Archive (.tar, up to 20 MB)</span>
+        <input
+          type="file"
+          name="archive"
+          accept=".tar,application/x-tar"
+          required
+          class="mt-2 block w-full min-w-0 text-sm"
+        />
+      </label>
+      <button type="submit" class="btn btn-solid">
+        Import and publish
+      </button>
+    </form>
 
     <h2 class="display mt-16 text-3xl md:text-4xl">Agent access</h2>
     <p class="mt-4 max-w-[60ch] text-ink-soft">

@@ -146,3 +146,21 @@ describe('serve worker', () => {
     ).toBe('ok');
   });
 });
+
+describe('custom domains', () => {
+  it('serves a site on an active custom hostname only', async () => {
+    const { env, core, site } = await world();
+    await core.addDomain(site.id, 'www.cafe-shop.com');
+    expect((await handleFetch(new Request('https://www.cafe-shop.com/'), env)).status).toBe(404);
+    await new Promise((r) => setTimeout(r, 5_100)); // negative result is cached briefly
+    await core.updateDomain('www.cafe-shop.com', { status: 'active' });
+    const res = await handleFetch(new Request('https://WWW.cafe-shop.com/'), env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<title>Cafe</title>');
+    // works even if no sites domain is configured
+    const bare = { ...env, SITES_DOMAIN: undefined };
+    expect((await handleFetch(new Request('https://www.cafe-shop.com/menu'), bare)).status).toBe(
+      200,
+    );
+  }, 15_000);
+});
