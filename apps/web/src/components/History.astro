@@ -93,7 +93,7 @@ const log = [
           ],
           { duration: 450, easing: 'cubic-bezier(.22,1,.36,1)' },
         );
-      body.prepend(tr);
+      body.insertBefore(tr, body.firstChild);
       while (body.children.length > 8) body.lastElementChild?.remove();
     });
   }
