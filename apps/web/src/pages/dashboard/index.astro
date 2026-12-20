@@ -1,6 +1,8 @@
 ---
 import Dash from '../../layouts/Dash.astro';
-import { getAuthDeps } from '../../lib/cms/runtime';
+import { getAuthDeps, getCms } from '../../lib/cms/runtime';
+import { deleteHostname } from '../../lib/cms/cloudflare';
+import { signOut } from '../../lib/auth/flow';
 import { accountFromRequest } from '../../lib/auth/flow';
 
 export const prerender = false;
@@ -14,6 +16,23 @@ import { isSameOrigin } from '../../lib/auth/cookies';
 if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, deps.origin)) return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
+  if (form.get('action') === 'delete-account') {
+    if (
+      String(form.get('confirm') ?? '')
+        .trim()
+        .toLowerCase() !== 'delete my account'
+    ) {
+      return Astro.redirect('/dashboard?delete=confirm', 303);
+    }
+    const cms = await getCms();
+    const gone = await deps.core.deleteAccount(account.id);
+    if (cms?.saas) {
+      for (const d of gone.domains) {
+        if (d.providerId) await deleteHostname(cms.saas, d.providerId).catch(() => {});
+      }
+    }
+    return signOut(Astro.request, deps);
+  }
   if (form.get('action') === 'revoke-grant') {
     await deps.core.revokeGrant(account.id, String(form.get('grant') ?? ''));
   }
@@ -23,6 +42,7 @@ const sites = await deps.core.listSitesForAccount(account.id);
 const grants = await deps.core.listGrants(account.id);
 const siteName = (id: string | null) =>
   id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
+const deleteConfirm = Astro.url.searchParams.get('delete') === 'confirm';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
 ---
 
@@ -83,5 +103,32 @@ const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
         <li class="border-b border-rule py-4 text-ink-soft">No connected agents.</li>
       )}
     </ul>
+
+    <h2 class="display mt-16 text-3xl md:text-4xl">Delete account</h2>
+    <p class="mt-4 max-w-[60ch] text-ink-soft">
+      This permanently deletes your account, all your sites with every version, form messages,
+      domains and agent access. It cannot be undone. Download your sites first if you want a copy
+      (open a site, then "Download .tar").
+    </p>
+    {deleteConfirm && (
+      <p role="alert" class="mt-4 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        Type the phrase exactly to confirm.
+      </p>
+    )}
+    <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+      <input type="hidden" name="action" value="delete-account" />
+      <label class="min-w-0 flex-1 basis-56">
+        <span class="eyebrow">Type: delete my account</span>
+        <input
+          name="confirm"
+          required
+          autocomplete="off"
+          class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none"
+        />
+      </label>
+      <button type="submit" class="btn btn-line min-h-12 text-bad">
+        Delete everything
+      </button>
+    </form>
   </section>
 </Dash>

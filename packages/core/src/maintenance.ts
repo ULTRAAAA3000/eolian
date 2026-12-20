@@ -162,33 +162,121 @@ export async function purgeExpiredSites(deps: {
   let purged = 0;
   for (const { id } of sites) {
     try {
-      const hashes = (
-        await deps.db
-          .prepare(`SELECT hash FROM blobs WHERE site_id = ?`)
-          .bind(id)
-          .all<{ hash: string }>()
-      ).results;
-      for (const h of hashes) await deps.blobs.delete(blobKey(id, h.hash));
-      await deps.db.batch([
-        deps.db.prepare(`DELETE FROM draft_files WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
-        deps.db
-          .prepare(
-            `DELETE FROM commit_files WHERE commit_id IN (SELECT id FROM commits WHERE site_id = ?1)`,
-          )
-          .bind(id),
-        deps.db.prepare(`DELETE FROM commits WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM blobs WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM site_tokens WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
-        deps.db.prepare(`DELETE FROM sites WHERE id = ?1`).bind(id),
-      ]);
+      await deleteSiteData(deps, id);
       purged++;
     } catch {
       // Leave it for the next run (R2 or D1 hiccup); never half-delete metadata before contents.
     }
   }
   return { purged };
+}
+
+/** Removes a site and everything that belongs to it: files in R2 first, then all rows. */
+export async function deleteSiteData(
+  deps: { db: SqlDatabase; blobs: BlobStore },
+  id: string,
+): Promise<void> {
+  const hashes = (
+    await deps.db
+      .prepare(`SELECT hash FROM blobs WHERE site_id = ?`)
+      .bind(id)
+      .all<{ hash: string }>()
+  ).results;
+  for (const h of hashes) await deps.blobs.delete(blobKey(id, h.hash));
+  await deps.db.batch([
+    deps.db.prepare(`DELETE FROM draft_files WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
+    deps.db
+      .prepare(
+        `DELETE FROM commit_files WHERE commit_id IN (SELECT id FROM commits WHERE site_id = ?1)`,
+      )
+      .bind(id),
+    deps.db.prepare(`UPDATE sites SET live_commit_id = NULL WHERE id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM commits WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM blobs WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM site_tokens WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`UPDATE oauth_grants SET site_id = NULL WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM sites WHERE id = ?1`).bind(id),
+  ]);
+}
+
+/**
+ * Deletes an account for good (GDPR erasure): all its sites with their files, form messages and
+ * domains, agent grants, sessions and the account row. Returns the hostnames of removed custom
+ * domains so that the caller can release them at the edge provider.
+ */
+export async function deleteAccountData(
+  deps: { db: SqlDatabase; blobs: BlobStore },
+  accountId: string,
+): Promise<{ sites: number; domains: { hostname: string; providerId: string | null }[] }> {
+  const sites = (
+    await deps.db
+      .prepare(`SELECT id FROM sites WHERE account_id = ?`)
+      .bind(accountId)
+      .all<{ id: string }>()
+  ).results;
+  const domains: { hostname: string; providerId: string | null }[] = [];
+  for (const { id } of sites) {
+    const d = await deps.db
+      .prepare(`SELECT hostname, provider_id FROM custom_domains WHERE site_id = ?`)
+      .bind(id)
+      .all<{ hostname: string; provider_id: string | null }>();
+    for (const r of d.results) domains.push({ hostname: r.hostname, providerId: r.provider_id });
+    await deleteSiteData(deps, id);
+  }
+  await deps.db.batch([
+    deps.db.prepare(`DELETE FROM oauth_codes WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM oauth_grants WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM sessions WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
+  ]);
+  return { sites: sites.length, domains };
+}
+
+/**
+ * Removes file contents that no version and no draft refers to (e.g. from discarded drafts).
+ * Only blobs older than `minAgeMs` are touched, so an upload in flight is never lost.
+ */
+export async function collectOrphanBlobs(deps: {
+  db: SqlDatabase;
+  blobs: BlobStore;
+  runtime?: Runtime;
+  minAgeMs?: number;
+  limit?: number;
+}): Promise<{ removed: number }> {
+  const rt = deps.runtime ?? systemRuntime;
+  const cutoff = rt.now() - (deps.minAgeMs ?? 60 * 60 * 1000);
+  const rows = (
+    await deps.db
+      .prepare(
+        `SELECT b.site_id, b.hash FROM blobs b
+         WHERE b.created_at < ?1
+           AND NOT EXISTS (SELECT 1 FROM commit_files f JOIN commits c ON c.id = f.commit_id
+                           WHERE c.site_id = b.site_id AND f.blob_hash = b.hash)
+           AND NOT EXISTS (SELECT 1 FROM draft_files d WHERE d.site_id = b.site_id AND d.blob_hash = b.hash)
+         LIMIT ?2`,
+      )
+      .bind(cutoff, deps.limit ?? 100)
+      .all<{ site_id: string; hash: string }>()
+  ).results;
+  let removed = 0;
+  for (const r of rows) {
+    try {
+      await deps.blobs.delete(blobKey(r.site_id, r.hash));
+      await deps.db
+        .prepare(
+          `DELETE FROM blobs WHERE site_id = ?1 AND hash = ?2
+             AND NOT EXISTS (SELECT 1 FROM draft_files d WHERE d.site_id = ?1 AND d.blob_hash = ?2)`,
+        )
+        .bind(r.site_id, r.hash)
+        .run();
+      removed++;
+    } catch {
+      // retried on the next run
+    }
+  }
+  return { removed };
 }
