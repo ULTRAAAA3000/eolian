@@ -284,39 +284,6 @@ const statusClass = (s: string) =>
   </section>
 </VaneShell>
 
-<script is:inline>
-  // The server only knows UTC: show times, and read the date field, in the person's own time zone.
-  (function () {
-    var tz = document.getElementById('tz');
-    if (tz) tz.value = String(new Date().getTimezoneOffset());
-    var name = document.getElementById('tzname');
-    if (name) {
-      try {
-        name.textContent = '(' + Intl.DateTimeFormat().resolvedOptions().timeZone + ')';
-      } catch (e) {}
-    }
-    var when = document.getElementById('when');
-    if (when && !when.value) {
-      var d = new Date(Date.now() + 3600 * 1000);
-      d.setMinutes(0, 0, 0);
-      var p = function (n) {
-        return String(n).padStart(2, '0');
-      };
-      when.value =
-        d.getFullYear() +
-        '-' +
-        p(d.getMonth() + 1) +
-        '-' +
-        p(d.getDate()) +
-        'T' +
-        p(d.getHours()) +
-        ':' +
-        p(d.getMinutes());
-    }
-    document.querySelectorAll('time[data-local]').forEach(function (t) {
-      var d = new Date(t.getAttribute('datetime'));
-      if (!isNaN(d))
-        t.textContent = d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-    });
-  })();
+<script>
+  import '../../../../scripts/vane-post';
 </script>
