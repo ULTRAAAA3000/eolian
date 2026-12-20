@@ -23,12 +23,12 @@ Guiding decisions, in the order they constrain the design:
 
 ## 2. Packages and Workers
 
-| Unit                             | Role                                                                                | Status             |
-| -------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
-| `packages/core` (`@eolian/core`) | Domain logic, schema, checks, tool layer. No runtime dependencies.                  | **Done (slice 1)** |
-| `packages/doctor`                | Site Doctor engine.                                                                 | Done               |
-| `apps/web`                       | Marketing site, Doctor API, waitlist, and later the MCP endpoint and the dashboard. | Exists             |
-| `apps/serve` (new Worker)        | Serves user sites by hostname from R2. Built on `core.serve`.                       | Stage 2            |
+| Unit                             | Role                                                                                         | Status             |
+| -------------------------------- | -------------------------------------------------------------------------------------------- | ------------------ |
+| `packages/core` (`@eolian/core`) | Domain logic, schema, checks, tool layer. No runtime dependencies.                           | **Done (slice 1)** |
+| `packages/doctor`                | Site Doctor engine.                                                                          | Done               |
+| `apps/web`                       | Marketing site, Doctor API, waitlist, and later the MCP endpoint and the dashboard.          | Exists             |
+| `apps/serve` (new Worker)        | Serves user sites by hostname from R2 (built on `core.serve`); Cron: live check and cleanup. | **Done (2.2)**     |
 
 User sites are served from a **separate registrable domain**, never from `eolian.app`
 (phishing and account-ban risk, spec 6.4). The domain is **Open**; the code only needs a function
@@ -111,8 +111,12 @@ an earlier result. Implemented (C-001..C-010 of the spec):
 | C-009 `site.json`                     | block | valid JSON, non-empty `name`; schema grows with the Site Spec                               |
 | C-010 limits                          | block |                                                                                             |
 
-Next: the post-publish live check (spec 8.1): a Cron/Queue job requests the home page and key
-links three times with spacing and rolls back only after three failures. It needs the serve Worker.
+Post-publish live check (implemented, spec 8.1): the Cron job picks live `publish` commits older
+than a minute, loads the home page and the internal links found on it (up to 20), and marks the
+commit `ok`. A failure is retried on the next run (one minute apart); after three failures the
+commit is `failed` and the site is rolled back, as a system commit, to the newest earlier version
+that did not fail. A first version with nothing to fall back to stays live and is marked failed.
+No Queue is needed: state lives on the commit row (`verify_state`, `verify_attempts`).
 
 ## 6. Tool layer (MCP)
 
@@ -155,15 +159,15 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 
 ## 8. Roadmap
 
-| Stage      | Content                                                                                                            | Gate                                                     |
-| ---------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| 2.0 (done) | Core library: schema, draft/commit/publish/rollback, checks C-001..C-010, tool layer, serve logic, 26 tests        | tests green                                              |
-| 2.1        | Wire into `apps/web`: D1 + R2 bindings, `/mcp` exposes CMS tools, site tokens for anonymous publish, preview route | an agent can publish a site over MCP on a preview domain |
-| 2.2        | `apps/serve` Worker + sites domain, edge cache, post-publish live check, Cron cleanup                              | a published site is reachable by URL                     |
-| 2.3        | Google sign-in, OAuth for MCP, claim flow, minimal dashboard (versions, rollback, text edit)                       | claim works end to end                                   |
-| 2.4        | Collections, forms (confirmed recipient, rate limits), Site Spec rules per agent, eval suite (50 tasks)            | eval run gives the first baseline                        |
-| 2.5        | Custom domains via Cloudflare for SaaS + Doctor integration, git export/import                                     | 5-10 beta sites incl. WYSB                               |
-| 3          | Integrations (Gladnod, Vane, Visora), server AI, agencies, ChatGPT connector                                       |                                                          |
+| Stage      | Content                                                                                                                                                                                                                            | Gate                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 2.0 (done) | Core library: schema, draft/commit/publish/rollback, checks C-001..C-010, tool layer, serve logic, 26 tests                                                                                                                        | tests green                                              |
+| 2.1        | Wire into `apps/web`: D1 + R2 bindings, `/mcp` exposes CMS tools, site tokens for anonymous publish, preview route                                                                                                                 | an agent can publish a site over MCP on a preview domain |
+| 2.2 (done) | `apps/serve` Worker (`<slug>.<SITES_DOMAIN>`, GET/HEAD, ETag); Cron every minute: post-publish live check with automatic rollback, purge of expired anonymous sites. The domain is configurable; nothing is served until it is set | a published site is reachable by URL                     |
+| 2.3        | Google sign-in, OAuth for MCP, claim flow, minimal dashboard (versions, rollback, text edit)                                                                                                                                       | claim works end to end                                   |
+| 2.4        | Collections, forms (confirmed recipient, rate limits), Site Spec rules per agent, eval suite (50 tasks)                                                                                                                            | eval run gives the first baseline                        |
+| 2.5        | Custom domains via Cloudflare for SaaS + Doctor integration, git export/import                                                                                                                                                     | 5-10 beta sites incl. WYSB                               |
+| 3          | Integrations (Gladnod, Vane, Visora), server AI, agencies, ChatGPT connector                                                                                                                                                       |                                                          |
 
 ## 9. Open decisions
 

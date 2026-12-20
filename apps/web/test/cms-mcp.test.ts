@@ -38,7 +38,7 @@ function sqliteD1(): SqlDatabase {
   };
 }
 
-async function harness(createLimit = 5) {
+async function harness(createLimit = 5, sitesDomain?: string) {
   const db = sqliteD1();
   await applyMigrations(db);
   const core = createCore({ db, blobs: new MemoryBlobStore() });
@@ -46,6 +46,7 @@ async function harness(createLimit = 5) {
   const ext = createCmsExtension({
     core,
     origin: 'https://eolian.test',
+    sitesDomain,
     store,
     createPolicy: { scope: 'c', limit: createLimit, windowSeconds: 3600 },
   });
@@ -68,6 +69,19 @@ async function harness(createLimit = 5) {
 }
 
 const HTML = '<!doctype html><title>Cafe</title><meta name="description" content="x"><h1>Hi</h1>';
+
+describe('site addresses', () => {
+  it('uses <slug>.<sites domain> when configured', async () => {
+    const { call } = await harness(5, 'sites.example');
+    const c = await call('site_create', { name: 'Cafe' });
+    const tok = c.structuredContent.siteToken;
+    await call('draft_write', { site_token: tok, files: [{ path: 'index.html', content: HTML }] });
+    const pub = await call('publish', { site_token: tok, message: 'Launch' });
+    expect(pub.content[0].text).toContain(
+      `https://${c.structuredContent.site.slug}.sites.example/`,
+    );
+  });
+});
 
 describe('CMS tools on /mcp', () => {
   it('lists Doctor and CMS tools together; every CMS tool but site_create asks for a token', async () => {

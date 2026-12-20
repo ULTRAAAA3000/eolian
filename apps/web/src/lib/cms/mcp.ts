@@ -30,13 +30,16 @@ export interface CmsMcpDeps {
   core: Core;
   /** Public origin of the site, e.g. https://eolian.app */
   origin: string;
+  /** When set, published sites live at https://<slug>.<sitesDomain>/ (served by apps/serve). */
+  sitesDomain?: string;
   store: KeyValueStore;
   createPolicy?: RateLimitPolicy;
 }
 
 export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
   const policy = deps.createPolicy ?? CREATE_POLICY;
-  const siteUrl = (s: Site) => `${deps.origin}/s/${s.slug}/`;
+  const siteUrl = (s: Site) =>
+    deps.sitesDomain ? `https://${s.slug}.${deps.sitesDomain}/` : `${deps.origin}/s/${s.slug}/`;
 
   const tools = toolList().map((t) => {
     if (t.name === 'site_create') return t;

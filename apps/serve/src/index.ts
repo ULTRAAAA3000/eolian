@@ -1,0 +1,108 @@
+import {
+  applyMigrations,
+  createCore,
+  purgeExpiredSites,
+  r2BlobStore,
+  verifyLive,
+  type Core,
+  type LiveResponse,
+  type R2BucketLike,
+  type Site,
+  type SqlDatabase,
+} from '@eolian/core';
+import { slugFromHost } from './host';
+
+export interface Env {
+  CMS_DB: SqlDatabase;
+  CMS_FILES: R2BucketLike;
+  /** Base domain of user sites, e.g. "eolian.site". Without it nothing is served. */
+  SITES_DOMAIN?: string;
+  /** "http" makes the live check fetch the public URL; default checks in-process. */
+  LIVE_CHECK_MODE?: string;
+}
+
+const SITE_CACHE_MS = 5_000;
+const siteCache = new Map<string, { at: number; site: Site | null }>();
+
+const text = (status: number, body: string, extra: Record<string, string> = {}) =>
+  new Response(body, {
+    status,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...extra },
+  });
+
+function coreOf(env: Env): Core {
+  return createCore({ db: env.CMS_DB, blobs: r2BlobStore(env.CMS_FILES) });
+}
+
+async function findSite(core: Core, slug: string): Promise<Site | null> {
+  const hit = siteCache.get(slug);
+  if (hit && Date.now() - hit.at < SITE_CACHE_MS) return hit.site;
+  const site = await core.getSiteBySlug(slug);
+  if (siteCache.size > 500) siteCache.clear();
+  siteCache.set(slug, { at: Date.now(), site });
+  return site;
+}
+
+export async function handleFetch(request: Request, env: Env): Promise<Response> {
+  if (!env.SITES_DOMAIN) return text(404, 'Not found');
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return text(405, 'Method not allowed', { allow: 'GET, HEAD' });
+  }
+  const url = new URL(request.url);
+  const slug = slugFromHost(url.host, env.SITES_DOMAIN);
+  if (!slug) return text(404, 'Not found');
+
+  const core = coreOf(env);
+  const site = await findSite(core, slug);
+  if (!site || site.status === 'suspended' || !site.liveCommitId) return text(404, 'Not found');
+  if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
+    return text(410, 'This unclaimed site has expired.');
+  }
+
+  const res = await core.serve(site.id, url.pathname, {
+    ifNoneMatch: request.headers.get('if-none-match'),
+  });
+  return new Response(request.method === 'HEAD' ? null : (res.body as BodyInit | null), {
+    status: res.status,
+    headers: res.headers,
+  });
+}
+
+export async function handleScheduled(env: Env): Promise<{ purged: number; verified: unknown }> {
+  await applyMigrations(env.CMS_DB);
+  const core = coreOf(env);
+  const blobs = r2BlobStore(env.CMS_FILES);
+  const { purged } = await purgeExpiredSites({ db: env.CMS_DB, blobs });
+
+  const http = env.LIVE_CHECK_MODE === 'http' && !!env.SITES_DOMAIN;
+  const fetchLive = async (
+    site: { id: string; slug: string },
+    path: string,
+  ): Promise<LiveResponse> => {
+    if (http) {
+      const r = await fetch(`https://${site.slug}.${env.SITES_DOMAIN}${path}`, {
+        redirect: 'manual',
+        headers: { 'user-agent': 'eolian-live-check' },
+      });
+      const contentType = r.headers.get('content-type');
+      const body = path === '/' && /html/i.test(contentType ?? '') ? await r.text() : undefined;
+      if (body === undefined) await r.body?.cancel();
+      return { status: r.status, contentType, body };
+    }
+    const r = await core.serve(site.id, path);
+    return {
+      status: r.status,
+      contentType: r.headers['content-type'],
+      body: r.body ? new TextDecoder().decode(r.body) : undefined,
+    };
+  };
+  const verified = await verifyLive({ db: env.CMS_DB, core, fetchLive });
+  return { purged, verified };
+}
+
+export default {
+  fetch: (request: Request, env: Env) => handleFetch(request, env),
+  async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    ctx.waitUntil(handleScheduled(env));
+  },
+};

@@ -573,8 +573,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const results = await batchOrConflict([
       db
         .prepare(
-          `INSERT INTO commits (id, site_id, seq, parent_id, kind, restored_from, author, message, created_at)
-           SELECT ?1, id, commit_seq + 1, live_commit_id, 'rollback', ?2, ?3, ?4, ?5 FROM sites
+          `INSERT INTO commits (id, site_id, seq, parent_id, kind, restored_from, author, message, created_at, verify_state)
+           SELECT ?1, id, commit_seq + 1, live_commit_id, 'rollback', ?2, ?3, ?4, ?5, 'ok' FROM sites
            WHERE id = ?6 AND live_commit_id IS ?7`,
         )
         .bind(id, target.id, input.author ?? 'agent', message, now, siteId, site.liveCommitId),
