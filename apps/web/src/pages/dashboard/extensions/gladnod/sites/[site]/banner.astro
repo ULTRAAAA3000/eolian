@@ -1,0 +1,337 @@
+---
+import Dash from '../../../../../../layouts/Dash.astro';
+import GladnodNav from '../../../../../../components/GladnodNav.astro';
+import {
+  forbidPost,
+  openGladnod,
+  problemText,
+  siteOf,
+} from '../../../../../../lib/extensions/gladnod/page';
+import { bannerOf } from '../../../../../../lib/extensions/gladnod/sites';
+import {
+  configFromForm,
+  LANGS,
+  previewStyle,
+} from '../../../../../../lib/extensions/gladnod/banner';
+import type { BannerConfig } from '../../../../../../lib/extensions/gladnod/client';
+
+export const prerender = false;
+
+const p = await openGladnod(Astro.request);
+if (p instanceof Response) return p;
+const found = await siteOf(p, Astro.params.site ?? '');
+if (!found) return new Response('Not found', { status: 404 });
+const { site, hosts } = found;
+const here = `/dashboard/extensions/gladnod/sites/${site.id}/banner`;
+const denied = forbidPost(Astro.request, p);
+if (denied) return denied;
+
+let problem: { text: string; reconnect: boolean } | null = null;
+let config: BannerConfig | null = null;
+let noBanner = false;
+
+try {
+  const banner = bannerOf((await p.client.account()).sites, hosts);
+  if (!banner) {
+    noBanner = true;
+  } else if (Astro.request.method === 'POST') {
+    const current = (await p.client.site(banner.key)).config;
+    await p.client.saveBanner(banner.key, configFromForm(await Astro.request.formData(), current));
+    return Astro.redirect(`${here}?saved=1`, 303);
+  } else {
+    config = (await p.client.site(banner.key)).config;
+  }
+} catch (e) {
+  problem = problemText(e);
+}
+
+const c = config;
+const en = c?.texts?.en ?? {};
+const field =
+  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none';
+const sel = 'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none';
+const check = 'flex min-h-11 items-start gap-3';
+---
+
+<Dash
+  title="Gladnod banner"
+  eyebrow={p.account.email}
+  heading="<em>Gladnod</em> cookie banners."
+  signedIn
+  tab="extensions"
+>
+  <section class="wrap py-10 md:py-16">
+    <GladnodNav siteId={site.id} name={site.name} current="banner" />
+    {Astro.url.searchParams.get('saved') && (
+      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        Saved and published. Visitors get the new banner within a few minutes.
+      </p>
+    )}
+    {problem && (
+      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {problem.text}
+        {problem.reconnect && (
+          <a class="underline" href={p.connectPath}>
+            {' '}
+            Open the connection.
+          </a>
+        )}
+      </p>
+    )}
+    {noBanner && (
+      <p class="mt-10 max-w-[60ch] text-ink-soft">
+        This site has no banner yet.{' '}
+        <a class="underline" href={`/dashboard/extensions/gladnod/sites/${site.id}`}>
+          Add it first.
+        </a>
+      </p>
+    )}
+    {c && (
+      <div class="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <form method="post" class="grid min-w-0 gap-8">
+          <fieldset class="grid gap-6 sm:grid-cols-2">
+            <legend class="eyebrow mb-2">Who sees what</legend>
+            <label class="block">
+              <span class="eyebrow">Region</span>
+              <select name="mode" class={sel}>
+                <option value="auto" selected={c.mode === 'auto'}>
+                  Automatic by visitor location
+                </option>
+                <option value="optin" selected={c.mode === 'optin'}>
+                  Ask first everywhere (EU, UK style)
+                </option>
+                <option value="optout" selected={c.mode === 'optout'}>
+                  Notice, with opt-out (US style)
+                </option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Outside Europe and the Americas</span>
+              <select name="elsewhere" class={sel}>
+                <option value="notice" selected={c.elsewhere === 'notice'}>
+                  Show a notice
+                </option>
+                <option value="none" selected={c.elsewhere === 'none'}>
+                  Show nothing
+                </option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Language</span>
+              <select name="lang" class={sel}>
+                <option value="auto" selected={c.lang === 'auto'}>
+                  Visitor's browser language
+                </option>
+                {LANGS.map(([code, name]) => (
+                  <option value={code} selected={c.lang === code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Ask again after (days)</span>
+              <input
+                name="expiryDays"
+                type="number"
+                min="30"
+                max="395"
+                value={c.expiryDays}
+                class={field}
+              />
+            </label>
+          </fieldset>
+
+          <fieldset class="grid gap-3">
+            <legend class="eyebrow mb-2">Cookie categories visitors can choose</legend>
+            <label class={check}>
+              <input
+                type="checkbox"
+                name="cat_preferences"
+                checked={c.categories.preferences}
+                class="mt-1.5"
+              />{' '}
+              <span>Preferences</span>
+            </label>
+            <label class={check}>
+              <input
+                type="checkbox"
+                name="cat_analytics"
+                checked={c.categories.analytics}
+                class="mt-1.5"
+              />{' '}
+              <span>Analytics</span>
+            </label>
+            <label class={check}>
+              <input
+                type="checkbox"
+                name="cat_marketing"
+                checked={c.categories.marketing}
+                class="mt-1.5"
+              />{' '}
+              <span>Marketing</span>
+            </label>
+            <p class="text-sm text-ink-soft">
+              Necessary cookies are always listed and cannot be switched off.
+            </p>
+          </fieldset>
+
+          <fieldset class="grid gap-6 sm:grid-cols-2">
+            <legend class="eyebrow mb-2">Look</legend>
+            <label class="block">
+              <span class="eyebrow">Layout</span>
+              <select name="layout" class={sel}>
+                <option value="box" selected={c.layout === 'box'}>
+                  Box in a corner
+                </option>
+                <option value="bar" selected={c.layout === 'bar'}>
+                  Bar along the bottom
+                </option>
+                <option value="modal" selected={c.layout === 'modal'}>
+                  Centred window
+                </option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Side</span>
+              <select name="position" class={sel}>
+                <option value="left" selected={c.position === 'left'}>
+                  Left
+                </option>
+                <option value="right" selected={c.position === 'right'}>
+                  Right
+                </option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Theme</span>
+              <select name="theme" class={sel}>
+                <option value="light" selected={c.theme === 'light'}>
+                  Light
+                </option>
+                <option value="dark" selected={c.theme === 'dark'}>
+                  Dark
+                </option>
+                <option value="yolk" selected={c.theme === 'yolk'}>
+                  Warm yellow
+                </option>
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Accent colour</span>
+              <input
+                name="accent"
+                type="text"
+                value={c.accent}
+                pattern="#[0-9A-Fa-f]{6}"
+                maxlength="7"
+                class={`${field} font-mono`}
+              />
+            </label>
+            <label class="block sm:col-span-2">
+              <span class="eyebrow">Rounded corners ({c.radius}px)</span>
+              <input
+                name="radius"
+                type="range"
+                min="0"
+                max="28"
+                value={c.radius}
+                class="mt-3 w-full"
+              />
+            </label>
+          </fieldset>
+
+          <fieldset class="grid gap-6">
+            <legend class="eyebrow mb-2">Words (English)</legend>
+            <label class="block">
+              <span class="eyebrow">Title</span>
+              <input
+                name="title"
+                maxlength="80"
+                value={en.title ?? ''}
+                placeholder="We use cookies"
+                class={field}
+              />
+            </label>
+            <label class="block">
+              <span class="eyebrow">Text</span>
+              <textarea
+                name="body"
+                rows="3"
+                maxlength="600"
+                class="mt-2 w-full min-w-0 border border-ink bg-transparent p-3 text-lg outline-none"
+                placeholder="Leave empty to use Gladnod's wording, translated for your visitors."
+              >{en.body ?? ''}</textarea>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Privacy policy link</span>
+              <input
+                name="policyUrl"
+                type="url"
+                maxlength="300"
+                value={c.policyUrl}
+                placeholder="https://"
+                class={field}
+              />
+            </label>
+          </fieldset>
+
+          <fieldset class="grid gap-3">
+            <legend class="eyebrow mb-2">Behaviour</legend>
+            <label class={check}>
+              <input type="checkbox" name="block" checked={c.block} class="mt-1.5" />{' '}
+              <span>Hold known trackers until the visitor agrees</span>
+            </label>
+            <label class={check}>
+              <input type="checkbox" name="gcm" checked={c.gcm} class="mt-1.5" />{' '}
+              <span>Google Consent Mode v2</span>
+            </label>
+            <label class={check}>
+              <input type="checkbox" name="gpc" checked={c.gpc} class="mt-1.5" />{' '}
+              <span>Respect Global Privacy Control</span>
+            </label>
+            <label class={check}>
+              <input type="checkbox" name="reopen" checked={c.reopen} class="mt-1.5" />{' '}
+              <span>Let visitors change their mind later</span>
+            </label>
+            <label class={check}>
+              <input type="checkbox" name="icon" checked={c.icon} class="mt-1.5" />{' '}
+              <span>Show the small settings button</span>
+            </label>
+          </fieldset>
+
+          <div class="flex flex-wrap gap-3">
+            <button type="submit" class="btn btn-solid">
+              Save and publish <span class="arrow">→</span>
+            </button>
+          </div>
+        </form>
+
+        <aside aria-label="Preview" class="min-w-0">
+          <p class="eyebrow">Preview (saved version)</p>
+          <div
+            class="mt-3 grid min-h-[22rem] place-items-end border border-rule bg-paper-deep/60 p-4"
+            style={previewStyle(c).stage}
+          >
+            <div style={previewStyle(c).card} class="w-full max-w-[22rem]">
+              <p style={previewStyle(c).title}>{en.title || 'We use cookies'}</p>
+              <p style={previewStyle(c).body}>
+                {en.body ||
+                  'We use cookies to make the site work and, with your permission, to understand how it is used.'}
+              </p>
+              <p style={previewStyle(c).buttons}>
+                <span style={previewStyle(c).primary}>Accept all</span>
+                <span style={previewStyle(c).secondary}>Reject all</span>
+                <span style={previewStyle(c).secondary}>Choose</span>
+              </p>
+            </div>
+          </div>
+          <p class="mt-3 text-xs text-ink-soft">
+            A sketch of the colours, corners and wording. The real banner follows your site's fonts
+            and screen size.
+          </p>
+        </aside>
+      </div>
+    )}
+  </section>
+</Dash>

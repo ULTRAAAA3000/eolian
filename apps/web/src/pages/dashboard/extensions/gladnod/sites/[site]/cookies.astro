@@ -1,0 +1,262 @@
+---
+import Dash from '../../../../../../layouts/Dash.astro';
+import GladnodNav from '../../../../../../components/GladnodNav.astro';
+import {
+  forbidPost,
+  openGladnod,
+  problemText,
+  siteOf,
+} from '../../../../../../lib/extensions/gladnod/page';
+import { bannerOf } from '../../../../../../lib/extensions/gladnod/sites';
+import { CATEGORIES } from '../../../../../../lib/extensions/gladnod/cookies';
+import type { Cookie } from '../../../../../../lib/extensions/gladnod/client';
+
+export const prerender = false;
+
+const p = await openGladnod(Astro.request);
+if (p instanceof Response) return p;
+const found = await siteOf(p, Astro.params.site ?? '');
+if (!found) return new Response('Not found', { status: 404 });
+const { site, hosts } = found;
+const here = `/dashboard/extensions/gladnod/sites/${site.id}/cookies`;
+const denied = forbidPost(Astro.request, p);
+if (denied) return denied;
+
+let problem: { text: string; reconnect: boolean } | null = null;
+let noBanner = false;
+let cookies: Cookie[] = [];
+let scan: Awaited<ReturnType<typeof p.client.cookies>>['scan'] = null;
+let notice: string | null = null;
+
+try {
+  const banner = bannerOf((await p.client.account()).sites, hosts);
+  if (!banner) {
+    noBanner = true;
+  } else {
+    if (Astro.request.method === 'POST') {
+      const f = await Astro.request.formData();
+      const action = String(f.get('action') ?? '');
+      const str = (k: string, max: number) =>
+        String(f.get(k) ?? '')
+          .trim()
+          .slice(0, max);
+      const category = CATEGORIES.some(([c]) => c === str('category', 20))
+        ? str('category', 20)
+        : 'unknown';
+      if (action === 'scan') {
+        const r = await p.client.scan(banner.key);
+        return Astro.redirect(
+          `${here}?scanned=${r.ok ? (r.result?.cookies.length ?? 0) : 'failed'}`,
+          303,
+        );
+      }
+      if (action === 'save') {
+        await p.client.saveCookie(banner.key, {
+          name: str('name', 100),
+          category,
+          vendor: str('vendor', 60),
+          purpose: str('purpose', 200),
+          duration: str('duration', 40),
+        });
+        return Astro.redirect(`${here}?saved=1`, 303);
+      }
+      if (action === 'delete') {
+        await p.client.deleteCookie(banner.key, str('name', 100));
+        return Astro.redirect(`${here}?deleted=1`, 303);
+      }
+      return Astro.redirect(here, 303);
+    }
+    const r = await p.client.cookies(banner.key);
+    cookies = r.cookies;
+    scan = r.scan;
+  }
+} catch (e) {
+  problem = problemText(e);
+}
+
+const q = Astro.url.searchParams;
+if (q.get('scanned') === 'failed')
+  problem = {
+    text: 'The scan could not finish. Check that the site is online and try again.',
+    reconnect: false,
+  };
+else if (q.get('scanned'))
+  notice = `Scan finished: ${q.get('scanned')} cookies found. The banner lists them now.`;
+else if (q.get('saved')) notice = 'Cookie saved. The banner lists it now.';
+else if (q.get('deleted')) notice = 'Cookie removed from the list.';
+
+const result = scan?.result ?? null;
+const input =
+  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-base outline-none';
+const label = Object.fromEntries(CATEGORIES);
+---
+
+<Dash
+  title="Gladnod cookies"
+  eyebrow={p.account.email}
+  heading="<em>Gladnod</em> cookie banners."
+  signedIn
+  tab="extensions"
+>
+  <section class="wrap py-10 md:py-16">
+    <GladnodNav siteId={site.id} name={site.name} current="cookies" />
+    {notice && (
+      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        {notice}
+      </p>
+    )}
+    {problem && (
+      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {problem.text}
+        {problem.reconnect && (
+          <a class="underline" href={p.connectPath}>
+            {' '}
+            Open the connection.
+          </a>
+        )}
+      </p>
+    )}
+    {noBanner && (
+      <p class="mt-10 max-w-[60ch] text-ink-soft">
+        This site has no banner yet.{' '}
+        <a class="underline" href={`/dashboard/extensions/gladnod/sites/${site.id}`}>
+          Add it first.
+        </a>
+      </p>
+    )}
+
+    {!noBanner && !problem && (
+      <div class="mt-10 grid gap-12">
+        <div class="max-w-[60ch]">
+          <h3 class="display text-3xl">Scan the site</h3>
+          <p class="mt-4 text-ink-soft">
+            Gladnod reads your pages, recognises trackers and the cookies they set, and puts them in
+            the right category on the banner. Run it again after you add a new tool.
+          </p>
+          <form method="post" class="mt-6">
+            <input type="hidden" name="action" value="scan" />
+            <button type="submit" class="btn btn-solid">
+              Scan now <span class="arrow">→</span>
+            </button>
+          </form>
+          {scan && (
+            <p class="mt-4 text-sm text-ink-soft">
+              Last scan {new Date(scan.finished_at).toISOString().slice(0, 16).replace('T', ' ')}{' '}
+              UTC,
+              {scan.pages} pages{scan.status === 'failed' ? ', it did not finish' : ''}.
+              {result?.vendors.length
+                ? ` Found: ${result.vendors.map((v) => v.name).join(', ')}.`
+                : ''}
+            </p>
+          )}
+          {result?.unreadable && (
+            <p class="mt-3 text-sm text-warn">
+              Some pages could not be read (a firewall or bot protection stood in the way), so the
+              list may be incomplete.
+            </p>
+          )}
+          {result?.warnings?.map((w) => (
+            <p class="mt-2 text-sm text-ink-soft">{w}</p>
+          ))}
+        </div>
+
+        <div>
+          <h3 class="display text-3xl">Cookies on the banner</h3>
+          {cookies.length === 0 ? (
+            <p class="mt-4 max-w-[60ch] text-ink-soft">None yet. Run a scan, or add one below.</p>
+          ) : (
+            <div class="mt-6 overflow-x-auto border border-ink">
+              <table class="w-full min-w-[40rem] text-left text-sm">
+                <thead class="bg-paper-deep/60">
+                  <tr class="font-mono text-xs uppercase tracking-[0.12em]">
+                    <th class="p-3">Name</th>
+                    <th class="p-3">Category</th>
+                    <th class="p-3">Vendor</th>
+                    <th class="p-3">Lasts</th>
+                    <th class="p-3">
+                      <span class="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cookies.map((c) => (
+                    <tr class="border-t border-rule align-top">
+                      <td class="break-all p-3 font-mono">{c.name}</td>
+                      <td class:list={['p-3', c.category === 'unknown' ? 'text-warn' : '']}>
+                        {label[c.category] ?? c.category}
+                      </td>
+                      <td class="p-3">{c.vendor ?? ''}</td>
+                      <td class="p-3">{c.duration ?? ''}</td>
+                      <td class="p-3 text-right">
+                        <form method="post">
+                          <input type="hidden" name="action" value="delete" />
+                          <input type="hidden" name="name" value={c.name} />
+                          <button
+                            type="submit"
+                            class="underline text-bad"
+                            aria-label={`Remove ${c.name}`}
+                          >
+                            Remove
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {cookies.some((c) => c.category === 'unknown') && (
+            <p class="mt-3 max-w-[60ch] text-sm text-warn">
+              Cookies marked “Unknown” are not blocked or explained to visitors. Give them a
+              category below.
+            </p>
+          )}
+        </div>
+
+        <div class="max-w-[60ch]">
+          <h3 class="display text-3xl">Add or change a cookie</h3>
+          <p class="mt-2 text-sm text-ink-soft">Use a name that exists to change its category.</p>
+          <form method="post" class="mt-4 grid gap-5 sm:grid-cols-2">
+            <input type="hidden" name="action" value="save" />
+            <label class="block">
+              <span class="eyebrow">Cookie name</span>
+              <input
+                name="name"
+                required
+                maxlength="100"
+                placeholder="_ga"
+                class={`${input} font-mono`}
+              />
+            </label>
+            <label class="block">
+              <span class="eyebrow">Category</span>
+              <select name="category" class={input}>
+                {CATEGORIES.map(([id, name]) => (
+                  <option value={id}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <label class="block">
+              <span class="eyebrow">Vendor</span>
+              <input name="vendor" maxlength="60" placeholder="Google" class={input} />
+            </label>
+            <label class="block">
+              <span class="eyebrow">Lasts</span>
+              <input name="duration" maxlength="40" placeholder="2 years" class={input} />
+            </label>
+            <label class="block sm:col-span-2">
+              <span class="eyebrow">What it is for</span>
+              <input name="purpose" maxlength="200" class={input} />
+            </label>
+            <div class="sm:col-span-2">
+              <button type="submit" class="btn btn-line">
+                Save cookie
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    )}
+  </section>
+</Dash>

@@ -112,8 +112,26 @@ export async function connectWithKey(
   }
 }
 
-export const disconnect = (d: ExtensionDeps, def: ExtensionDef, account: Account) =>
-  d.core.removeExtensionConnection(account.id, def.id);
+export async function disconnect(
+  d: ExtensionDeps,
+  def: ExtensionDef,
+  account: Account,
+): Promise<boolean> {
+  if (def.onDisconnect) {
+    const have = await getSecret(d, account.id, def.id).catch(() => null);
+    if (have) {
+      await def
+        .onDisconnect({
+          secret: have.secret,
+          accountId: account.id,
+          core: d.core,
+          fetch: d.fetch ?? fetch,
+        })
+        .catch(() => undefined);
+    }
+  }
+  return d.core.removeExtensionConnection(account.id, def.id);
+}
 
 /**
  * For extension screens: the plain secret of a connected extension, or null when the person has

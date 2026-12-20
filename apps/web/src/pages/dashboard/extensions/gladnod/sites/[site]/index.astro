@@ -1,0 +1,194 @@
+---
+import Dash from '../../../../../../layouts/Dash.astro';
+import GladnodNav from '../../../../../../components/GladnodNav.astro';
+import {
+  forbidPost,
+  openGladnod,
+  problemText,
+  siteOf,
+} from '../../../../../../lib/extensions/gladnod/page';
+import {
+  addBanner,
+  bannerOf,
+  ensureScript,
+  removeBanner,
+  syncDomains,
+} from '../../../../../../lib/extensions/gladnod/sites';
+import type { GladnodSite, SiteStatus } from '../../../../../../lib/extensions/gladnod/client';
+
+export const prerender = false;
+
+const p = await openGladnod(Astro.request);
+if (p instanceof Response) return p;
+const found = await siteOf(p, Astro.params.site ?? '');
+if (!found) return new Response('Not found', { status: 404 });
+const { site, hosts } = found;
+const here = `/dashboard/extensions/gladnod/sites/${site.id}`;
+const denied = forbidPost(Astro.request, p);
+if (denied) return denied;
+
+let problem: { text: string; reconnect: boolean } | null = null;
+let banner: GladnodSite | null = null;
+let status: SiteStatus | null = null;
+
+try {
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData();
+    const action = String(form.get('action') ?? '');
+    if (action === 'add') {
+      await addBanner({ core: p.core, client: p.client }, site, hosts);
+      return Astro.redirect(`${here}?done=added`, 303);
+    }
+    const current = bannerOf((await p.client.account()).sites, hosts);
+    if (action === 'remove' && current) {
+      await removeBanner({ core: p.core, client: p.client }, site, current.key);
+      return Astro.redirect(`${here}?done=removed`, 303);
+    }
+    if (action === 'reconsent' && current) {
+      await p.client.reconsent(current.key);
+      return Astro.redirect(`${here}?done=reconsent`, 303);
+    }
+    return Astro.redirect(here, 303);
+  }
+  banner = bannerOf((await p.client.account()).sites, hosts);
+  if (banner) {
+    await ensureScript(p.core, site, banner);
+    await syncDomains(p.client, banner, hosts);
+    status = await p.client.site(banner.key);
+  }
+} catch (e) {
+  problem = problemText(e);
+}
+
+const done = Astro.url.searchParams.get('done');
+const notice =
+  done === 'added'
+    ? 'The banner is added. Eolian now puts the script on every page of this site.'
+    : done === 'removed'
+      ? 'The banner is removed from this site. It stays in your Gladnod account.'
+      : done === 'reconsent'
+        ? 'Visitors will be asked again on their next visit.'
+        : null;
+const c = status?.connection;
+const week = status?.week.cur;
+const input = 'btn btn-line';
+---
+
+<Dash
+  title="Gladnod"
+  eyebrow={p.account.email}
+  heading="<em>Gladnod</em> cookie banners."
+  signedIn
+  tab="extensions"
+>
+  <section class="wrap py-10 md:py-16">
+    <GladnodNav siteId={site.id} name={site.name} current="overview" />
+    {notice && (
+      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        {notice}
+      </p>
+    )}
+    {problem && (
+      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {problem.text}
+        {problem.reconnect && (
+          <a class="underline" href={p.connectPath}>
+            {' '}
+            Open the connection.
+          </a>
+        )}
+      </p>
+    )}
+
+    {!banner && !problem && (
+      <div class="mt-10 max-w-[60ch]">
+        <h3 class="display text-3xl">No banner yet</h3>
+        {hosts.primary ? (
+          <>
+            <p class="mt-4 text-ink-soft">
+              Gladnod will create a banner for{' '}
+              <span class="break-all font-mono">{hosts.primary}</span>
+              in your account. Eolian adds the script to every page, nothing to copy.
+            </p>
+            <form method="post" class="mt-6">
+              <input type="hidden" name="action" value="add" />
+              <button type="submit" class="btn btn-solid">
+                Add the banner <span class="arrow">→</span>
+              </button>
+            </form>
+          </>
+        ) : (
+          <p class="mt-4 text-ink-soft">
+            This server has no sites domain yet, so sites cannot have their own banner.
+          </p>
+        )}
+      </div>
+    )}
+
+    {banner && status && c && (
+      <div class="mt-10 grid gap-12 md:grid-cols-2">
+        <div class="max-w-[52ch]">
+          <h3 class="display text-3xl">Status</h3>
+          <p
+            class:list={[
+              'mt-4 border px-4 py-3 text-sm',
+              c.state === 'working'
+                ? 'border-ok text-ok'
+                : c.state === 'blocked' || c.state === 'broken'
+                  ? 'border-warn text-warn'
+                  : 'border-rule text-ink-soft',
+            ]}
+          >
+            {c.summary}
+          </p>
+          {c.fix && <p class="mt-3 text-sm text-ink-soft">{c.fix}</p>}
+          <dl class="mt-6 grid grid-cols-3 gap-4 text-center">
+            <div class="border border-rule p-3">
+              <dt class="eyebrow">Accepted</dt>
+              <dd class="display text-3xl">{week?.all ?? 0}</dd>
+            </div>
+            <div class="border border-rule p-3">
+              <dt class="eyebrow">Chose some</dt>
+              <dd class="display text-3xl">{week?.custom ?? 0}</dd>
+            </div>
+            <div class="border border-rule p-3">
+              <dt class="eyebrow">Rejected</dt>
+              <dd class="display text-3xl">{week?.none ?? 0}</dd>
+            </div>
+          </dl>
+          <p class="mt-2 text-xs text-ink-soft">Answers from visitors in the last 7 days.</p>
+        </div>
+        <div class="max-w-[52ch]">
+          <h3 class="display text-3xl">On your pages</h3>
+          <p class="mt-4 text-ink-soft">
+            Eolian adds <span class="break-all font-mono text-sm">{banner.scriptUrl}</span> first in
+            the head of every page of this site. It follows the site through edits and rollbacks,
+            and goes away if you remove the banner or disconnect Gladnod.
+          </p>
+          <p class="mt-4 text-ink-soft">
+            Which visitors see it, and on which pages, you decide in Gladnod.
+          </p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a class="btn btn-solid" href={banner.settingsUrl} target="_blank" rel="noopener">
+              Placement in Gladnod <span class="arrow">↗</span>
+            </a>
+            <a class={input} href={`${here}/banner`}>
+              Design the banner
+            </a>
+            <a class={input} href={`${here}/cookies`}>
+              Cookies
+            </a>
+          </div>
+          <form method="post" class="mt-10 flex flex-wrap gap-3">
+            <button type="submit" name="action" value="reconsent" class="btn btn-line">
+              Ask visitors again
+            </button>
+            <button type="submit" name="action" value="remove" class="btn btn-line text-bad">
+              Remove the banner
+            </button>
+          </form>
+        </div>
+      </div>
+    )}
+  </section>
+</Dash>
