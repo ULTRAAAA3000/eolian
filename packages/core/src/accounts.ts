@@ -68,6 +68,15 @@ export function createAccounts(
       throw new CoreError('invalid', 'A Google account id and a valid email are required.');
     }
     const now = rt.now();
+    // The same (verified) email may already have a password account: attach Google to it.
+    await db
+      .prepare(
+        `UPDATE accounts SET google_sub = ?1, name = CASE WHEN name = '' THEN ?3 ELSE name END
+         WHERE email = ?2 AND google_sub LIKE 'pw:%'
+           AND NOT EXISTS (SELECT 1 FROM accounts WHERE google_sub = ?1)`,
+      )
+      .bind(input.googleSub, email, (input.name ?? '').slice(0, 120))
+      .run();
     await db
       .prepare(
         `INSERT INTO accounts (id, email, google_sub, name, created_at, last_login_at)
@@ -104,6 +113,18 @@ export function createAccounts(
       .bind(await hashOf(token), rt.now())
       .first<AccountRow>();
     return row ? toAccount(row) : null;
+  }
+
+  /** Signs an account out everywhere, optionally keeping the session behind `exceptToken`. */
+  async function deleteSessionsOf(accountId: string, exceptToken?: string): Promise<void> {
+    if (exceptToken) {
+      await db
+        .prepare(`DELETE FROM sessions WHERE account_id = ? AND id != ?`)
+        .bind(accountId, await hashOf(exceptToken))
+        .run();
+    } else {
+      await db.prepare(`DELETE FROM sessions WHERE account_id = ?`).bind(accountId).run();
+    }
   }
 
   async function deleteSession(token: string): Promise<void> {
@@ -235,6 +256,7 @@ export function createAccounts(
     createSession,
     accountForSession,
     deleteSession,
+    deleteSessionsOf,
     createClaimCode,
     peekClaimCode,
     claimSite,

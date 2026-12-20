@@ -46,6 +46,15 @@ import Page from '../layouts/Page.astro';
           account, sites, versions, form messages and agent access immediately and for good.
         </li>
         <li>
+          <strong>Email and password sign-in.</strong> If you register with an email and password we
+          store your email address and a salted hash of the password (never the password itself),
+          and short-lived links we email you. To protect sign-in we keep counters of recent attempts
+          under one-way hashes of your email and IP address for at most 24 hours. The sign-up,
+          sign-in and reset forms use Cloudflare Turnstile to tell people from bots; it receives
+          your IP address and browser signals for that check. Legal basis: performing the service
+          (art. 6(1)(b)) and security (art. 6(1)(f)).
+        </li>
+        <li>
           <strong>Server logs.</strong> Our hosting provider may keep technical logs such as IP
           address and request time for security.
         </li>

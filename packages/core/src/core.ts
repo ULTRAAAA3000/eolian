@@ -5,6 +5,7 @@ import { createDomains } from './domains';
 import { createForms } from './forms';
 import { deleteAccountData } from './maintenance';
 import { createOAuth } from './oauth';
+import { createPasswords } from './passwords';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
 import { validatePath, contentTypeOf } from './paths';
@@ -734,9 +735,11 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
   }
 
   const accounts = createAccounts(db, rt, getSite);
+  const passwords = createPasswords(db, rt, accounts);
 
   return {
     ...accounts,
+    ...passwords,
     ...createOAuth(db, rt),
     ...createForms(db, rt),
     ...createDomains(db, rt),

@@ -39,6 +39,12 @@ const left = site?.expiresAt
           >
             Continue with Google
           </a>
+          <a
+            href={`/signin?claim=${encodeURIComponent(code)}`}
+            class="ml-4 text-sm underline underline-offset-2"
+          >
+            or use email and password
+          </a>
         </div>
         <p class="mt-6 text-sm text-ink-soft">
           Your agent keeps working on the site after you claim it. You can revoke its access later.

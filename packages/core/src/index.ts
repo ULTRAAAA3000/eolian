@@ -22,6 +22,7 @@ export {
   deleteAccountData,
   deleteSiteData,
   collectOrphanBlobs,
+  purgeAuthData,
 } from './maintenance';
 export type { LiveResponse, VerifyDeps, VerifyResult } from './maintenance';
 export { resolveRef } from './checks';
@@ -35,3 +36,4 @@ export { readTar, writeTar } from './archive';
 export type { ReadResult, TarLimits } from './archive';
 export { normalizeHostname, MAX_DOMAINS_PER_SITE } from './domains';
 export type { CustomDomain, DomainStatus } from './domains';
+export { validatePassword, normalizeEmail, hashPassword, verifyPassword } from './passwords';
