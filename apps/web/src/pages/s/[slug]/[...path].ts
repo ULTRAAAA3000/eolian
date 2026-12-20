@@ -1,0 +1,43 @@
+import type { APIRoute } from 'astro';
+import { getCms } from '../../../lib/cms/runtime';
+
+export const prerender = false;
+
+/**
+ * Temporary live view of published sites at /s/<slug>/...
+ *
+ * User content must not live on the main domain long term (docs/core-architecture.md, section 2).
+ * Until the serve Worker and the sites domain exist (stage 2.2) this route shows published
+ * versions only, in a CSP sandbox (opaque origin: scripts cannot touch eolian.app), unindexed.
+ * Root-relative links ("/about") inside a site point at eolian.app, not the site; use relative ones.
+ */
+export const GET: APIRoute = async ({ params, request }) => {
+  const url = new URL(request.url);
+  // Relative links only work from a folder URL.
+  if (!params.path && !url.pathname.endsWith('/')) {
+    return Response.redirect(`${url.origin}${url.pathname}/${url.search}`, 308);
+  }
+  const cms = await getCms();
+  if (!cms) return new Response('Not found', { status: 404 });
+  const site = await cms.core.getSiteBySlug(params.slug ?? '');
+  if (!site || site.status === 'suspended' || !site.liveCommitId) {
+    return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
+  }
+  if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
+    return new Response('This unclaimed site has expired.', {
+      status: 410,
+      headers: { 'cache-control': 'no-store' },
+    });
+  }
+  const res = await cms.core.serve(site.id, `/${params.path ?? ''}`, {
+    ifNoneMatch: request.headers.get('if-none-match'),
+  });
+  return new Response(res.body as BodyInit | null, {
+    status: res.status,
+    headers: {
+      ...res.headers,
+      'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups',
+      'x-robots-tag': 'noindex, nofollow',
+    },
+  });
+};

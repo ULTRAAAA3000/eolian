@@ -52,6 +52,20 @@ const TOOLS = [
   },
 ] as const;
 
+/** Extra tools mounted next to Doctor on the same endpoint (one connector for Claude Free). */
+export interface McpExtension {
+  tools: readonly Record<string, unknown>[];
+  instructions?: string;
+  call(
+    name: string,
+    args: Record<string, unknown>,
+    request: Request,
+    client: string,
+  ): Promise<unknown>;
+}
+
+const MAX_BODY = 1_000_000;
+
 interface RpcRequest {
   jsonrpc?: string;
   id?: string | number | null;
@@ -124,7 +138,13 @@ async function callTool(
   return null;
 }
 
-async function handleMessage(msg: RpcRequest, client: string, deps: DoctorDeps) {
+async function handleMessage(
+  msg: RpcRequest,
+  client: string,
+  deps: DoctorDeps,
+  request: Request,
+  ext?: McpExtension,
+) {
   if (msg?.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
     return err(msg?.id, -32600, 'Invalid Request');
   }
@@ -138,15 +158,21 @@ async function handleMessage(msg: RpcRequest, client: string, deps: DoctorDeps) 
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          'Eolian Site Doctor diagnoses domain and website problems. Start with doctor_check, apply the steps from doctor_fix_plan, then confirm with doctor_recheck.',
+          'Eolian Site Doctor diagnoses domain and website problems. Start with doctor_check, apply the steps from doctor_fix_plan, then confirm with doctor_recheck.' +
+          (ext?.instructions ? ` ${ext.instructions}` : ''),
       });
     }
     case 'ping':
       return ok(msg.id, {});
     case 'tools/list':
-      return ok(msg.id, { tools: TOOLS });
+      return ok(msg.id, { tools: [...TOOLS, ...(ext?.tools ?? [])] });
     case 'tools/call': {
       const name = String(msg.params?.name ?? '');
+      const own = ext?.tools.some((t) => t.name === name);
+      if (own) {
+        const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
+        return ok(msg.id, await ext!.call(name, args, request, client));
+      }
       if (!TOOLS.some((t) => t.name === name)) return err(msg.id, -32602, `Unknown tool: ${name}`);
       const result = await callTool(
         name,
@@ -162,7 +188,11 @@ async function handleMessage(msg: RpcRequest, client: string, deps: DoctorDeps) 
   }
 }
 
-export async function handleMcpRequest(request: Request, deps: DoctorDeps): Promise<Response> {
+export async function handleMcpRequest(
+  request: Request,
+  deps: DoctorDeps,
+  ext?: McpExtension,
+): Promise<Response> {
   if (request.method === 'OPTIONS')
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== 'POST') {
@@ -174,12 +204,12 @@ export async function handleMcpRequest(request: Request, deps: DoctorDeps): Prom
   }
 
   const length = Number(request.headers.get('content-length') ?? 0);
-  if (length > 16_384) return json(err(null, -32600, 'Request too large'), 413);
+  if (length > MAX_BODY) return json(err(null, -32600, 'Request too large'), 413);
 
   let payload: unknown;
   try {
     const text = await request.text();
-    if (text.length > 16_384) return json(err(null, -32600, 'Request too large'), 413);
+    if (text.length > MAX_BODY) return json(err(null, -32600, 'Request too large'), 413);
     payload = JSON.parse(text);
   } catch {
     return json(err(null, -32700, 'Parse error'), 400);
@@ -192,9 +222,9 @@ export async function handleMcpRequest(request: Request, deps: DoctorDeps): Prom
     return json(err(null, -32600, 'Invalid batch size'), 400);
   }
 
-  const responses = (await Promise.all(messages.map((m) => handleMessage(m, client, deps)))).filter(
-    (r) => r !== null,
-  );
+  const responses = (
+    await Promise.all(messages.map((m) => handleMessage(m, client, deps, request, ext)))
+  ).filter((r) => r !== null);
   if (responses.length === 0) return new Response(null, { status: 202, headers: CORS_HEADERS });
   return json(batch ? responses : responses[0]);
 }

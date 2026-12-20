@@ -127,6 +127,61 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     await db.prepare(`UPDATE sites SET brief = ? WHERE id = ?`).bind(brief, siteId).run();
   }
 
+  // ---- site tokens --------------------------------------------------------------------------
+
+  const TOKEN_PREFIX = 'eol_';
+
+  /** Mint a token for a site. The raw value is returned once and never stored. */
+  async function issueSiteToken(siteId: string, label = ''): Promise<string> {
+    await getSite(siteId);
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    const token =
+      TOKEN_PREFIX +
+      btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    await db
+      .prepare(
+        `INSERT INTO site_tokens (id, site_id, token_hash, label, created_at) VALUES (?,?,?,?,?)`,
+      )
+      .bind(
+        rt.id('tok'),
+        siteId,
+        await sha256Hex(new TextEncoder().encode(token)),
+        label.slice(0, 80),
+        rt.now(),
+      )
+      .run();
+    return token;
+  }
+
+  /** The site a token authorises, or null for unknown/revoked tokens and suspended sites. */
+  async function siteForToken(token: string): Promise<Site | null> {
+    if (typeof token !== 'string' || !token.startsWith(TOKEN_PREFIX) || token.length > 100)
+      return null;
+    const hash = await sha256Hex(new TextEncoder().encode(token));
+    const row = await db
+      .prepare(
+        `SELECT s.* FROM site_tokens t JOIN sites s ON s.id = t.site_id
+         WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
+      )
+      .bind(hash)
+      .first<SiteRow>();
+    if (!row || row.status === 'suspended') return null;
+    // Anonymous sites stop working once expired (cleanup removes them later).
+    if (row.expires_at !== null && row.expires_at <= rt.now()) return null;
+    return toSite(row);
+  }
+
+  async function revokeSiteTokens(siteId: string): Promise<void> {
+    await db
+      .prepare(`UPDATE site_tokens SET revoked_at = ? WHERE site_id = ? AND revoked_at IS NULL`)
+      .bind(rt.now(), siteId)
+      .run();
+  }
+
   // ---- manifests ----------------------------------------------------------------------------
 
   /** SQL producing (path, blob_hash, size) of the draft overlay applied on its base commit. */
@@ -620,6 +675,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     getSite,
     getSiteBySlug,
     setBrief,
+    issueSiteToken,
+    siteForToken,
+    revokeSiteTokens,
     listFiles,
     readFile,
     writeDraft,

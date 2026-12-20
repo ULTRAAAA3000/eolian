@@ -35,6 +35,9 @@ importers:
       '@astrojs/cloudflare':
         specifier: ^15.0.0
         version: 15.0.0(@types/node@26.6.12)(astro@7.5.2(@types/node@26.6.12)(@typescript-eslint/types@8.76.0)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(esbuild@0.28.2)(jiti@2.7.0)(workerd@1.20261216.1)(yaml@2.9.1)
+      '@eolian/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@eolian/doctor':
         specifier: workspace:*
         version: link:../../packages/doctor

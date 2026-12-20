@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@astrojs/cloudflare": "^15.0.0",
+    "@eolian/core": "workspace:*",
     "@eolian/doctor": "workspace:*",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",

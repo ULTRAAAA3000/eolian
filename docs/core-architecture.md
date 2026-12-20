@@ -132,8 +132,8 @@ trusting the agent's judgment.
 
 ## 7. Authentication and multi-site
 
-Not in slice 1 (the core takes a `siteId` and trusts the caller); designed here so the interfaces
-fit.
+Stage 2.1 implements **site tokens** only (below); accounts, Google sign-in and OAuth are designed
+here so the interfaces fit.
 
 - **Accounts:** Google sign-in (spec 7.2), `accounts` table (id, email, google_sub, plan).
 - **MCP auth:** OAuth 2.1 with dynamic client registration; one token pair per client (Claude,
@@ -141,6 +141,10 @@ fit.
   Tokens are scoped to an account and, optionally, to sites. This is what implements
   `ToolContext.resolveSite`: it returns only sites the token may use, or the single site if the
   token has one.
+- **Site tokens (implemented):** `eol_...` bearer secret, 32 random bytes, only its SHA-256 stored
+  (`site_tokens`). Accepted as `Authorization: Bearer` or as the `site_token` tool argument
+  (chat connectors cannot set headers mid-conversation). Expired anonymous sites and suspended
+  sites stop resolving. Site creation is rate limited per client (5/hour; KV counters, approximate).
 - **Anonymous first publish:** `site_create` without a token mints a site with `status =
 anonymous`, a 48-hour `expires_at` and a **site token** that authorises only that site. Claiming
   it (Google sign-in) attaches `account_id`, sets `claimed` and clears the expiry. Anonymous sites

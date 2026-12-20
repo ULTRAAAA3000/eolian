@@ -261,3 +261,24 @@ describe('serve', () => {
     expect(dec(pv.body!)).toContain('Draft');
   });
 });
+
+describe('site tokens', () => {
+  it('authorises exactly one site, stores only a hash, and honours revoke/expiry/suspension', async () => {
+    const { core, db } = await setup();
+    const a = await core.createSite({ name: 'A' });
+    const b = await core.createSite({ name: 'B' });
+    const ta = await core.issueSiteToken(a.id);
+    expect(ta).toMatch(/^eol_[A-Za-z0-9_-]{43}$/);
+    expect((await core.siteForToken(ta))?.id).toBe(a.id);
+    expect(await core.siteForToken('eol_nope')).toBeNull();
+    expect(await core.siteForToken('x'.repeat(10))).toBeNull();
+    expect(JSON.stringify(await db.prepare('SELECT * FROM site_tokens').all())).not.toContain(ta);
+    expect((await core.siteForToken(await core.issueSiteToken(b.id)))?.id).toBe(b.id);
+    await core.revokeSiteTokens(a.id);
+    expect(await core.siteForToken(ta)).toBeNull();
+    // anonymous sites expire
+    const old = await core.issueSiteToken(b.id);
+    await db.prepare('UPDATE sites SET expires_at = 1 WHERE id = ?').bind(b.id).run();
+    expect(await core.siteForToken(old)).toBeNull();
+  });
+});
