@@ -26,6 +26,17 @@ if (req && !account) {
     return Astro.redirect(`/signin?next=${encodeURIComponent(next)}`);
   }
 }
+// Names are self-declared by whoever registered the client; the address is what to trust.
+const redirectTarget = req
+  ? (() => {
+      try {
+        const u = new URL(req.redirectUri);
+        return u.protocol === 'https:' || u.protocol === 'http:' ? u.host : `${u.protocol}//`;
+      } catch {
+        return '';
+      }
+    })()
+  : '';
 const sites = account ? await core.listSitesForAccount(account.id) : [];
 
 if (req && account && Astro.request.method === 'POST') {
@@ -67,6 +78,11 @@ if (req && account && Astro.request.method === 'POST') {
           <strong class="font-medium">{req.clientName}</strong> wants to read and change sites on
           your Eolian account: edit drafts, publish and restore versions. It cannot skip the safety
           checks. You can revoke access any time in your dashboard.
+        </p>
+        <p class="mt-4 text-sm text-ink-soft">
+          Anyone can register an application under any name, so check where it sends you after you
+          allow: <strong class="break-all font-medium">{redirectTarget}</strong>. Only continue if
+          you started this connection yourself.
         </p>
         <fieldset class="mt-8">
           <legend class="eyebrow">Which sites</legend>

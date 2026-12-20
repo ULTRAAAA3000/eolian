@@ -134,3 +134,36 @@ describe('CMS tools on /mcp', () => {
     expect(r.content[0].text).toContain('C-001');
   });
 });
+
+describe('security: rate limit cannot be bypassed with a JSON-RPC batch', () => {
+  it('a batch of site_create calls still stops at the limit', async () => {
+    const db = sqliteD1();
+    await applyMigrations(db);
+    const core = createCore({ db, blobs: new MemoryBlobStore() });
+    const store = new MemoryStore();
+    const ext = createCmsExtension({
+      core,
+      origin: 'https://eolian.test',
+      store,
+      createPolicy: { scope: 'c', limit: 2, windowSeconds: 3600 },
+    });
+    const batch = Array.from({ length: 10 }, (_, i) => ({
+      jsonrpc: '2.0',
+      id: i + 1,
+      method: 'tools/call',
+      params: { name: 'site_create', arguments: { name: `Spam ${i}` } },
+    }));
+    const res = await handleMcpRequest(
+      new Request('https://eolian.test/mcp', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.9' },
+        body: JSON.stringify(batch),
+      }),
+      { store },
+      ext,
+    );
+    const out = (await res.json()) as { result: { isError?: boolean } }[];
+    const created = out.filter((r) => !r.result.isError).length;
+    expect(created).toBe(2);
+  });
+});

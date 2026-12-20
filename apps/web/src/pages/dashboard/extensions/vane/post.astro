@@ -1,0 +1,289 @@
+---
+import VaneShell from '../../../../components/vane/VaneShell.astro';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
+import { groupPosts, networkLabel, toScheduledAt } from '../../../../lib/extensions/vane/format';
+import type { VaneChannel, VaneMe, VanePost } from '../../../../lib/extensions/vane/client';
+
+export const prerender = false;
+
+const ctx = await vaneContext(Astro.request);
+if (!ctx) return new Response('Not found', { status: 404 });
+if (ctx.kind === 'redirect') return Astro.redirect(ctx.to);
+const { client, account } = ctx;
+
+let error: string | null = null;
+let reconnect = false;
+const values = { content: '', mediaUrl: '', when: '', channels: new Set<string>() };
+
+const fail = (e: unknown) => {
+  const p = vaneProblem(e);
+  error = p.message;
+  reconnect = p.reconnect;
+};
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, ctx.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  try {
+    if (action === 'cancel') {
+      const ids = String(form.get('ids') ?? '')
+        .split(',')
+        .filter(Boolean)
+        .slice(0, 20);
+      for (const id of ids) await client.cancelPost(id);
+      return Astro.redirect('/dashboard/extensions/vane/post?cancelled=1', 303);
+    }
+    if (action === 'create') {
+      values.content = String(form.get('content') ?? '').trim();
+      values.mediaUrl = String(form.get('mediaUrl') ?? '').trim();
+      values.when = String(form.get('when') ?? '');
+      for (const c of form.getAll('channel')) values.channels.add(String(c));
+      const at = toScheduledAt(values.when, Number(form.get('tz') ?? 0));
+      if (!values.content) error = 'Write something to post.';
+      else if (values.channels.size === 0) error = 'Pick at least one channel.';
+      else if (at === null) error = 'Pick a date and time.';
+      else {
+        const r = await client.createPost({
+          content: values.content,
+          channelIds: [...values.channels],
+          scheduledAt: at,
+          mediaUrl: values.mediaUrl || undefined,
+        });
+        return Astro.redirect(
+          `/dashboard/extensions/vane/post?scheduled=${r.test ? 'test' : '1'}`,
+          303,
+        );
+      }
+    }
+  } catch (e) {
+    fail(e);
+  }
+}
+
+let me: VaneMe | null = null;
+let channels: VaneChannel[] = [];
+let upcoming: VanePost[] = [];
+let history: VanePost[] = [];
+try {
+  [me, channels, upcoming, history] = await Promise.all([
+    client.me(),
+    client.channels(),
+    client.posts('upcoming'),
+    client.posts('history'),
+  ]);
+} catch (e) {
+  fail(e);
+}
+
+const active = channels.filter((c) => c.isActive);
+const q = Astro.url.searchParams;
+const notice =
+  q.get('scheduled') === 'test'
+    ? 'Test mode: the post was checked, but nothing was saved or sent.'
+    : q.get('scheduled')
+      ? 'Post scheduled.'
+      : q.get('cancelled')
+        ? 'Post cancelled.'
+        : null;
+const upcomingGroups = groupPosts(upcoming);
+const historyGroups = groupPosts(history).slice(0, 15);
+const input =
+  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none';
+const statusClass = (s: string) =>
+  s === 'sent'
+    ? 'text-ok'
+    : s === 'failed'
+      ? 'text-bad'
+      : s === 'cancelled'
+        ? 'text-ink-soft'
+        : 'text-ink';
+---
+
+<VaneShell title="Post" email={account.email} active="post">
+  <section class="wrap py-10 md:py-14">
+    {notice && (
+      <p role="status" class="mb-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        {notice}
+      </p>
+    )}
+    {error && (
+      <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {error}
+        {reconnect && (
+          <>
+            {' '}
+            <a class="underline" href="/dashboard/extensions/vane">
+              Connect again
+            </a>
+            .
+          </>
+        )}
+      </p>
+    )}
+    {me?.mode === 'test' && (
+      <p class="mb-8 max-w-[60ch] border border-rule px-4 py-3 text-sm text-ink-soft">
+        <b class="text-ink">Test mode.</b> Your Vane plan has no API access yet, so posts are only
+        checked and nothing is sent. Add the API Add-on in Vane and connect again to post for real.
+      </p>
+    )}
+
+    <div class="grid gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div>
+        <h2 class="display text-3xl md:text-4xl">New post</h2>
+        {me && active.length === 0 ? (
+          <p class="mt-4 max-w-[48ch] text-ink-soft">
+            You have no channels in Vane yet. Add Telegram, Bluesky, Mastodon or another network in
+            Vane first, then come back.
+            <a class="underline" href="https://vaneapp.dev/login" rel="noopener">
+              Open Vane
+            </a>
+          </p>
+        ) : (
+          <form method="post" class="mt-6 max-w-[56ch]">
+            <input type="hidden" name="action" value="create" />
+            <input type="hidden" name="tz" id="tz" value="0" />
+            <label class="block">
+              <span class="eyebrow">Text</span>
+              <textarea
+                name="content"
+                required
+                rows="6"
+                maxlength="10000"
+                class="mt-2 min-h-36 w-full min-w-0 resize-y border border-ink bg-transparent p-3 text-lg outline-none"
+              >{values.content}</textarea>
+            </label>
+            <fieldset class="mt-6">
+              <legend class="eyebrow">Channels</legend>
+              <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                {active.map((c) => (
+                  <label class="flex min-h-12 cursor-pointer items-center gap-3 border border-rule px-3 has-[:checked]:border-ink has-[:checked]:bg-paper-deep/60">
+                    <input
+                      type="checkbox"
+                      name="channel"
+                      value={c.id}
+                      checked={values.channels.has(c.id)}
+                      class="size-4 accent-[var(--color-ink)]"
+                    />
+                    <span class="min-w-0">
+                      <span class="block truncate">{c.name}</span>
+                      <span class="block font-mono text-[0.7rem] uppercase tracking-[0.12em] text-ink-soft">
+                        {networkLabel(c.platform)}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <label class="mt-6 block">
+              <span class="eyebrow">
+                When <span id="tzname" class="normal-case tracking-normal"></span>
+              </span>
+              <input
+                name="when"
+                id="when"
+                type="datetime-local"
+                required
+                value={values.when}
+                class={input}
+              />
+            </label>
+            <label class="mt-6 block">
+              <span class="eyebrow">Picture or video link (optional)</span>
+              <input
+                name="mediaUrl"
+                type="url"
+                placeholder="https://…"
+                value={values.mediaUrl}
+                class={input}
+              />
+            </label>
+            <button type="submit" class="btn btn-solid mt-8">
+              Schedule post <span class="arrow">→</span>
+            </button>
+            <p class="mt-3 text-sm text-ink-soft">
+              Posts go out through your Vane channels. The time is in your own time zone.
+            </p>
+          </form>
+        )}
+      </div>
+
+      <div class="min-w-0">
+        <h2 class="display text-3xl md:text-4xl">Coming up</h2>
+        {upcomingGroups.length === 0 ? (
+          <p class="mt-4 text-ink-soft">Nothing scheduled.</p>
+        ) : (
+          <ul class="mt-4 border-t border-ink">
+            {upcomingGroups.map((g) => (
+              <li class="border-b border-rule py-4">
+                <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
+                  <time datetime={new Date(g.scheduledAt * 1000).toISOString()} data-local>
+                    {new Date(g.scheduledAt * 1000).toISOString().replace('T', ' ').slice(0, 16)}{' '}
+                    UTC
+                  </time>
+                  · {g.channels.map((c) => c.name).join(', ')}
+                </p>
+                <p class="mt-2 line-clamp-4 whitespace-pre-line break-words">{g.content}</p>
+                <form method="post" class="mt-3">
+                  <input type="hidden" name="action" value="cancel" />
+                  <input
+                    type="hidden"
+                    name="ids"
+                    value={g.channels.map((c) => c.postId).join(',')}
+                  />
+                  <button
+                    type="submit"
+                    class="font-mono text-xs uppercase tracking-[0.12em] text-bad underline"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h2 class="display mt-14 text-3xl md:text-4xl">Recent</h2>
+        {historyGroups.length === 0 ? (
+          <p class="mt-4 text-ink-soft">No posts yet.</p>
+        ) : (
+          <ul class="mt-4 border-t border-ink">
+            {historyGroups.map((g) => (
+              <li class="border-b border-rule py-4">
+                <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
+                  <time datetime={new Date(g.scheduledAt * 1000).toISOString()} data-local>
+                    {new Date(g.scheduledAt * 1000).toISOString().replace('T', ' ').slice(0, 16)}{' '}
+                    UTC
+                  </time>
+                </p>
+                <p class="mt-2 line-clamp-3 whitespace-pre-line break-words">{g.content}</p>
+                <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  {g.channels.map((c) => (
+                    <li class={statusClass(c.status)} title={c.error ?? undefined}>
+                      {c.url ? (
+                        <a class="underline" href={c.url} rel="noopener noreferrer">
+                          {c.name}
+                        </a>
+                      ) : (
+                        c.name
+                      )}
+                      <span class="font-mono text-[0.7rem] uppercase tracking-[0.12em]">
+                        {' '}
+                        {c.status}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  </section>
+</VaneShell>
+
+<script>
+  import '../../../../scripts/vane-post';
+</script>

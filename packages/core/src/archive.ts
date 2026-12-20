@@ -141,8 +141,15 @@ export function readTar(data: Uint8Array, limits: TarLimits): ReadResult {
   if (first && raw.length > 0 && raw.every((f) => f.path.startsWith(`${first}/`)))
     strip = `${first}/`;
 
+  // The same path can appear twice in a tar; as with `tar -x`, the last entry wins.
+  const last = new Map<string, number>();
+  raw.forEach((f, i) => last.set(f.path, i));
   const files: ReadResult['files'] = [];
-  for (const f of raw) {
+  for (const [i, f] of raw.entries()) {
+    if (last.get(f.path) !== i) {
+      skipped.push({ path: f.path.slice(strip.length), reason: 'duplicate entry' });
+      continue;
+    }
     const path = f.path.slice(strip.length);
     if (path.split('/').some((s) => s.startsWith('.') && s !== '.well-known')) {
       skipped.push({ path, reason: 'hidden file' });
