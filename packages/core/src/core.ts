@@ -668,7 +668,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       const contentType = contentTypeOf(hit.path);
       // Extension scripts (cookie banner, ...) go into pages when they are served. The tag changes
       // the body, so it changes the etag too: a visitor's cached copy must not hide a new banner.
-      const scripts = contentType.startsWith('text/html') ? await headScripts.headScriptsOf(siteId) : [];
+      const scripts = contentType.startsWith('text/html')
+        ? await headScripts.headScriptsOf(siteId)
+        : [];
       const etag = `"${hit.hash.slice(0, 32)}${scripts.length ? `-${shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))}` : ''}"`;
       const headers = {
         ...base,

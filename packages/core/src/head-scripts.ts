@@ -23,7 +23,9 @@ export function createHeadScripts(db: SqlDatabase, rt: Runtime) {
       throw new CoreError('invalid', 'The script address must be a plain https URL.');
     }
     const others = await db
-      .prepare(`SELECT COUNT(*) AS n FROM site_head_scripts WHERE site_id = ?1 AND extension_id != ?2`)
+      .prepare(
+        `SELECT COUNT(*) AS n FROM site_head_scripts WHERE site_id = ?1 AND extension_id != ?2`,
+      )
       .bind(siteId, extensionId)
       .first<{ n: number }>();
     if ((others?.n ?? 0) >= MAX_PER_SITE) {
@@ -59,7 +61,8 @@ export function createHeadScripts(db: SqlDatabase, rt: Runtime) {
   return { setHeadScript, removeHeadScript, headScriptsOf };
 }
 
-const tag = (s: HeadScript) => `<script src="${s.src}" data-eolian-ext="${s.extensionId}"></script>`;
+const tag = (s: HeadScript) =>
+  `<script src="${s.src}" data-eolian-ext="${s.extensionId}"></script>`;
 
 /** Put the scripts first inside `<head>` (else after `<html>`, else at the very top). Pure. */
 export function injectHeadScripts(html: string, scripts: HeadScript[]): string {

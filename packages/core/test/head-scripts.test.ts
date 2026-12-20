@@ -30,7 +30,10 @@ describe('head scripts on a site', () => {
     const { core } = await setup();
     const site = await core.createSite({ name: 'Cafe' });
     await core.writeDraft(site.id, [
-      { path: 'index.html', content: enc('<!doctype html><html><head><title>t</title></head><body>hi</body></html>') },
+      {
+        path: 'index.html',
+        content: enc('<!doctype html><html><head><title>t</title></head><body>hi</body></html>'),
+      },
       { path: 'style.css', content: enc('body{}') },
     ]);
     await core.publish(site.id, { author: 'user', message: 'first' });
@@ -60,7 +63,12 @@ describe('head scripts on a site', () => {
   it('refuses addresses that are not plain https URLs, and too many scripts', async () => {
     const { core } = await setup();
     const site = await core.createSite({ name: 'Cafe' });
-    for (const bad of ['http://x.com/a.js', 'https://x.com/a.js"><script>', 'javascript:alert(1)', 'https://x.com/a b.js'])
+    for (const bad of [
+      'http://x.com/a.js',
+      'https://x.com/a.js"><script>',
+      'javascript:alert(1)',
+      'https://x.com/a b.js',
+    ])
       await expect(core.setHeadScript(site.id, 'gladnod', bad)).rejects.toThrow();
     for (const id of ['aa', 'bb', 'cc', 'dd', 'ee'])
       await core.setHeadScript(site.id, id, `https://x.com/${id}.js`);
