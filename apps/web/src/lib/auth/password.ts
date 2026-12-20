@@ -1,6 +1,6 @@
 import { CoreError, type Account } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
-import { redirect, secure, SESSION_COOKIE, type AuthDeps } from './flow';
+import { dashOf, redirect, secure, SESSION_COOKIE, type AuthDeps } from './flow';
 import { renderExistsEmail, renderResetEmail, renderVerifyEmail } from './password-emails';
 import { verifyTurnstile } from './turnstile';
 
@@ -60,7 +60,7 @@ async function guard(
   opts: { turnstile: boolean },
 ): Promise<Response | Guarded> {
   if (!d.password) return redirect(`${page}?error=not_configured`);
-  if (request.method !== 'POST' || !isSameOrigin(request, d.origin))
+  if (request.method !== 'POST' || !isSameOrigin(request, dashOf(d)))
     return new Response('Forbidden', { status: 403 });
   let form: FormData;
   try {
@@ -125,12 +125,12 @@ export async function signUp(request: Request, d: AuthDeps): Promise<Response> {
     const mail =
       r.status === 'sent'
         ? renderVerifyEmail({
-            url: `${d.origin}/verify?token=${encodeURIComponent(r.token)}`,
+            url: `${dashOf(d)}/verify?token=${encodeURIComponent(r.token)}`,
             siteUrl,
           })
         : renderExistsEmail({
-            signInUrl: `${d.origin}/signin`,
-            forgotUrl: `${d.origin}/forgot`,
+            signInUrl: `${dashOf(d)}/signin`,
+            forgotUrl: `${dashOf(d)}/forgot`,
             siteUrl,
           });
     const sent = await g.pw.mailer.send({
@@ -199,7 +199,7 @@ export async function forgotPassword(request: Request, d: AuthDeps): Promise<Res
     const r = await d.core.beginReset({ email: g.form.get('email'), ip: g.ip });
     if (r) {
       const mail = renderResetEmail({
-        url: `${d.origin}/reset?token=${encodeURIComponent(r.token)}`,
+        url: `${dashOf(d)}/reset?token=${encodeURIComponent(r.token)}`,
         siteUrl: d.origin,
       });
       const sent = await g.pw.mailer.send({
@@ -231,7 +231,7 @@ export async function resetPassword(request: Request, d: AuthDeps): Promise<Resp
 
 /** POST /api/auth/password/change (signed in) */
 export async function changePassword(request: Request, d: AuthDeps): Promise<Response> {
-  if (request.method !== 'POST' || !isSameOrigin(request, d.origin))
+  if (request.method !== 'POST' || !isSameOrigin(request, dashOf(d)))
     return new Response('Forbidden', { status: 403 });
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
   const account = await d.core.accountForSession(token);

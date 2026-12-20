@@ -13,6 +13,8 @@ import { renderFormNotification } from './email';
 export interface FormDeps {
   core: Core;
   origin: string;
+  /** Where the dashboard lives. Default: origin. */
+  dashOrigin?: string;
   store: KeyValueStore;
   mailer: Mailer;
   now?: () => number;
@@ -149,7 +151,7 @@ export async function handleSubmission(
       siteName: site.name,
       form,
       fields,
-      dashboardUrl: `${d.origin}/dashboard/${site.id}`,
+      dashboardUrl: `${d.dashOrigin ?? d.origin}/dashboard/${site.id}`,
       siteUrl: d.origin,
     });
     const replyTo = Object.entries(fields)

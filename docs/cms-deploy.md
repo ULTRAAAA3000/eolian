@@ -51,7 +51,7 @@ The cron works as soon as the Worker is deployed. Serving needs a domain.
    same Cloudflare account as a zone.
 2. Workers Builds: create a second project for the repository with root directory `apps/serve`
    (same build settings as the web project, build command `pnpm build`).
-3. Set the variable `SITES_DOMAIN` (plain text, e.g. `eolian.site`) on **both** Workers
+3. Set the variable `SITES_DOMAIN` (plain text, e.g. `eolian.fyi`) on **both** Workers
    (`eolian` and `eolian-serve`). On `eolian` it makes links handed to agents use the real address and
    redirects `/s/<slug>/` there.
 4. DNS: a proxied wildcard record `*` for the sites zone (any placeholder target works because the
@@ -75,7 +75,7 @@ sign-in is not switched on yet.
 1. Google Cloud Console, project of your choice: APIs & Services, OAuth consent screen
    (External; app name Eolian; scopes `openid`, `email`, `profile`; add the privacy and terms URLs).
 2. Credentials, Create OAuth client ID, type **Web application**. Authorised redirect URI:
-   `https://eolian.app/api/auth/google/callback` (add `http://localhost:4321/api/auth/google/callback`
+   `https://dash.eolian.app/api/auth/google/callback` (add `http://localhost:4321/api/auth/google/callback`
    for local development if you want it).
 3. On the `eolian` Worker add `GOOGLE_CLIENT_ID` (plain text) and `GOOGLE_CLIENT_SECRET` (**secret**).
 4. Publish the consent screen (move it out of "Testing"), otherwise only listed test users can sign in.
