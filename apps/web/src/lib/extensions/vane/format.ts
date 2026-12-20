@@ -71,3 +71,26 @@ export const NETWORK_LABELS: Record<string, string> = {
   pinterest: 'Pinterest',
 };
 export const networkLabel = (p: string) => NETWORK_LABELS[p] ?? p;
+
+/** "+12%", "-5%", or null when there is nothing to compare with. */
+export function change(now: number, before: number): { text: string; up: boolean } | null {
+  if (before <= 0) return now > 0 ? { text: 'new', up: true } : null;
+  const pct = Math.round(((now - before) / before) * 100);
+  if (pct === 0) return { text: '0%', up: true };
+  return { text: `${pct > 0 ? '+' : ''}${pct}%`, up: pct > 0 };
+}
+
+/** Bar heights (0..100) for a series, the tallest being 100. A zero stays a zero. */
+export function barHeights(values: number[]): number[] {
+  const max = Math.max(0, ...values);
+  return values.map((v) => (max === 0 || v <= 0 ? 0 : Math.max(4, Math.round((v / max) * 100))));
+}
+
+export const compact = (n: number | null | undefined) =>
+  n == null
+    ? '–'
+    : n >= 10_000
+      ? `${Math.round(n / 1000)}k`
+      : n >= 1000
+        ? `${(n / 1000).toFixed(1)}k`
+        : String(n);
