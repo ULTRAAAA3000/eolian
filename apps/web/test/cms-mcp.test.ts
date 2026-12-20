@@ -1,42 +1,9 @@
-import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import {
-  MemoryBlobStore,
-  applyMigrations,
-  createCore,
-  type SqlDatabase,
-  type SqlStatement,
-} from '@eolian/core';
+import { MemoryBlobStore, applyMigrations, createCore } from '@eolian/core';
 import { createCmsExtension } from '../src/lib/cms/mcp';
 import { handleMcpRequest } from '../src/lib/doctor/mcp';
 import { MemoryStore } from '../src/lib/doctor/store';
-
-function sqliteD1(): SqlDatabase {
-  const sqlite = new DatabaseSync(':memory:');
-  const stmt = (sql: string, params: unknown[] = []): SqlStatement => ({
-    bind: (...v) => stmt(sql, v),
-    first: async <T>() => (sqlite.prepare(sql).get(...(params as never[])) as T) ?? null,
-    run: async () => ({
-      meta: { changes: Number(sqlite.prepare(sql).run(...(params as never[])).changes) },
-    }),
-    all: async <T>() => ({ results: sqlite.prepare(sql).all(...(params as never[])) as T[] }),
-  });
-  return {
-    prepare: (s) => stmt(s),
-    async batch(list) {
-      sqlite.exec('BEGIN');
-      try {
-        const out = [];
-        for (const s of list) out.push(await s.run());
-        sqlite.exec('COMMIT');
-        return out;
-      } catch (e) {
-        sqlite.exec('ROLLBACK');
-        throw e;
-      }
-    },
-  };
-}
+import { sqliteD1 } from './support';
 
 async function harness(createLimit = 5, sitesDomain?: string) {
   const db = sqliteD1();

@@ -1,0 +1,246 @@
+import { CoreError } from './errors';
+import { sha256Hex } from './hash';
+import type { Runtime, SqlDatabase } from './ports';
+import type { Site } from './types';
+
+export interface Account {
+  id: string;
+  email: string;
+  name: string;
+  plan: string;
+  createdAt: number;
+}
+
+export interface SiteTokenInfo {
+  id: string;
+  label: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
+}
+
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const CLAIM_TTL_MS = 60 * 60 * 1000;
+
+interface AccountRow {
+  id: string;
+  email: string;
+  name: string;
+  plan: string;
+  created_at: number;
+}
+const toAccount = (r: AccountRow): Account => ({
+  id: r.id,
+  email: r.email,
+  name: r.name,
+  plan: r.plan,
+  createdAt: r.created_at,
+});
+
+/** URL-safe random secret with a recognisable prefix (so leaked values are easy to spot). */
+export function randomSecret(prefix: string): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return (
+    prefix +
+    btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+  );
+}
+
+const hashOf = (v: string) => sha256Hex(new TextEncoder().encode(v));
+
+/** Accounts, dashboard sessions, claim codes and token management. Shares the core's database. */
+export function createAccounts(
+  db: SqlDatabase,
+  rt: Runtime,
+  siteById: (id: string) => Promise<Site>,
+) {
+  async function upsertAccount(input: {
+    googleSub: string;
+    email: string;
+    name?: string;
+  }): Promise<Account> {
+    const email = input.email.trim().toLowerCase();
+    if (!input.googleSub || !/^[^@\s]+@[^@\s]+$/.test(email)) {
+      throw new CoreError('invalid', 'A Google account id and a valid email are required.');
+    }
+    const now = rt.now();
+    await db
+      .prepare(
+        `INSERT INTO accounts (id, email, google_sub, name, created_at, last_login_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+         ON CONFLICT (google_sub) DO UPDATE SET email = ?2, name = ?4, last_login_at = ?5`,
+      )
+      .bind(rt.id('acc'), email, input.googleSub, (input.name ?? '').slice(0, 120), now)
+      .run();
+    const row = await db
+      .prepare(`SELECT * FROM accounts WHERE google_sub = ?`)
+      .bind(input.googleSub)
+      .first<AccountRow>();
+    return toAccount(row!);
+  }
+
+  async function createSession(accountId: string): Promise<{ token: string; expiresAt: number }> {
+    const token = randomSecret('ses_');
+    const now = rt.now();
+    const expiresAt = now + SESSION_TTL_MS;
+    await db
+      .prepare(`INSERT INTO sessions (id, account_id, created_at, expires_at) VALUES (?,?,?,?)`)
+      .bind(await hashOf(token), accountId, now, expiresAt)
+      .run();
+    return { token, expiresAt };
+  }
+
+  async function accountForSession(token: string | undefined | null): Promise<Account | null> {
+    if (typeof token !== 'string' || !token.startsWith('ses_') || token.length > 100) return null;
+    const row = await db
+      .prepare(
+        `SELECT a.* FROM sessions s JOIN accounts a ON a.id = s.account_id
+         WHERE s.id = ? AND s.expires_at > ?`,
+      )
+      .bind(await hashOf(token), rt.now())
+      .first<AccountRow>();
+    return row ? toAccount(row) : null;
+  }
+
+  async function deleteSession(token: string): Promise<void> {
+    await db
+      .prepare(`DELETE FROM sessions WHERE id = ?`)
+      .bind(await hashOf(token))
+      .run();
+  }
+
+  /** Mint a one-hour code for taking over an anonymous site. Only the hash is stored. */
+  async function createClaimCode(siteId: string): Promise<string> {
+    const site = await siteById(siteId);
+    if (site.status !== 'anonymous')
+      throw new CoreError('invalid', 'This site is already claimed.');
+    const code = randomSecret('clm_');
+    const now = rt.now();
+    await db
+      .prepare(
+        `INSERT INTO claim_codes (code_hash, site_id, created_at, expires_at) VALUES (?,?,?,?)`,
+      )
+      .bind(await hashOf(code), siteId, now, now + CLAIM_TTL_MS)
+      .run();
+    return code;
+  }
+
+  /** The site a valid, unused code would claim, without using it. */
+  async function peekClaimCode(code: string | undefined | null): Promise<Site | null> {
+    if (typeof code !== 'string' || !code.startsWith('clm_') || code.length > 100) return null;
+    const row = await db
+      .prepare(
+        `SELECT site_id FROM claim_codes c JOIN sites s ON s.id = c.site_id
+         WHERE c.code_hash = ? AND c.used_at IS NULL AND c.expires_at > ? AND s.status = 'anonymous'`,
+      )
+      .bind(await hashOf(code), rt.now())
+      .first<{ site_id: string }>();
+    return row ? siteById(row.site_id) : null;
+  }
+
+  /**
+   * Attach the site to the account and clear its expiry. One transaction; a code works once.
+   * Existing access tokens keep working, so the agent that built the site is not locked out.
+   */
+  async function claimSite(code: string, accountId: string): Promise<Site> {
+    const hash = await hashOf(code);
+    const now = rt.now();
+    const [r] = await db.batch([
+      db
+        .prepare(
+          `UPDATE sites SET account_id = ?1, status = 'claimed', expires_at = NULL
+           WHERE status = 'anonymous' AND id = (
+             SELECT site_id FROM claim_codes WHERE code_hash = ?2 AND used_at IS NULL AND expires_at > ?3)`,
+        )
+        .bind(accountId, hash, now),
+      db
+        .prepare(
+          `UPDATE claim_codes SET used_at = ?2
+           WHERE code_hash = ?1 AND used_at IS NULL
+             AND EXISTS (SELECT 1 FROM sites WHERE id = claim_codes.site_id AND account_id = ?3)`,
+        )
+        .bind(hash, now, accountId),
+    ]);
+    if ((r?.meta?.changes ?? 0) !== 1) {
+      throw new CoreError('conflict', 'This claim link is invalid, expired or already used.');
+    }
+    const row = await db
+      .prepare(`SELECT site_id FROM claim_codes WHERE code_hash = ?`)
+      .bind(hash)
+      .first<{ site_id: string }>();
+    return siteById(row!.site_id);
+  }
+
+  async function listSitesForAccount(accountId: string): Promise<Site[]> {
+    const rows = (
+      await db
+        .prepare(
+          `SELECT id FROM sites WHERE account_id = ? AND status != 'suspended' ORDER BY created_at DESC LIMIT 200`,
+        )
+        .bind(accountId)
+        .all<{ id: string }>()
+    ).results;
+    return Promise.all(rows.map((r) => siteById(r.id)));
+  }
+
+  /** The site if it belongs to the account (the single authorization rule for the dashboard). */
+  async function siteOfAccount(accountId: string, siteId: string): Promise<Site | null> {
+    const row = await db
+      .prepare(`SELECT id FROM sites WHERE id = ? AND account_id = ? AND status != 'suspended'`)
+      .bind(siteId, accountId)
+      .first<{ id: string }>();
+    return row ? siteById(row.id) : null;
+  }
+
+  async function listSiteTokens(siteId: string): Promise<SiteTokenInfo[]> {
+    const rows = (
+      await db
+        .prepare(
+          `SELECT id, label, created_at, last_used_at, revoked_at FROM site_tokens WHERE site_id = ? ORDER BY created_at DESC LIMIT 100`,
+        )
+        .bind(siteId)
+        .all<{
+          id: string;
+          label: string;
+          created_at: number;
+          last_used_at: number | null;
+          revoked_at: number | null;
+        }>()
+    ).results;
+    return rows.map((r) => ({
+      id: r.id,
+      label: r.label,
+      createdAt: r.created_at,
+      lastUsedAt: r.last_used_at,
+      revokedAt: r.revoked_at,
+    }));
+  }
+
+  async function revokeSiteToken(siteId: string, tokenId: string): Promise<boolean> {
+    const r = await db
+      .prepare(
+        `UPDATE site_tokens SET revoked_at = ? WHERE id = ? AND site_id = ? AND revoked_at IS NULL`,
+      )
+      .bind(rt.now(), tokenId, siteId)
+      .run();
+    return (r.meta?.changes ?? 0) === 1;
+  }
+
+  return {
+    upsertAccount,
+    createSession,
+    accountForSession,
+    deleteSession,
+    createClaimCode,
+    peekClaimCode,
+    claimSite,
+    listSitesForAccount,
+    siteOfAccount,
+    listSiteTokens,
+    revokeSiteToken,
+  };
+}

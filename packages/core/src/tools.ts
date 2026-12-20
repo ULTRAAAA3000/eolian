@@ -21,7 +21,7 @@ export interface ToolContext {
   /** Resolve a site reference (id or slug; optional when the caller has exactly one) or return an error message. */
   resolveSite(ref: string | undefined): Promise<Site | { error: string }>;
   /** Public URL builders, supplied by the host (domains are not the core's business). */
-  urls: { live(site: Site): string; preview?(site: Site): string };
+  urls: { live(site: Site): string; preview?(site: Site): string; claim?(code: string): string };
   /**
    * Mint an access token for a freshly created site (anonymous publishing). When absent,
    * site_create returns no token and access is whatever the host's auth gives the caller.
@@ -117,13 +117,36 @@ const TOOLS: ToolDef[] = [
       });
       const token = ctx.issueToken ? await ctx.issueToken(site) : undefined;
       const access = token
-        ? `\nAccess token (shown once, keep it for this site): ${token}\nPass it as "site_token" in every later tool call for this site.\n`
+        ? `\nAccess token (shown once, keep it for this site): ${token}\nPass it as "site_token" in every later tool call for this site.\nThe site is deleted after 48 hours unless the owner claims it: after publishing, call site_claim_link and give the owner the link.\n`
         : '';
       return text(`Site created: ${site.name} (id ${site.id}).${access}\n${AGENT_RULES}`, {
         site: { id: site.id, slug: site.slug, status: site.status },
         ...(token ? { siteToken: token } : {}),
       });
     },
+  },
+  {
+    name: 'site_claim_link',
+    title: 'Get a link to claim the site',
+    description:
+      'Create a one-hour link the owner opens to sign in with Google and take over this site. Unclaimed sites are deleted after 48 hours, so give the link to the owner as soon as the site is published.',
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: {},
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        if (!ctx.urls.claim) return fail('Claiming is not available on this server.');
+        if (site.status !== 'anonymous') return text('This site already has an owner.');
+        const code = await ctx.core.createClaimCode(site.id);
+        const when = site.expiresAt
+          ? ` The site is deleted on ${new Date(site.expiresAt).toISOString()} unless claimed.`
+          : '';
+        return text(
+          `Give this link to the site owner (valid for one hour, works once): ${ctx.urls.claim(code)}${when}`,
+          {
+            claimUrl: ctx.urls.claim(code),
+          },
+        );
+      }),
   },
   {
     name: 'site_rules',

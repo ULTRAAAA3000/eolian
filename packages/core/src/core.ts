@@ -1,4 +1,5 @@
 import { runChecks, hasBlockers, DEFAULT_LIMITS, type Finding, type Limits } from './checks';
+import { createAccounts } from './accounts';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
 import { validatePath, contentTypeOf } from './paths';
@@ -172,6 +173,13 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     if (!row || row.status === 'suspended') return null;
     // Anonymous sites stop working once expired (cleanup removes them later).
     if (row.expires_at !== null && row.expires_at <= rt.now()) return null;
+    // Record use at most once an hour: cheap, and enough for the dashboard's "last used".
+    await db
+      .prepare(
+        `UPDATE site_tokens SET last_used_at = ?1 WHERE token_hash = ?2 AND (last_used_at IS NULL OR last_used_at < ?3)`,
+      )
+      .bind(rt.now(), hash, rt.now() - 3_600_000)
+      .run();
     return toSite(row);
   }
 
@@ -670,7 +678,10 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     };
   }
 
+  const accounts = createAccounts(db, rt, getSite);
+
   return {
+    ...accounts,
     createSite,
     getSite,
     getSiteBySlug,

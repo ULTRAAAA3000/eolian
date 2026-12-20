@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import type { AuthDeps } from '../auth/flow';
 import {
   applyMigrations,
   createCore,
@@ -16,6 +17,9 @@ interface CmsEnv {
   SITE_URL?: string;
   /** Base domain for published sites, e.g. "eolian.site". Unset: sites are shown under /s/<slug>/. */
   SITES_DOMAIN?: string;
+  /** Google OAuth client (Cloud Console, "Web application"). The secret must be a Worker secret. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 /** Hostname only: no scheme, path or port. Anything else disables the feature. */
@@ -30,6 +34,7 @@ export interface CmsRuntime {
   core: Core;
   origin: string;
   sitesDomain?: string;
+  google?: { clientId: string; clientSecret: string };
 }
 
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
@@ -44,5 +49,15 @@ export async function getCms(): Promise<CmsRuntime | null> {
     core: createCore({ db: e.CMS_DB, blobs: r2BlobStore(e.CMS_FILES) }),
     origin: (e.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
     sitesDomain: cleanDomain(e.SITES_DOMAIN),
+    google:
+      e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET
+        ? { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET }
+        : undefined,
   };
+}
+
+/** Everything the sign-in and dashboard code needs, or null when the CMS bindings are missing. */
+export async function getAuthDeps(): Promise<AuthDeps | null> {
+  const cms = await getCms();
+  return cms ? { core: cms.core, origin: cms.origin, google: cms.google } : null;
 }

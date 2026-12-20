@@ -282,3 +282,83 @@ describe('site tokens', () => {
     expect(await core.siteForToken(old)).toBeNull();
   });
 });
+
+describe('accounts, sessions and claiming', () => {
+  it('upserts accounts by Google id and keeps sessions as hashes with expiry', async () => {
+    const { core, db } = await setup();
+    const a = await core.upsertAccount({ googleSub: 'g1', email: 'Me@Example.com', name: 'Me' });
+    expect(a.email).toBe('me@example.com');
+    const again = await core.upsertAccount({ googleSub: 'g1', email: 'new@example.com' });
+    expect(again.id).toBe(a.id);
+    expect(again.email).toBe('new@example.com');
+    await expect(core.upsertAccount({ googleSub: '', email: 'x@y.z' })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+    await expect(core.upsertAccount({ googleSub: 'g', email: 'nope' })).rejects.toMatchObject({
+      code: 'invalid',
+    });
+
+    const { token } = await core.createSession(a.id);
+    expect((await core.accountForSession(token))?.id).toBe(a.id);
+    expect(await core.accountForSession('ses_wrong')).toBeNull();
+    expect(await core.accountForSession(undefined)).toBeNull();
+    expect(JSON.stringify(await db.prepare('SELECT * FROM sessions').all())).not.toContain(token);
+    await core.deleteSession(token);
+    expect(await core.accountForSession(token)).toBeNull();
+    const old = await core.createSession(a.id);
+    await db.prepare('UPDATE sessions SET expires_at = 1').run();
+    expect(await core.accountForSession(old.token)).toBeNull();
+  });
+
+  it('claims an anonymous site once, keeps agent tokens working and ends the expiry', async () => {
+    const { core } = await setup();
+    const site = await core.createSite({ name: 'Anon' });
+    const agentToken = await core.issueSiteToken(site.id);
+    const me = await core.upsertAccount({ googleSub: 'g1', email: 'me@x.io' });
+    const other = await core.upsertAccount({ googleSub: 'g2', email: 'o@x.io' });
+
+    const code = await core.createClaimCode(site.id);
+    expect((await core.peekClaimCode(code))?.id).toBe(site.id);
+    expect(await core.peekClaimCode('clm_nope')).toBeNull();
+    const claimed = await core.claimSite(code, me.id);
+    expect(claimed).toMatchObject({ accountId: me.id, status: 'claimed', expiresAt: null });
+    expect((await core.siteForToken(agentToken))?.id).toBe(site.id);
+    expect(await core.peekClaimCode(code)).toBeNull();
+    await expect(core.claimSite(code, other.id)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(core.createClaimCode(site.id)).rejects.toMatchObject({ code: 'invalid' });
+    expect((await core.getSite(site.id)).accountId).toBe(me.id);
+  });
+
+  it('rejects expired and unknown claim codes', async () => {
+    const { core, db } = await setup();
+    const site = await core.createSite({ name: 'Anon' });
+    const me = await core.upsertAccount({ googleSub: 'g1', email: 'me@x.io' });
+    const code = await core.createClaimCode(site.id);
+    await db.prepare('UPDATE claim_codes SET expires_at = 1').run();
+    expect(await core.peekClaimCode(code)).toBeNull();
+    await expect(core.claimSite(code, me.id)).rejects.toMatchObject({ code: 'conflict' });
+    await expect(core.claimSite('clm_unknown', me.id)).rejects.toMatchObject({ code: 'conflict' });
+    expect((await core.getSite(site.id)).status).toBe('anonymous');
+  });
+
+  it('lists only the account sites and enforces ownership; manages tokens', async () => {
+    const { core } = await setup();
+    const me = await core.upsertAccount({ googleSub: 'g1', email: 'me@x.io' });
+    const other = await core.upsertAccount({ googleSub: 'g2', email: 'o@x.io' });
+    const mine = await core.createSite({ name: 'Mine', accountId: me.id });
+    const theirs = await core.createSite({ name: 'Theirs', accountId: other.id });
+    expect((await core.listSitesForAccount(me.id)).map((s) => s.id)).toEqual([mine.id]);
+    expect((await core.siteOfAccount(me.id, mine.id))?.id).toBe(mine.id);
+    expect(await core.siteOfAccount(me.id, theirs.id)).toBeNull();
+
+    const t1 = await core.issueSiteToken(mine.id, 'Claude');
+    await core.siteForToken(t1);
+    const list = await core.listSiteTokens(mine.id);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ label: 'Claude', revokedAt: null });
+    expect(list[0]!.lastUsedAt).not.toBeNull();
+    expect(await core.revokeSiteToken(theirs.id, list[0]!.id)).toBe(false);
+    expect(await core.revokeSiteToken(mine.id, list[0]!.id)).toBe(true);
+    expect(await core.siteForToken(t1)).toBeNull();
+  });
+});

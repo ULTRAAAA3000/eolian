@@ -1,0 +1,40 @@
+---
+import Base from './Base.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  title: string;
+  eyebrow: string;
+  heading: string;
+  /** Show the sign-out button (signed-in pages). */
+  signedIn?: boolean;
+}
+const { title, eyebrow, heading, signedIn } = Astro.props;
+---
+
+<Base title={`${title} — Eolian`} description="Eolian account" noindex>
+  <Header />
+  <main>
+    <section class="border-b border-rule">
+      <div class="wrap flex flex-wrap items-end justify-between gap-6 pb-10 pt-10 md:pb-14 md:pt-16">
+        <div class="min-w-0">
+          <p class="eyebrow">{eyebrow}</p>
+          <h1
+            class="display mt-4 break-words text-[2.5rem] sm:text-[3.5rem] md:text-[4.5rem]"
+            set:html={heading}
+          />
+        </div>
+        {signedIn && (
+          <form method="post" action="/api/auth/signout">
+            <button type="submit" class="btn btn-line">
+              Sign out
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+    <slot />
+  </main>
+  <Footer />
+</Base>

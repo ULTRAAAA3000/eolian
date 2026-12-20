@@ -139,7 +139,12 @@ trusting the agent's judgment.
 Stage 2.1 implements **site tokens** only (below); accounts, Google sign-in and OAuth are designed
 here so the interfaces fit.
 
-- **Accounts:** Google sign-in (spec 7.2), `accounts` table (id, email, google_sub, plan).
+- **Accounts (implemented):** Google sign-in (OIDC code flow with PKCE, `lib/auth`), `accounts` table
+  (id, email, google_sub, plan). Sessions are random cookies (30 days) stored as SHA-256 hashes;
+  dashboard writes check `Origin` in addition to `SameSite=Lax`.
+- **Claiming (implemented):** `site_claim_link` mints a one-hour, single-use code (hash stored). The
+  owner opens `/claim?c=...`, signs in, and the site moves to the account in one transaction (expiry
+  cleared). The agent's site tokens keep working; the owner can revoke them in the dashboard.
 - **MCP auth:** OAuth 2.1 with dynamic client registration; one token pair per client (Claude,
   Cursor), short lived access tokens, refresh tokens hashed in D1, revocable in the dashboard.
   Tokens are scoped to an account and, optionally, to sites. This is what implements
@@ -159,15 +164,16 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 
 ## 8. Roadmap
 
-| Stage      | Content                                                                                                                                                                                                                            | Gate                                                     |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 2.0 (done) | Core library: schema, draft/commit/publish/rollback, checks C-001..C-010, tool layer, serve logic, 26 tests                                                                                                                        | tests green                                              |
-| 2.1        | Wire into `apps/web`: D1 + R2 bindings, `/mcp` exposes CMS tools, site tokens for anonymous publish, preview route                                                                                                                 | an agent can publish a site over MCP on a preview domain |
-| 2.2 (done) | `apps/serve` Worker (`<slug>.<SITES_DOMAIN>`, GET/HEAD, ETag); Cron every minute: post-publish live check with automatic rollback, purge of expired anonymous sites. The domain is configurable; nothing is served until it is set | a published site is reachable by URL                     |
-| 2.3        | Google sign-in, OAuth for MCP, claim flow, minimal dashboard (versions, rollback, text edit)                                                                                                                                       | claim works end to end                                   |
-| 2.4        | Collections, forms (confirmed recipient, rate limits), Site Spec rules per agent, eval suite (50 tasks)                                                                                                                            | eval run gives the first baseline                        |
-| 2.5        | Custom domains via Cloudflare for SaaS + Doctor integration, git export/import                                                                                                                                                     | 5-10 beta sites incl. WYSB                               |
-| 3          | Integrations (Gladnod, Vane, Visora), server AI, agencies, ChatGPT connector                                                                                                                                                       |                                                          |
+| Stage              | Content                                                                                                                                                                                                                            | Gate                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 2.0 (done)         | Core library: schema, draft/commit/publish/rollback, checks C-001..C-010, tool layer, serve logic, 26 tests                                                                                                                        | tests green                                              |
+| 2.1                | Wire into `apps/web`: D1 + R2 bindings, `/mcp` exposes CMS tools, site tokens for anonymous publish, preview route                                                                                                                 | an agent can publish a site over MCP on a preview domain |
+| 2.2 (done)         | `apps/serve` Worker (`<slug>.<SITES_DOMAIN>`, GET/HEAD, ETag); Cron every minute: post-publish live check with automatic rollback, purge of expired anonymous sites. The domain is configurable; nothing is served until it is set | a published site is reachable by URL                     |
+| 2.3 (done, part 1) | Accounts and sessions, Google sign-in (OIDC, PKCE), claim flow (`site_claim_link` tool, `/claim`), dashboard (sites, versions, restore, agent access tokens). Agents still authenticate with site tokens                           | claim works end to end                                   |
+| 2.3b               | OAuth 2.1 for MCP (agents sign in as the account, per-client tokens), text edit in the dashboard                                                                                                                                   | Claude/Cursor connect without pasting a token            |
+| 2.4                | Collections, forms (confirmed recipient, rate limits), Site Spec rules per agent, eval suite (50 tasks)                                                                                                                            | eval run gives the first baseline                        |
+| 2.5                | Custom domains via Cloudflare for SaaS + Doctor integration, git export/import                                                                                                                                                     | 5-10 beta sites incl. WYSB                               |
+| 3                  | Integrations (Gladnod, Vane, Visora), server AI, agencies, ChatGPT connector                                                                                                                                                       |                                                          |
 
 ## 9. Open decisions
 

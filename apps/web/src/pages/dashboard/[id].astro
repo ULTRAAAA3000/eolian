@@ -1,0 +1,194 @@
+---
+import Dash from '../../layouts/Dash.astro';
+import { CoreError } from '@eolian/core';
+import { getCms } from '../../lib/cms/runtime';
+import { isSameOrigin } from '../../lib/auth/cookies';
+import { accountFromRequest } from '../../lib/auth/flow';
+
+export const prerender = false;
+
+const cms = await getCms();
+if (!cms) return new Response('Not found', { status: 404 });
+const { core, origin } = cms;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect('/signin');
+const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
+if (!site) return new Response('Not found', { status: 404 });
+
+const here = `/dashboard/${site.id}`;
+let newToken: string | null = null;
+let notice: string | null = null;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, origin)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  try {
+    if (action === 'restore') {
+      const c = await core.rollback(site.id, {
+        toCommitId: String(form.get('commit') ?? ''),
+        author: 'user',
+      });
+      return Astro.redirect(`${here}?restored=${c.seq}`, 303);
+    }
+    if (action === 'create-token') {
+      const label =
+        String(form.get('label') ?? '')
+          .trim()
+          .slice(0, 80) || 'Agent';
+      newToken = await core.issueSiteToken(site.id, label);
+    } else if (action === 'revoke-token') {
+      await core.revokeSiteToken(site.id, String(form.get('token') ?? ''));
+      return Astro.redirect(`${here}?revoked=1`, 303);
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+if (Astro.url.searchParams.get('claimed'))
+  notice = 'Done. This site is now yours and will not be deleted.';
+else if (Astro.url.searchParams.get('restored'))
+  notice = `Restored. It is live again as version ${Astro.url.searchParams.get('restored')}.`;
+else if (Astro.url.searchParams.get('revoked')) notice = 'Access revoked.';
+
+const live = cms.sitesDomain
+  ? `https://${site.slug}.${cms.sitesDomain}/`
+  : `${origin}/s/${site.slug}/`;
+const { commits } = await core.history(site.id, { limit: 30 });
+const tokens = (await core.listSiteTokens(site.id)).filter((t) => !t.revokedAt);
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }) + ' UTC';
+---
+
+<Dash
+  title={site.name}
+  eyebrow="Site"
+  heading={site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}
+  signedIn
+>
+  <section class="wrap py-10 md:py-16">
+    <a href="/dashboard" class="text-sm text-ink-soft underline underline-offset-2">
+      ← All sites
+    </a>
+
+    {notice && (
+      <p role="status" class="mt-6 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+        {notice}
+      </p>
+    )}
+    {problem && (
+      <p role="alert" class="mt-6 max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
+        {problem}
+      </p>
+    )}
+
+    <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
+      {site.liveCommitId ? (
+        <a
+          href={live}
+          target="_blank"
+          rel="noopener"
+          class="break-all font-mono text-sm underline underline-offset-2"
+        >
+          {live}
+        </a>
+      ) : (
+        <span class="text-ink-soft">Not published yet. Ask your agent to publish.</span>
+      )}
+    </div>
+
+    <h2 class="display mt-14 text-3xl md:text-4xl">Versions</h2>
+    {commits.length === 0 ? (
+      <p class="mt-4 text-ink-soft">Nothing has been published yet.</p>
+    ) : (
+      <ul class="mt-6 border-t border-ink">
+        {commits.map((c) => (
+          <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-rule py-4">
+            <div class="min-w-0 flex-1 basis-64">
+              <p class="break-words font-medium">
+                <span class="font-mono text-sm text-ink-soft">#{c.seq}</span> {c.message}
+                {c.isLive && <span class="tag ml-2 text-ok">live</span>}
+              </p>
+              <p class="mt-1 font-mono text-xs text-ink-soft">
+                {fmt(c.createdAt)} · {c.author}
+                {c.kind === 'rollback' ? ' · restore' : ''}
+              </p>
+            </div>
+            {!c.isLive && (
+              <form method="post">
+                <input type="hidden" name="action" value="restore" />
+                <input type="hidden" name="commit" value={c.id} />
+                <button type="submit" class="btn btn-line min-h-11">
+                  Restore
+                </button>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+    <p class="mt-4 max-w-[60ch] text-sm text-ink-soft">
+      Restoring is instant and recorded as a new version, so you can undo it the same way.
+    </p>
+
+    <h2 class="display mt-16 text-3xl md:text-4xl">Agent access</h2>
+    <p class="mt-4 max-w-[60ch] text-ink-soft">
+      Connect an agent to <code class="font-mono text-sm">{origin}/mcp</code> and give it an access
+      token for this site. Revoke a token and that agent can no longer change the site.
+    </p>
+
+    {newToken && (
+      <div role="status" class="mt-6 max-w-[60ch] border border-ink p-4">
+        <p class="text-sm">Copy this token now. It is shown once.</p>
+        <p class="mt-2 break-all font-mono text-sm">{newToken}</p>
+      </div>
+    )}
+
+    <ul class="mt-6 border-t border-ink">
+      {tokens.map((t) => (
+        <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-rule py-4">
+          <div class="min-w-0">
+            <p class="break-words font-medium">{t.label || 'Agent'}</p>
+            <p class="mt-1 font-mono text-xs text-ink-soft">
+              created {fmt(t.createdAt)} ·{' '}
+              {t.lastUsedAt ? `last used ${fmt(t.lastUsedAt)}` : 'never used'}
+            </p>
+          </div>
+          <form method="post">
+            <input type="hidden" name="action" value="revoke-token" />
+            <input type="hidden" name="token" value={t.id} />
+            <button type="submit" class="btn btn-line min-h-11">
+              Revoke
+            </button>
+          </form>
+        </li>
+      ))}
+      {tokens.length === 0 && (
+        <li class="border-b border-rule py-4 text-ink-soft">No active tokens.</li>
+      )}
+    </ul>
+
+    <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+      <input type="hidden" name="action" value="create-token" />
+      <label class="min-w-0 flex-1 basis-56">
+        <span class="eyebrow">Label</span>
+        <input
+          name="label"
+          maxlength="80"
+          placeholder="Claude, Cursor..."
+          class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+        />
+      </label>
+      <button type="submit" class="btn btn-solid">
+        Create token
+      </button>
+    </form>
+  </section>
+</Dash>

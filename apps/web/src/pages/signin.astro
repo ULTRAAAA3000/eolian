@@ -1,0 +1,44 @@
+---
+import Dash from '../layouts/Dash.astro';
+import { getAuthDeps } from '../lib/cms/runtime';
+import { accountFromRequest } from '../lib/auth/flow';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+if (deps && (await accountFromRequest(Astro.request, deps.core)))
+  return Astro.redirect('/dashboard');
+
+const error = Astro.url.searchParams.get('error');
+const MESSAGES: Record<string, string> = {
+  not_configured: 'Sign-in is not switched on yet. It will be available when Eolian opens.',
+  failed: 'Sign-in did not complete. Please try again.',
+  claim_invalid: 'That claim link has expired or was already used. Ask your agent for a new one.',
+};
+const enabled = !!deps?.google;
+---
+
+<Dash title="Sign in" eyebrow="Account" heading="Sign in <em>to Eolian.</em>">
+  <section class="wrap py-12 md:py-20">
+    {error && (
+      <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+        {MESSAGES[error] ?? MESSAGES.failed}
+      </p>
+    )}
+    <p class="max-w-[52ch] text-lg leading-snug text-ink-soft">
+      Sites are managed by your AI agent. Signing in lets you see versions, restore an old one and
+      manage what your agents may access.
+    </p>
+    <div class="mt-8">
+      {enabled ? (
+        <a href="/api/auth/google/start" class="btn btn-solid">
+          Continue with Google
+        </a>
+      ) : (
+        <span class="btn btn-line opacity-50" aria-disabled="true">
+          Continue with Google
+        </span>
+      )}
+    </div>
+  </section>
+</Dash>
