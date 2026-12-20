@@ -11,14 +11,14 @@ Worker или панель), **как называется** переменна�
 
 ## 0. Как устроено (2 минуты, чтобы понимать, что куда)
 
-| Что                    | Где живёт                        | Адрес                                      |
-| ---------------------- | -------------------------------- | ------------------------------------------ |
-| Лендинг, Doctor, MCP   | Worker **`eolian`** (`apps/web`) | `eolian.app`, `eolian.app/mcp`             |
-| Дашборд, вход, согласие агентов | тот же Worker `eolian`  | `dash.eolian.app`                          |
-| Админка владельца      | тот же Worker `eolian`           | `eolian.app/admin`                         |
-| Сайты клиентов         | Worker **`eolian-serve`** (`apps/serve`) | `имя.eolian.fyi`, свои домены клиентов |
-| Vane (расширение)      | отдельный проект Vane (Cloudflare Pages) | `vaneapp.dev`                      |
-| Gladnod (расширение)   | отдельный Worker `gladnod`       | `gladnod.cc`                               |
+| Что                             | Где живёт                                | Адрес                                  |
+| ------------------------------- | ---------------------------------------- | -------------------------------------- |
+| Лендинг, Doctor, MCP            | Worker **`eolian`** (`apps/web`)         | `eolian.app`, `eolian.app/mcp`         |
+| Дашборд, вход, согласие агентов | тот же Worker `eolian`                   | `dash.eolian.app`                      |
+| Админка владельца               | тот же Worker `eolian`                   | `eolian.app/admin`                     |
+| Сайты клиентов                  | Worker **`eolian-serve`** (`apps/serve`) | `имя.eolian.fyi`, свои домены клиентов |
+| Vane (расширение)               | отдельный проект Vane (Cloudflare Pages) | `vaneapp.dev`                          |
+| Gladnod (расширение)            | отдельный Worker `gladnod`               | `gladnod.cc`                           |
 
 Хранилища создаются при деплое сами, по имени (объявлены в `cloudflare.config.ts`): D1
 `eolian-waitlist`, D1 `eolian-cms`, R2 `eolian-cms-files`. Таблицы Worker создаёт и мигрирует сам
@@ -179,12 +179,12 @@ curl -X POST https://eolian.app/api/waitlist/flush -H "Authorization: Bearer $WA
    ссылку `otpauth://` для приложения-аутентификатора (Google Authenticator, 1Password, Aegis).
 2. На Worker `eolian`:
 
-| Имя                    | Тип    | Значение                                     |
-| ---------------------- | ------ | -------------------------------------------- |
-| `ADMIN_USERNAME`       | Secret | любой логин от 3 символов                    |
-| `ADMIN_PASSWORD_HASH`  | Secret | строка `pbkdf2$...` из скрипта               |
-| `ADMIN_SESSION_SECRET` | Secret | строка из скрипта (не короче 32 символов)    |
-| `ADMIN_TOTP_SECRET`    | Secret | строка из скрипта (необязательно, но лучше)  |
+| Имя                    | Тип    | Значение                                    |
+| ---------------------- | ------ | ------------------------------------------- |
+| `ADMIN_USERNAME`       | Secret | любой логин от 3 символов                   |
+| `ADMIN_PASSWORD_HASH`  | Secret | строка `pbkdf2$...` из скрипта              |
+| `ADMIN_SESSION_SECRET` | Secret | строка из скрипта (не короче 32 символов)   |
+| `ADMIN_TOTP_SECRET`    | Secret | строка из скрипта (необязательно, но лучше) |
 
 3. Откройте `https://eolian.app/admin/login`: логин, пароль, код из приложения.
 
@@ -277,13 +277,13 @@ Gladnod»). Правил для отдельных страниц пока не�
 аудита `docs/security-audit.md`). Жёсткий внешний слой: **Websites** → `eolian.app` →
 **Security** → **WAF** → **Rate limiting rules**, действие **Block** на 10 минут:
 
-| Что               | Условие (URI Path)                    | Лимит          |
-| ----------------- | ------------------------------------- | -------------- |
-| Site Doctor и MCP | начинается с `/api/doctor` или `/mcp` | 60 за 10 минут |
-| Формы сайтов      | начинается с `/f/`                    | 30 за 10 минут |
-| Регистрация OAuth | равно `/oauth/register`               | 20 за час      |
-| Вход и регистрация | начинается с `/api/auth/`            | 30 за 10 минут |
-| Waitlist          | равно `/api/waitlist`                 | 10 за час      |
+| Что                | Условие (URI Path)                    | Лимит          |
+| ------------------ | ------------------------------------- | -------------- |
+| Site Doctor и MCP  | начинается с `/api/doctor` или `/mcp` | 60 за 10 минут |
+| Формы сайтов       | начинается с `/f/`                    | 30 за 10 минут |
+| Регистрация OAuth  | равно `/oauth/register`               | 20 за час      |
+| Вход и регистрация | начинается с `/api/auth/`             | 30 за 10 минут |
+| Waitlist           | равно `/api/waitlist`                 | 10 за час      |
 
 Бесплатный план даёт ограниченное число правил: берите по важности сверху вниз (при нехватке
 объедините в одно по `or`).
@@ -380,45 +380,45 @@ Gladnod»). Правил для отдельных страниц пока не�
 
 ### Worker `eolian` (`apps/web`)
 
-| Имя                          | Тип      | Нужно для                   | Откуда значение                                             | Шаг |
-| ---------------------------- | -------- | --------------------------- | ----------------------------------------------------------- | --- |
-| `SITES_DOMAIN`               | Variable | сайты клиентов              | `eolian.fyi`                                                | 1.3 |
-| `DASH_URL`                   | Variable | дашборд на поддомене        | `https://dash.eolian.app`                                   | 1.4 |
-| `GOOGLE_CLIENT_ID`           | Variable | вход Google                 | Google Cloud, OAuth client                                  | 1.4 |
-| `GOOGLE_CLIENT_SECRET`       | Secret   | вход Google                 | Google Cloud, OAuth client                                  | 1.4 |
-| `RESEND_API_KEY`             | Secret   | все письма                  | Resend → API Keys                                           | 1.5 |
-| `WAITLIST_FROM`              | Variable | нет                         | по умолчанию `Eolian <hello@eolian.app>`                    | 1.5 |
-| `WAITLIST_REPLY_TO`          | Variable | нет                         | ящик для ответов                                            | 1.5 |
-| `WAITLIST_ADMIN_TOKEN`       | Secret   | `/api/waitlist/flush`       | случайная строка                                            | 1.5 |
-| `TURNSTILE_SITE_KEY`         | Variable | вход паролем, админка       | Turnstile → Site key                                        | 1.6 |
-| `TURNSTILE_SECRET_KEY`       | Secret   | вход паролем, админка       | Turnstile → Secret key                                      | 1.6 |
-| `ADMIN_USERNAME`             | Secret   | админка                     | любой логин                                                 | 2.1 |
-| `ADMIN_PASSWORD_HASH`        | Secret   | админка                     | `node scripts/admin-setup.mjs --totp`                       | 2.1 |
-| `ADMIN_SESSION_SECRET`       | Secret   | админка                     | то же                                                       | 2.1 |
-| `ADMIN_TOTP_SECRET`          | Secret   | админка (2FA)               | то же                                                       | 2.1 |
-| `EXTENSIONS_SECRET`          | Secret   | расширения                  | случайная строка, 24+ символа                               | 2.2 |
-| `SITE_URL`                   | Variable | нет                         | по умолчанию `https://eolian.app`                           |     |
-| `DOCTOR_KV`                  | KV bind  | нет                         | KV `eolian-doctor`                                          | 4.2 |
-| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable | нет | тонкая настройка Doctor                       | 4.2 |
-| `GSC_SERVICE_ACCOUNT_JSON`   | Secret   | SEO в админке               | JSON сервисного аккаунта                                    | 4.3 |
-| `GSC_SITE_URL`               | Variable | SEO в админке               | `sc-domain:eolian.app`                                      | 4.3 |
-| `CF_ANALYTICS_TOKEN`         | Secret   | трафик в админке            | токен Zone → Analytics → Read                               | 4.3 |
-| `CF_ANALYTICS_ZONE_ID`       | Variable | трафик в админке            | Zone ID `eolian.app`                                        | 4.3 |
-| `CF_API_TOKEN`, `CF_SAAS_ZONE_ID`, `CUSTOM_DOMAIN_TARGET` | Secret / Variable / Variable | свои домены (пока не включать) | см. 4.6 | 4.6 |
+| Имя                                                                           | Тип                          | Нужно для                      | Откуда значение                          | Шаг |
+| ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------ | ---------------------------------------- | --- |
+| `SITES_DOMAIN`                                                                | Variable                     | сайты клиентов                 | `eolian.fyi`                             | 1.3 |
+| `DASH_URL`                                                                    | Variable                     | дашборд на поддомене           | `https://dash.eolian.app`                | 1.4 |
+| `GOOGLE_CLIENT_ID`                                                            | Variable                     | вход Google                    | Google Cloud, OAuth client               | 1.4 |
+| `GOOGLE_CLIENT_SECRET`                                                        | Secret                       | вход Google                    | Google Cloud, OAuth client               | 1.4 |
+| `RESEND_API_KEY`                                                              | Secret                       | все письма                     | Resend → API Keys                        | 1.5 |
+| `WAITLIST_FROM`                                                               | Variable                     | нет                            | по умолчанию `Eolian <hello@eolian.app>` | 1.5 |
+| `WAITLIST_REPLY_TO`                                                           | Variable                     | нет                            | ящик для ответов                         | 1.5 |
+| `WAITLIST_ADMIN_TOKEN`                                                        | Secret                       | `/api/waitlist/flush`          | случайная строка                         | 1.5 |
+| `TURNSTILE_SITE_KEY`                                                          | Variable                     | вход паролем, админка          | Turnstile → Site key                     | 1.6 |
+| `TURNSTILE_SECRET_KEY`                                                        | Secret                       | вход паролем, админка          | Turnstile → Secret key                   | 1.6 |
+| `ADMIN_USERNAME`                                                              | Secret                       | админка                        | любой логин                              | 2.1 |
+| `ADMIN_PASSWORD_HASH`                                                         | Secret                       | админка                        | `node scripts/admin-setup.mjs --totp`    | 2.1 |
+| `ADMIN_SESSION_SECRET`                                                        | Secret                       | админка                        | то же                                    | 2.1 |
+| `ADMIN_TOTP_SECRET`                                                           | Secret                       | админка (2FA)                  | то же                                    | 2.1 |
+| `EXTENSIONS_SECRET`                                                           | Secret                       | расширения                     | случайная строка, 24+ символа            | 2.2 |
+| `SITE_URL`                                                                    | Variable                     | нет                            | по умолчанию `https://eolian.app`        |     |
+| `DOCTOR_KV`                                                                   | KV bind                      | нет                            | KV `eolian-doctor`                       | 4.2 |
+| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable                     | нет                            | тонкая настройка Doctor                  | 4.2 |
+| `GSC_SERVICE_ACCOUNT_JSON`                                                    | Secret                       | SEO в админке                  | JSON сервисного аккаунта                 | 4.3 |
+| `GSC_SITE_URL`                                                                | Variable                     | SEO в админке                  | `sc-domain:eolian.app`                   | 4.3 |
+| `CF_ANALYTICS_TOKEN`                                                          | Secret                       | трафик в админке               | токен Zone → Analytics → Read            | 4.3 |
+| `CF_ANALYTICS_ZONE_ID`                                                        | Variable                     | трафик в админке               | Zone ID `eolian.app`                     | 4.3 |
+| `CF_API_TOKEN`, `CF_SAAS_ZONE_ID`, `CUSTOM_DOMAIN_TARGET`                     | Secret / Variable / Variable | свои домены (пока не включать) | см. 4.6                                  | 4.6 |
 
 ### Worker `eolian-serve` (`apps/serve`)
 
-| Имя               | Тип      | Нужно для | Значение                                       |
-| ----------------- | -------- | --------- | ---------------------------------------------- |
-| `SITES_DOMAIN`    | Variable | да        | `eolian.fyi` (то же, что у `eolian`)           |
-| `LIVE_CHECK_MODE` | Variable | нет       | `http`: проверка по настоящему адресу          |
+| Имя               | Тип      | Нужно для | Значение                              |
+| ----------------- | -------- | --------- | ------------------------------------- |
+| `SITES_DOMAIN`    | Variable | да        | `eolian.fyi` (то же, что у `eolian`)  |
+| `LIVE_CHECK_MODE` | Variable | нет       | `http`: проверка по настоящему адресу |
 
 ### Worker `gladnod` и проект Vane (чужие репозитории)
 
-| Где               | Имя                      | Нужно | Значение                                                  |
-| ----------------- | ------------------------ | ----- | --------------------------------------------------------- |
-| Worker `gladnod`  | `EOLIAN_RETURN_ORIGINS`  | нет   | доп. адреса дашборда Eolian, через запятую, с `https://`  |
-| Проект Vane       | `EOLIAN_CONNECT_HOSTS`   | нет   | хосты Eolian через запятую (по умолчанию `eolian.app`, `dash.eolian.app`) |
+| Где              | Имя                     | Нужно | Значение                                                                  |
+| ---------------- | ----------------------- | ----- | ------------------------------------------------------------------------- |
+| Worker `gladnod` | `EOLIAN_RETURN_ORIGINS` | нет   | доп. адреса дашборда Eolian, через запятую, с `https://`                  |
+| Проект Vane      | `EOLIAN_CONNECT_HOSTS`  | нет   | хосты Eolian через запятую (по умолчанию `eolian.app`, `dash.eolian.app`) |
 
 ### Как сгенерировать случайную строку
 
@@ -434,26 +434,26 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 ## 6. Если что-то не работает
 
-| Симптом                                         | Что проверить                                                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| В `tools/list` только `doctor_*`                | D1/R2 не созданы или не привязаны (1.1), повторите деплой                                              |
-| Деплой `main` красный                           | Лог сборки: **Workers & Pages** → `eolian` → **Deployments**                                           |
-| Деплой `eolian-serve` падает про зону           | Зона `eolian.fyi` должна быть в аккаунте до деплоя (1.2.2), затем перезапуск                           |
-| `/signin` пишет «not switched on»               | Нет `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (1.4); для пароля ещё Turnstile и Resend (1.6)          |
-| Google: `redirect_uri_mismatch`                 | Адрес в Google Cloud: `https://dash.eolian.app/api/auth/google/callback`, буква в букву                |
-| Войти могут только вы                           | Consent screen в режиме Testing: **Publish app**                                                       |
-| Проверка «вы человек» не проходит               | В Turnstile не добавлен `dash.eolian.app` в Hostnames (1.2.4)                                          |
-| Письма не приходят                              | Домен не Verified в Resend или нет `RESEND_API_KEY`; ищите в спаме                                     |
-| `/admin/...` отвечает 404                       | Админка выключена: не заданы все `ADMIN_*` и Turnstile, или значение неверное (2.1)                    |
-| Вкладка Extensions: подключить нельзя           | Нет `EXTENSIONS_SECRET` (2.2)                                                                          |
-| Gladnod: «sites domain is not set up»           | Нет `SITES_DOMAIN` на `eolian` или `eolian-serve` (1.3)                                                |
-| Gladnod отказывается вернуть назад              | Адрес дашборда не в списке: `EOLIAN_RETURN_ORIGINS` на `gladnod` (2.3)                                 |
-| Vane: Allow даёт ошибку                         | Не выполнена `npm run db:migrate:eolian-connect` в `vaneapp` (2.4)                                     |
-| Vane: Inbox «module not available»              | Модуль Inbox не открыт в админке Vane (2.4), так и задумано                                            |
-| Сайт не открывается по `имя.eolian.fyi`         | Нет wildcard DNS `*` (Proxied), нет `SITES_DOMAIN`, проект `eolian-serve` не создан (1.2-1.3)          |
-| Форма сайта отвечает 403                        | Сайт ещё не закреплён за владельцем (нужен клейм через `/claim`)                                       |
-| Через 48 часов сайт пропал                      | Анонимный сайт не закрепили, так и задумано                                                            |
-| Красная «Workers Builds» на ветке с PR          | Нормально для веток; смотрите зелёную «verify» и состояние `main`                                      |
+| Симптом                                 | Что проверить                                                                                 |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| В `tools/list` только `doctor_*`        | D1/R2 не созданы или не привязаны (1.1), повторите деплой                                     |
+| Деплой `main` красный                   | Лог сборки: **Workers & Pages** → `eolian` → **Deployments**                                  |
+| Деплой `eolian-serve` падает про зону   | Зона `eolian.fyi` должна быть в аккаунте до деплоя (1.2.2), затем перезапуск                  |
+| `/signin` пишет «not switched on»       | Нет `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (1.4); для пароля ещё Turnstile и Resend (1.6)  |
+| Google: `redirect_uri_mismatch`         | Адрес в Google Cloud: `https://dash.eolian.app/api/auth/google/callback`, буква в букву       |
+| Войти могут только вы                   | Consent screen в режиме Testing: **Publish app**                                              |
+| Проверка «вы человек» не проходит       | В Turnstile не добавлен `dash.eolian.app` в Hostnames (1.2.4)                                 |
+| Письма не приходят                      | Домен не Verified в Resend или нет `RESEND_API_KEY`; ищите в спаме                            |
+| `/admin/...` отвечает 404               | Админка выключена: не заданы все `ADMIN_*` и Turnstile, или значение неверное (2.1)           |
+| Вкладка Extensions: подключить нельзя   | Нет `EXTENSIONS_SECRET` (2.2)                                                                 |
+| Gladnod: «sites domain is not set up»   | Нет `SITES_DOMAIN` на `eolian` или `eolian-serve` (1.3)                                       |
+| Gladnod отказывается вернуть назад      | Адрес дашборда не в списке: `EOLIAN_RETURN_ORIGINS` на `gladnod` (2.3)                        |
+| Vane: Allow даёт ошибку                 | Не выполнена `npm run db:migrate:eolian-connect` в `vaneapp` (2.4)                            |
+| Vane: Inbox «module not available»      | Модуль Inbox не открыт в админке Vane (2.4), так и задумано                                   |
+| Сайт не открывается по `имя.eolian.fyi` | Нет wildcard DNS `*` (Proxied), нет `SITES_DOMAIN`, проект `eolian-serve` не создан (1.2-1.3) |
+| Форма сайта отвечает 403                | Сайт ещё не закреплён за владельцем (нужен клейм через `/claim`)                              |
+| Через 48 часов сайт пропал              | Анонимный сайт не закрепили, так и задумано                                                   |
+| Красная «Workers Builds» на ветке с PR  | Нормально для веток; смотрите зелёную «verify» и состояние `main`                             |
 
 ---
 
