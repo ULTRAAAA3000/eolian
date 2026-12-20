@@ -222,9 +222,13 @@ export async function handleMcpRequest(
     return json(err(null, -32600, 'Invalid batch size'), 400);
   }
 
-  const responses = (
-    await Promise.all(messages.map((m) => handleMessage(m, client, deps, request, ext)))
-  ).filter((r) => r !== null);
+  // One at a time: the rate limiter reads, then writes its counter, so messages run side by side
+  // would all see the same count and a batch of 10 would get 10 times the allowance (audit F-04).
+  const responses = [];
+  for (const m of messages) {
+    const r = await handleMessage(m, client, deps, request, ext);
+    if (r !== null) responses.push(r);
+  }
   if (responses.length === 0) return new Response(null, { status: 202, headers: CORS_HEADERS });
   return json(batch ? responses : responses[0]);
 }

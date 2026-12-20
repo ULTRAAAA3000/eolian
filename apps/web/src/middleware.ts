@@ -3,6 +3,7 @@ import { adminFromRequest, handleLogin } from './lib/admin/auth';
 import { getAdminDeps } from './lib/admin/runtime';
 import { redirectForHost } from './lib/hosts';
 import { hostConfig } from './lib/cms/runtime';
+import { withBaseline } from './lib/security-headers';
 
 /**
  * Owner admin panel guard (docs/admin.md). Everything under /admin is handled here:
@@ -40,7 +41,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (wrongHost) return context.redirect(wrongHost.to, wrongHost.status);
 
   const path = context.url.pathname.replace(/\/+$/, '') || '/';
-  if (path !== '/admin' && !path.startsWith('/admin/')) return next();
+  if (path !== '/admin' && !path.startsWith('/admin/')) {
+    return withBaseline(await next(), path, context.url.protocol === 'https:');
+  }
 
   const deps = await getAdminDeps();
   if (!deps) return harden(await context.rewrite('/not-found'));

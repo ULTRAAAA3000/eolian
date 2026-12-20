@@ -231,3 +231,20 @@ describe('session, CSRF and sign-out', () => {
     expect((await core.admin.listAudit({ action: 'session.revoke_all' })).length).toBe(1);
   });
 });
+
+describe('security: owner cannot be locked out by unauthenticated traffic', () => {
+  it('failed bot checks from many addresses do not trip the global lock', async () => {
+    const { deps, setTurnstile } = await world();
+    setTurnstile(false);
+    for (let i = 0; i < LIMITS.global.max + 5; i++) {
+      const res = await handleLogin(
+        loginReq(good, { 'cf-connecting-ip': `198.51.100.${(i % 250) + 1}-${i}` }),
+        deps,
+      );
+      expect(res.headers.get('location')).toBe('/admin/login?e=bot');
+    }
+    setTurnstile(true);
+    const owner = await handleLogin(loginReq(good), deps);
+    expect(owner.headers.get('location')).toBe('/admin');
+  });
+});

@@ -70,10 +70,13 @@ export async function handleLogin(request: Request, d: AdminDeps): Promise<Respo
     return loginRedirect('locked');
   }
 
+  // A failed bot check says nothing about the owner's password, so it only counts against the
+  // sender's address. Otherwise anyone could trip the global lock from a few addresses without
+  // solving a single challenge and keep the real owner out of the panel (audit F-03).
   const fail = async (reason: string, e: LoginError = 'invalid') => {
     await Promise.all([
       store.hit(ipKey, LIMITS.perIp.windowMs),
-      store.hit('global', LIMITS.global.windowMs),
+      e === 'bot' ? undefined : store.hit('global', LIMITS.global.windowMs),
       store.audit('login.failed', '', reason, ipHash),
     ]);
     return loginRedirect(e);
