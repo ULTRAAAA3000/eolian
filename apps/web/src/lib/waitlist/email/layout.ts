@@ -95,8 +95,8 @@ export interface LayoutInput {
   /** Body blocks, already built with the helpers above. */
   body: string;
   siteUrl: string;
-  /** Link for the human unsubscribe page. */
-  unsubscribeUrl: string;
+  /** Link for the human unsubscribe page. Omit for transactional mail. */
+  unsubscribeUrl?: string;
   /** Why the recipient is getting this. */
   reason: string;
 }
@@ -154,7 +154,7 @@ ${input.body}
     </td></tr>
     <tr><td class="pad" style="padding:22px 36px 0;">
       <p class="soft" style="margin:0 0 8px;font-family:${FONT_SANS};font-size:12px;line-height:19px;color:${COLORS.soft};">${esc(input.reason)}</p>
-      <p class="soft" style="margin:0 0 8px;font-family:${FONT_SANS};font-size:12px;line-height:19px;color:${COLORS.soft};"><a class="soft" href="${esc(input.unsubscribeUrl)}" style="color:${COLORS.soft};text-decoration:underline;">Unsubscribe</a> &nbsp;·&nbsp; <a class="soft" href="${esc(privacy)}" style="color:${COLORS.soft};text-decoration:underline;">Privacy</a></p>
+      <p class="soft" style="margin:0 0 8px;font-family:${FONT_SANS};font-size:12px;line-height:19px;color:${COLORS.soft};">${input.unsubscribeUrl ? `<a class="soft" href="${esc(input.unsubscribeUrl)}" style="color:${COLORS.soft};text-decoration:underline;">Unsubscribe</a> &nbsp;·&nbsp; ` : ''}<a class="soft" href="${esc(privacy)}" style="color:${COLORS.soft};text-decoration:underline;">Privacy</a></p>
       <p class="soft mono" style="margin:0;font-family:${FONT_MONO};font-size:11px;line-height:17px;letter-spacing:0.4px;color:${COLORS.soft};">${esc(LEGAL_LINE)}</p>
     </td></tr>
   </table>
@@ -165,11 +165,11 @@ ${input.body}
 }
 
 /** Plain-text footer shared by every email. */
-export function textFooter(input: { reason: string; unsubscribeUrl: string; siteUrl: string }) {
+export function textFooter(input: { reason: string; unsubscribeUrl?: string; siteUrl: string }) {
   return [
     '--',
     input.reason,
-    `Unsubscribe: ${input.unsubscribeUrl}`,
+    ...(input.unsubscribeUrl ? [`Unsubscribe: ${input.unsubscribeUrl}`] : []),
     `Privacy: ${input.siteUrl}/privacy`,
     LEGAL_LINE,
   ].join('\n');

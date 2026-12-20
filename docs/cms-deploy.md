@@ -107,3 +107,27 @@ tokens live 1 hour, refresh tokens 60 days and rotate on every use. The person c
 consent page whether the agent gets all sites or one. Grants are listed in the dashboard with a
 Revoke button. This needs Google sign-in to be configured (see above) because consent requires a
 signed-in account.
+
+## Stage 2.4: collections and forms
+
+**Collections** are JSON files in the site: `collections/<name>.json` shaped `{"items":[{"id":"...", ...}]}`.
+Agents use `collection_list`, `collection_get`, `collection_upsert` and `collection_remove`; the
+changes go through the draft, so they are checked (C-009), previewable, versioned and restored with
+the rest of the site. Pages read them as static JSON (`/collections/menu.json`). Limits: 1000 items,
+10 KB per item, 50 items per call.
+
+**Forms**: the agent asks `form_snippet` and gets HTML posting to `https://eolian.app/f/<slug>/<form>`.
+
+- Only claimed sites accept submissions (anonymous sites answer 403).
+- The notification goes only to the owner's verified Google address, sent through Resend
+  (`RESEND_API_KEY`, `WAITLIST_FROM`, same as the waitlist). Without the key the messages are
+  stored and visible in the dashboard and through `forms_inbox`, but no email is sent.
+- Protection: hidden `_gotcha` field, 24 KB body cap, 5 submissions per visitor per 10 minutes,
+  60 per site per hour, at most 20 emails per site per hour (more are stored without email).
+  Add a Cloudflare WAF rate rule for `/f/*` as a second layer.
+- Visitor text is untrusted: HTML-escaped in emails and the dashboard, and returned to agents
+  marked as untrusted with an instruction not to follow it. The newest 500 submissions per site are
+  kept; they are not versioned or rolled back with the site.
+
+**Not done yet in 2.4**: per-agent Site Spec rule variants and the eval suite (~50 editing tasks run
+against real models). The eval needs model access and a budget, so it is a separate decision.

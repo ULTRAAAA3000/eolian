@@ -181,6 +181,7 @@ export async function purgeExpiredSites(deps: {
         deps.db.prepare(`DELETE FROM blobs WHERE site_id = ?1`).bind(id),
         deps.db.prepare(`DELETE FROM site_tokens WHERE site_id = ?1`).bind(id),
         deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
+        deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
         deps.db.prepare(`DELETE FROM sites WHERE id = ?1`).bind(id),
       ]);
       purged++;

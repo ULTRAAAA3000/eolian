@@ -2,8 +2,10 @@ import type { RenderedEmail } from './email/layout';
 
 export interface MailMessage extends RenderedEmail {
   to: string;
-  /** Absolute https URL for one-click unsubscribe (RFC 8058). */
-  unsubscribeUrl: string;
+  /** Absolute https URL for one-click unsubscribe (RFC 8058). Omit for transactional mail. */
+  unsubscribeUrl?: string;
+  /** Overrides the configured reply-to (for example the visitor who filled in a form). */
+  replyTo?: string;
   /** Resend de-duplicates retries carrying the same key for 24 hours. */
   idempotencyKey: string;
 }
@@ -45,14 +47,16 @@ export function createResendMailer(config: ResendConfig): Mailer {
           body: JSON.stringify({
             from: config.from,
             to: [message.to],
-            reply_to: config.replyTo,
+            reply_to: message.replyTo ?? config.replyTo,
             subject: message.subject,
             html: message.html,
             text: message.text,
-            headers: {
-              'List-Unsubscribe': `<${message.unsubscribeUrl}>`,
-              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-            },
+            headers: message.unsubscribeUrl
+              ? {
+                  'List-Unsubscribe': `<${message.unsubscribeUrl}>`,
+                  'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+                }
+              : undefined,
           }),
           signal: AbortSignal.timeout(8000),
         });

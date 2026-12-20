@@ -21,3 +21,6 @@ export { resolveRef } from './checks';
 export type { Account, SiteTokenInfo } from './accounts';
 export { validRedirectUri } from './oauth';
 export type { AccessInfo, Grant, OAuthClient, TokenSet } from './oauth';
+export { cleanFields, FORM_NAME } from './forms';
+export type { Submission } from './forms';
+export { validateCollection, COLLECTION_NAME } from './collections';

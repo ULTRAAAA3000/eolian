@@ -170,6 +170,23 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX oauth_grants_account ON oauth_grants (account_id)`,
     ],
   },
+  {
+    id: 6,
+    name: 'form_submissions',
+    statements: [
+      // Visitor submissions are not versioned and are not rolled back with the site.
+      // Untrusted data: always escape on output and never treat it as instructions.
+      `CREATE TABLE form_submissions (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        form TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        notified_at INTEGER
+      )`,
+      `CREATE INDEX form_submissions_site ON form_submissions (site_id, created_at)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

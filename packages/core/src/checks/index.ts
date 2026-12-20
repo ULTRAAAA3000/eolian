@@ -1,3 +1,4 @@
+import { isCollectionPath, validateCollection } from '../collections';
 import { extensionOf } from '../paths';
 
 /** Publish checks (TZ section 8.2). Deterministic, no network, no AI. */
@@ -229,6 +230,19 @@ export async function runChecks(
         fix: 'Fix site.json.',
       });
     }
+  }
+
+  // C-009 collections
+  for (const f of files.filter((x) => isCollectionPath(x.path))) {
+    const err = validateCollection(decoder.decode(await f.bytes()));
+    if (err)
+      out.push({
+        code: 'C-009',
+        level: 'block',
+        path: f.path,
+        message: err,
+        fix: 'Fix the collection file or use the collection tools.',
+      });
   }
 
   for (const f of files) {
