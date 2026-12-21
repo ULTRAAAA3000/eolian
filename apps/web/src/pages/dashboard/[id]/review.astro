@@ -53,7 +53,7 @@ if (Astro.request.method === 'POST') {
     }
     if (action === 'publish-mode') {
       await core.setPublishMode(site.id, form.get('mode') === 'auto' ? 'auto' : 'ask');
-      return Astro.redirect(`/dashboard/${site.id}`, 303);
+      return Astro.redirect(`/dashboard/${site.id}?publishing=1`, 303);
     }
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;

@@ -1,7 +1,10 @@
 ---
 import Dash from '../../layouts/Dash.astro';
-import PublishPanel from '../../components/app/PublishPanel.astro';
-import { CoreError, readTar, DEFAULT_LIMITS } from '@eolian/core';
+import Ask from '../../components/app/Ask.astro';
+import Sheet from '../../components/app/Sheet.astro';
+import PublishNote from '../../components/app/PublishNote.astro';
+import PublishMode from '../../components/app/PublishMode.astro';
+import { CoreError, needsApproval, readTar, DEFAULT_LIMITS } from '@eolian/core';
 import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/cloudflare';
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
@@ -22,12 +25,25 @@ const here = `/dashboard/${site.id}`;
 let newToken: string | null = null;
 let notice: string | null = null;
 let problem: string | null = null;
+/** Which panel the last action belongs to, so it is open again after the page reloads. */
+let panel = '';
+const PANELS: Record<string, string> = {
+  restore: 'versions',
+  'create-token': 'agent',
+  'revoke-token': 'agent',
+  import: 'files',
+  'add-domain': 'domain',
+  'check-domain': 'domain',
+  'remove-domain': 'domain',
+  'delete-site': 'files',
+};
 
 if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, cms.dashOrigin))
     return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
   const action = String(form.get('action') ?? '');
+  panel = PANELS[action] ?? '';
   try {
     if (action === 'restore') {
       const c = await core.rollback(site.id, {
@@ -128,6 +144,9 @@ else if (Astro.url.searchParams.get('imported')) {
 } else if (Astro.url.searchParams.get('domain')) {
   notice = 'Domain updated.';
 }
+if (Astro.url.searchParams.get('revoked')) panel = 'agent';
+if (Astro.url.searchParams.get('publishing')) panel = 'agent';
+if (Astro.url.searchParams.get('domain')) panel = 'domain';
 
 if (cms.saas) {
   for (const d of await core.listDomains(site.id)) {
@@ -155,306 +174,389 @@ const fmt = (ms: number) =>
   }) + ' UTC';
 ---
 
-<Dash
-  title={site.name}
-  eyebrow={account.email}
-  intro={site.liveCommitId ? live : 'Not published yet. Ask your agent to publish.'}
-  heading={site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}
-  signedIn
-  tab="sites"
->
-  <div class="mx-auto max-w-[77.5rem] px-5 py-6 md:px-8">
-    <div class="flex flex-wrap items-center gap-3">
-      <a href="/dashboard" class="btn">
-        All sites
+<Dash title={site.name} eyebrow={account.email} heading={site.name} signedIn tab="sites" bare>
+  <div class="studio">
+    <div class="studio-bar">
+      <a href="/dashboard" class="btn btn-sm" aria-label="All sites">
+        ← Sites
       </a>
+      <div class="min-w-0 flex-1 basis-40">
+        <h1 class="flex items-center gap-2 text-base font-semibold">
+          <span class="truncate">{site.name}</span>
+          <span class:list={['chip', site.liveCommitId && 'ok']}>
+            <span class="dot" aria-hidden="true" />
+            {site.liveCommitId ? 'Live' : 'Draft'}
+          </span>
+        </h1>
+        <p class="truncate text-xs text-ink-soft">{live.replace(/^https:\/\/|\/$/g, '')}</p>
+      </div>
       {site.liveCommitId && (
         <Fragment>
-          <a href={live} target="_blank" rel="noopener" class="btn">
+          <div class="seg device-switch" role="group" aria-label="Preview size">
+            <button type="button" data-device="1280" data-target="canvas" aria-pressed="true">
+              Desktop
+            </button>
+            <button type="button" data-device="834" data-target="canvas" aria-pressed="false">
+              Tablet
+            </button>
+            <button type="button" data-device="390" data-target="canvas" aria-pressed="false">
+              Phone
+            </button>
+          </div>
+          <a href={live} target="_blank" rel="noopener" class="btn btn-sm">
             Open site
           </a>
-          <a href={`${here}/export.tar`} class="btn">
-            Download .tar
-          </a>
-          <a href={`${here}/edit`} class="btn btn-blue">
+          <a href={`${here}/edit`} class="btn btn-sm btn-blue">
             Edit text
           </a>
         </Fragment>
       )}
     </div>
     {notice && (
-      <p role="status" class="mt-5 border border-ok px-4 py-3 text-sm text-ok">
+      <p role="status" class="studio-note border border-ok px-4 py-2.5 text-sm text-ok">
         {notice}
       </p>
     )}
-    {problem && (
-      <p role="alert" class="mt-5 border border-bad px-4 py-3 text-sm text-bad">
+    {problem && !panel && (
+      <p role="alert" class="studio-note border border-bad px-4 py-2.5 text-sm text-bad">
         {problem}
       </p>
     )}
 
-    <PublishPanel core={core} site={site} />
+    <PublishNote core={core} site={site} />
 
-    <div class="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_25rem]">
-      {site.liveCommitId && (
-        <div class="card overflow-hidden lg:col-start-1 lg:row-start-1">
-          <p class="truncate border-b border-rule px-4 py-3 font-mono text-xs text-ink-soft">
-            {live}
-          </p>
-          <iframe
-            src={live}
-            title={`Preview of ${site.name}`}
-            sandbox="allow-scripts"
-            loading="lazy"
-            class="h-[28rem] w-full bg-white"
-          />
-        </div>
-      )}
-      <section class="card overflow-hidden lg:col-start-2 lg:row-start-1">
-        <h2 class="display px-5 py-4">Versions</h2>
-        {commits.length === 0 ? (
-          <p class="row text-ink-soft">Nothing has been published yet.</p>
+    <div class="studio-main">
+      <div id="canvas-wrap" class="canvas">
+        {site.liveCommitId ? (
+          <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
+            <iframe src={live} title={`Preview of ${site.name}`} sandbox="allow-scripts" />
+          </div>
         ) : (
-          <ul>
-            {commits.map((c) => (
-              <li class="row">
-                <div class="min-w-0 flex-1 basis-40">
-                  <p class="break-words font-medium">
-                    <span class="font-mono text-sm text-ink-soft">#{c.seq}</span> {c.message}
-                    {c.isLive && <span class="chip ok ml-1">Live</span>}
+          <div class="canvas-empty">
+            <h2 class="display">Nothing is published yet</h2>
+            <p>Tell your agent what this site should be, and ask it to publish.</p>
+          </div>
+        )}
+        <Ask about={`my site "${site.name}" (${live})`} />
+      </div>
+
+      <div class="dock">
+        <button type="button" class="dock-card" data-sheet="versions">
+          <span class="dock-title">History</span>
+          <span class="dock-value">{commits[0] ? commits[0].message : 'No versions yet'}</span>
+          <span class="dock-sub">
+            {commits[0]
+              ? `#${commits[0].seq} · ${fmt(commits[0].createdAt)}`
+              : 'Every publish can be undone'}
+          </span>
+        </button>
+        <button type="button" class="dock-card" data-sheet="messages">
+          <span class="dock-title">Messages</span>
+          <span class="dock-value">
+            {submissions.length === 0 ? 'Nothing yet' : `${submissions.length} from visitors`}
+          </span>
+          <span class="dock-sub">
+            {submissions[0] ? `Latest ${fmt(submissions[0].createdAt)}` : 'From contact forms'}
+          </span>
+        </button>
+        <button type="button" class="dock-card" data-sheet="domain">
+          <span class="dock-title">Domain</span>
+          <span class="dock-value">{domains[0]?.hostname ?? 'Eolian address'}</span>
+          <span class="dock-sub">{domains[0] ? domains[0].status : 'Add your own'}</span>
+        </button>
+        <button type="button" class="dock-card" data-sheet="agent">
+          <span class="dock-title">Agent access</span>
+          <span class="dock-value">
+            {tokens.length === 0
+              ? 'Account agents only'
+              : `${tokens.length} ${tokens.length === 1 ? 'token' : 'tokens'}`}
+          </span>
+          <span class="dock-sub">
+            {needsApproval(site) ? 'Publishing needs your OK' : 'Agents publish on their own'}
+          </span>
+        </button>
+        <button type="button" class="dock-card" data-sheet="files">
+          <span class="dock-title">Files and export</span>
+          <span class="dock-value">The site is yours</span>
+          <span class="dock-sub">Download, import or delete</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <Sheet id="versions" title="History" open={panel === 'versions'}>
+    {panel === 'versions' && problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    <div class="card overflow-hidden">
+      {commits.length === 0 ? (
+        <p class="row text-ink-soft">Nothing has been published yet.</p>
+      ) : (
+        <ul>
+          {commits.map((c) => (
+            <li class="row">
+              <div class="min-w-0 flex-1 basis-40">
+                <p class="break-words font-medium">
+                  <span class="font-mono text-sm text-ink-soft">#{c.seq}</span> {c.message}
+                  {c.isLive && <span class="chip ok ml-1">Live</span>}
+                </p>
+                <p class="mt-1 font-mono text-xs text-ink-soft">
+                  {fmt(c.createdAt)} · {c.author}
+                  {c.kind === 'rollback' ? ' · restore' : ''}
+                </p>
+              </div>
+              {!c.isLive && (
+                <form method="post">
+                  <input type="hidden" name="action" value="restore" />
+                  <input type="hidden" name="commit" value={c.id} />
+                  <button type="submit" class="btn">
+                    Restore
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p class="row text-xs text-ink-soft">
+        Restoring is instant and recorded as a new version, so you can undo it the same way.
+      </p>
+    </div>
+  </Sheet>
+
+  <Sheet id="messages" title="Messages" open={panel === 'messages'}>
+    <section>
+      {submissions.length === 0 ? (
+        <p class="mt-4 max-w-[60ch] text-ink-soft">
+          {site.status === 'claimed'
+            ? 'Nothing yet. Ask your agent to add a contact form; messages arrive by email and appear here.'
+            : 'Forms switch on once the site is claimed.'}
+        </p>
+      ) : (
+        <ul class="mt-6 border-t border-rule">
+          {submissions.map((m) => (
+            <li class="border-b border-rule py-4">
+              <p class="font-mono text-xs text-ink-soft">
+                {fmt(m.createdAt)} · {m.form}
+              </p>
+              <dl class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
+                {Object.entries(m.fields).map(([k, v]) => (
+                  <>
+                    <dt class="break-words font-mono text-xs text-ink-soft">{k}</dt>
+                    <dd class="whitespace-pre-wrap break-words">
+                      {v.length > 800 ? `${v.slice(0, 800)}…` : v}
+                    </dd>
+                  </>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  </Sheet>
+
+  <Sheet id="domain" title="Your own domain" open={panel === 'domain'}>
+    {panel === 'domain' && problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    <section>
+      {!cms.saas ? (
+        <p class="mt-4 max-w-[60ch] text-ink-soft">Custom domains are not switched on yet.</p>
+      ) : (
+        <>
+          <p class="mt-4 max-w-[60ch] text-ink-soft">
+            Serve this site from your own domain. After adding it, create the DNS records shown
+            below at your DNS provider. The certificate is issued automatically and renews itself.
+          </p>
+          <ul class="mt-6 border-t border-rule">
+            {domains.map((d) => (
+              <li class="border-b border-rule py-4">
+                <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+                  <p class="min-w-0 break-all font-mono text-sm">
+                    {d.hostname}
+                    <span
+                      class={`tag ml-2 ${d.status === 'active' ? 'text-ok' : d.status === 'failed' ? 'text-bad' : ''}`}
+                    >
+                      {d.status}
+                    </span>
                   </p>
-                  <p class="mt-1 font-mono text-xs text-ink-soft">
-                    {fmt(c.createdAt)} · {c.author}
-                    {c.kind === 'rollback' ? ' · restore' : ''}
-                  </p>
-                </div>
-                {!c.isLive && (
-                  <form method="post">
-                    <input type="hidden" name="action" value="restore" />
-                    <input type="hidden" name="commit" value={c.id} />
-                    <button type="submit" class="btn">
-                      Restore
+                  <form method="post" class="flex gap-2">
+                    <input type="hidden" name="hostname" value={d.hostname} />
+                    {d.status !== 'active' && (
+                      <button name="action" value="check-domain" class="btn btn-line min-h-11">
+                        Check
+                      </button>
+                    )}
+                    <button name="action" value="remove-domain" class="btn btn-line min-h-11">
+                      Remove
                     </button>
                   </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <p class="row text-xs text-ink-soft">
-          Restoring is instant and recorded as a new version, so you can undo it the same way.
-        </p>
-      </section>
-      <div class="min-w-0 space-y-5 lg:col-start-1">
-        <section class="card p-6">
-          <h2 class="display">Form messages</h2>
-          {submissions.length === 0 ? (
-            <p class="mt-4 max-w-[60ch] text-ink-soft">
-              {site.status === 'claimed'
-                ? 'Nothing yet. Ask your agent to add a contact form; messages arrive by email and appear here.'
-                : 'Forms switch on once the site is claimed.'}
-            </p>
-          ) : (
-            <ul class="mt-6 border-t border-rule">
-              {submissions.map((m) => (
-                <li class="border-b border-rule py-4">
-                  <p class="font-mono text-xs text-ink-soft">
-                    {fmt(m.createdAt)} · {m.form}
-                  </p>
-                  <dl class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
-                    {Object.entries(m.fields).map(([k, v]) => (
+                </div>
+                {d.status !== 'active' && d.dnsRecords.length > 0 && (
+                  <dl class="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[4rem_1fr]">
+                    {d.dnsRecords.map((r) => (
                       <>
-                        <dt class="break-words font-mono text-xs text-ink-soft">{k}</dt>
-                        <dd class="whitespace-pre-wrap break-words">
-                          {v.length > 800 ? `${v.slice(0, 800)}…` : v}
+                        <dt class="font-mono text-xs text-ink-soft">{r.type}</dt>
+                        <dd class="break-all font-mono text-xs">
+                          {r.name} → {r.value}
                         </dd>
                       </>
                     ))}
                   </dl>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section class="card p-6">
-          <h2 class="display">Your own domain</h2>
-          {!cms.saas ? (
-            <p class="mt-4 max-w-[60ch] text-ink-soft">Custom domains are not switched on yet.</p>
-          ) : (
-            <>
-              <p class="mt-4 max-w-[60ch] text-ink-soft">
-                Serve this site from your own domain. After adding it, create the DNS records shown
-                below at your DNS provider. The certificate is issued automatically and renews
-                itself.
-              </p>
-              <ul class="mt-6 border-t border-rule">
-                {domains.map((d) => (
-                  <li class="border-b border-rule py-4">
-                    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-                      <p class="min-w-0 break-all font-mono text-sm">
-                        {d.hostname}
-                        <span
-                          class={`tag ml-2 ${d.status === 'active' ? 'text-ok' : d.status === 'failed' ? 'text-bad' : ''}`}
-                        >
-                          {d.status}
-                        </span>
-                      </p>
-                      <form method="post" class="flex gap-2">
-                        <input type="hidden" name="hostname" value={d.hostname} />
-                        {d.status !== 'active' && (
-                          <button name="action" value="check-domain" class="btn btn-line min-h-11">
-                            Check
-                          </button>
-                        )}
-                        <button name="action" value="remove-domain" class="btn btn-line min-h-11">
-                          Remove
-                        </button>
-                      </form>
-                    </div>
-                    {d.status !== 'active' && d.dnsRecords.length > 0 && (
-                      <dl class="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[4rem_1fr]">
-                        {d.dnsRecords.map((r) => (
-                          <>
-                            <dt class="font-mono text-xs text-ink-soft">{r.type}</dt>
-                            <dd class="break-all font-mono text-xs">
-                              {r.name} → {r.value}
-                            </dd>
-                          </>
-                        ))}
-                      </dl>
-                    )}
-                    {d.error && <p class="mt-2 text-sm text-bad">{d.error}</p>}
-                  </li>
-                ))}
-                {domains.length === 0 && (
-                  <li class="border-b border-rule py-4 text-ink-soft">No custom domains.</li>
                 )}
-              </ul>
-              <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
-                <input type="hidden" name="action" value="add-domain" />
-                <label class="min-w-0 flex-1 basis-56">
-                  <span class="eyebrow">Domain</span>
-                  <input
-                    name="hostname"
-                    required
-                    maxlength="253"
-                    placeholder="www.example.com"
-                    class="mt-1.5"
-                  />
-                </label>
-                <button type="submit" class="btn btn-solid">
-                  Add domain
-                </button>
-              </form>
-            </>
-          )}
-        </section>
-        <section class="card p-6">
-          <h2 class="display">Export and import</h2>
-          <p class="mt-4 max-w-[60ch] text-ink-soft">
-            Your site is plain files, and it is yours. Download the live version as a .tar archive
-            (unpack it, put it in git, host it anywhere). Importing replaces the whole site with the
-            contents of an archive and publishes it, after the same checks as any other publish.
-          </p>
-          <div class="mt-6 flex flex-wrap items-center gap-4">
-            {site.liveCommitId && (
-              <a href={`${here}/export.tar`} class="btn btn-line">
-                Download .tar
-              </a>
+                {d.error && <p class="mt-2 text-sm text-bad">{d.error}</p>}
+              </li>
+            ))}
+            {domains.length === 0 && (
+              <li class="border-b border-rule py-4 text-ink-soft">No custom domains.</li>
             )}
-          </div>
-          <form
-            method="post"
-            enctype="multipart/form-data"
-            class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4"
-          >
-            <input type="hidden" name="action" value="import" />
+          </ul>
+          <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+            <input type="hidden" name="action" value="add-domain" />
             <label class="min-w-0 flex-1 basis-56">
-              <span class="eyebrow">Archive (.tar, up to 20 MB)</span>
+              <span class="eyebrow">Domain</span>
               <input
-                type="file"
-                name="archive"
-                accept=".tar,application/x-tar"
+                name="hostname"
                 required
-                class="mt-2 block w-full min-w-0 text-sm"
+                maxlength="253"
+                placeholder="www.example.com"
+                class="mt-1.5"
               />
             </label>
             <button type="submit" class="btn btn-solid">
-              Import and publish
+              Add domain
             </button>
           </form>
-        </section>
-        <section class="card p-6">
-          <h2 class="display">Agent access</h2>
-          <p class="mt-4 max-w-[60ch] text-ink-soft">
-            Agents you connected through <code class="font-mono text-sm">{origin}/mcp/account</code>{' '}
-            already reach this site; manage them under Connected agents on the dashboard. For any
-            other agent, connect it to <code class="font-mono text-sm">{origin}/mcp</code> and give
-            it an access token below. The agent that built the site keeps its token until you revoke
-            it here.
-          </p>
+        </>
+      )}
+    </section>
+  </Sheet>
 
-          {newToken && (
-            <div role="status" class="mt-6 max-w-[60ch] border border-ink p-4">
-              <p class="text-sm">Copy this token now. It is shown once.</p>
-              <p class="mt-2 break-all font-mono text-sm">{newToken}</p>
+  <Sheet id="agent" title="Agent access" open={panel === 'agent'}>
+    {panel === 'agent' && problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    <PublishMode site={site} />
+    <section>
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        Agents you connected through <code class="font-mono text-sm">{origin}/mcp/account</code>{' '}
+        already reach this site; manage them under Connected agents on the dashboard. For any other
+        agent, connect it to <code class="font-mono text-sm">{origin}/mcp</code> and give it an
+        access token below. The agent that built the site keeps its token until you revoke it here.
+      </p>
+
+      {newToken && (
+        <div role="status" class="mt-6 max-w-[60ch] border border-ink p-4">
+          <p class="text-sm">Copy this token now. It is shown once.</p>
+          <p class="mt-2 break-all font-mono text-sm">{newToken}</p>
+        </div>
+      )}
+
+      <ul class="mt-6 border-t border-rule">
+        {tokens.map((t) => (
+          <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-rule py-4">
+            <div class="min-w-0">
+              <p class="break-words font-medium">{t.label || 'Agent'}</p>
+              <p class="mt-1 font-mono text-xs text-ink-soft">
+                created {fmt(t.createdAt)} ·{' '}
+                {t.lastUsedAt ? `last used ${fmt(t.lastUsedAt)}` : 'never used'}
+              </p>
             </div>
-          )}
+            <form method="post">
+              <input type="hidden" name="action" value="revoke-token" />
+              <input type="hidden" name="token" value={t.id} />
+              <button type="submit" class="btn btn-line min-h-11">
+                Revoke
+              </button>
+            </form>
+          </li>
+        ))}
+        {tokens.length === 0 && (
+          <li class="border-b border-rule py-4 text-ink-soft">No active tokens.</li>
+        )}
+      </ul>
 
-          <ul class="mt-6 border-t border-rule">
-            {tokens.map((t) => (
-              <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-rule py-4">
-                <div class="min-w-0">
-                  <p class="break-words font-medium">{t.label || 'Agent'}</p>
-                  <p class="mt-1 font-mono text-xs text-ink-soft">
-                    created {fmt(t.createdAt)} ·{' '}
-                    {t.lastUsedAt ? `last used ${fmt(t.lastUsedAt)}` : 'never used'}
-                  </p>
-                </div>
-                <form method="post">
-                  <input type="hidden" name="action" value="revoke-token" />
-                  <input type="hidden" name="token" value={t.id} />
-                  <button type="submit" class="btn btn-line min-h-11">
-                    Revoke
-                  </button>
-                </form>
-              </li>
-            ))}
-            {tokens.length === 0 && (
-              <li class="border-b border-rule py-4 text-ink-soft">No active tokens.</li>
-            )}
-          </ul>
+      <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+        <input type="hidden" name="action" value="create-token" />
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="eyebrow">Label</span>
+          <input name="label" maxlength="80" placeholder="Claude, Cursor..." class="mt-1.5" />
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Create token
+        </button>
+      </form>
+    </section>
+  </Sheet>
 
-          <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
-            <input type="hidden" name="action" value="create-token" />
-            <label class="min-w-0 flex-1 basis-56">
-              <span class="eyebrow">Label</span>
-              <input name="label" maxlength="80" placeholder="Claude, Cursor..." class="mt-1.5" />
-            </label>
-            <button type="submit" class="btn btn-solid">
-              Create token
-            </button>
-          </form>
-        </section>
-        <details class="card danger-zone p-6">
-          <summary class="display cursor-pointer select-none">Delete site</summary>
-          <p class="mt-4 max-w-[60ch] text-ink-soft">
-            This permanently deletes the site with every version, its form messages, domains and
-            agent access. The address stops working at once. It cannot be undone; download the .tar
-            first if you want a copy.
-          </p>
-          <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
-            <input type="hidden" name="action" value="delete-site" />
-            <label class="min-w-0 flex-1 basis-56">
-              <span class="eyebrow">Type: delete</span>
-              <input name="confirm" required autocomplete="off" class="mt-1.5" />
-            </label>
-            <button type="submit" class="btn btn-line min-h-12 text-bad">
-              Delete this site
-            </button>
-          </form>
-        </details>
+  <Sheet id="files" title="Files and export" open={panel === 'files'}>
+    {panel === 'files' && problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    <section>
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        Your site is plain files, and it is yours. Download the live version as a .tar archive
+        (unpack it, put it in git, host it anywhere). Importing replaces the whole site with the
+        contents of an archive and publishes it, after the same checks as any other publish.
+      </p>
+      <div class="mt-6 flex flex-wrap items-center gap-4">
+        {site.liveCommitId && (
+          <a href={`${here}/export.tar`} class="btn btn-line">
+            Download .tar
+          </a>
+        )}
       </div>
-    </div>
-  </div>
+      <form
+        method="post"
+        enctype="multipart/form-data"
+        class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4"
+      >
+        <input type="hidden" name="action" value="import" />
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="eyebrow">Archive (.tar, up to 20 MB)</span>
+          <input
+            type="file"
+            name="archive"
+            accept=".tar,application/x-tar"
+            required
+            class="mt-2 block w-full min-w-0 text-sm"
+          />
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Import and publish
+        </button>
+      </form>
+    </section>
+    <details class="card danger-zone p-6">
+      <summary class="display cursor-pointer select-none">Delete site</summary>
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        This permanently deletes the site with every version, its form messages, domains and agent
+        access. The address stops working at once. It cannot be undone; download the .tar first if
+        you want a copy.
+      </p>
+      <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+        <input type="hidden" name="action" value="delete-site" />
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="eyebrow">Type: delete</span>
+          <input name="confirm" required autocomplete="off" class="mt-1.5" />
+        </label>
+        <button type="submit" class="btn btn-line min-h-12 text-bad">
+          Delete this site
+        </button>
+      </form>
+    </details>
+  </Sheet>
 </Dash>
+
+<script>
+  import '../../scripts/screens';
+</script>

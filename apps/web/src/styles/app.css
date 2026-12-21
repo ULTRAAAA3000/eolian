@@ -637,3 +637,313 @@ body:has(> .app) {
 .app .chip.bad .dot {
   background: #d6453a;
 }
+
+/* Screens: the real site, scaled to fit. */
+.app .screen {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #fff;
+}
+.app .screen iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+
+/* Sites as pictures of themselves. */
+.app .site-grid {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+}
+.app .tile {
+  display: block;
+  overflow: hidden;
+}
+.app .tile .tile-screen {
+  display: block;
+  aspect-ratio: 16 / 10;
+  border-bottom: 1px solid var(--color-rule);
+}
+.app .tile .tile-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-paper-deep);
+  color: var(--color-ink-soft);
+}
+
+.app .start {
+  display: grid;
+  gap: 2rem;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border-radius: 24px;
+  background: radial-gradient(circle at 100% 0%, #0a3356, #0d1424 60%);
+  color: #e8ecf5;
+}
+@media (min-width: 900px) {
+  .app .start {
+    grid-template-columns: 1.2fr 1fr;
+    align-items: center;
+  }
+}
+.app .start h2.display {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+}
+.app .start-code {
+  display: block;
+  margin-top: 1.25rem;
+  padding: 0.875rem 1rem;
+  overflow-wrap: anywhere;
+  border: 1px solid #2c3857;
+  border-radius: 12px;
+  background: #16213a;
+  color: #7fd0ff;
+  font: 500 0.8125rem var(--font-mono);
+}
+.app .start .btn:not(.btn-blue) {
+  border-color: #2c3857;
+  background: transparent;
+  color: #e8ecf5;
+}
+.app .start-steps {
+  display: grid;
+  gap: 0.75rem;
+}
+.app .start-steps li {
+  display: flex;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid #2c3857;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.03);
+  color: #a9b4c9;
+}
+.app .start-steps strong {
+  display: block;
+  color: #e8ecf5;
+}
+.app .start-steps .step {
+  display: inline-flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #0071b3;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Studio: the site in the middle, small cards around it. */
+.app .studio {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+}
+.app .studio-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.app .seg button[aria-pressed='true'] {
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 41 / 0.1);
+}
+.app .studio-main {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.app .canvas {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.app .canvas-screen,
+.app .canvas-empty {
+  height: 68vh;
+  height: 68dvh;
+  min-height: 20rem;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgb(15 23 41 / 0.1);
+}
+.app .canvas-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  text-align: center;
+}
+.app .ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 16px;
+  background: var(--color-card);
+}
+.app .ask input {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+.app .dock {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
+}
+.app .dock-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 14px;
+  background: var(--color-card);
+  text-align: left;
+  cursor: pointer;
+}
+.app .dock-card:hover {
+  border-color: color-mix(in srgb, #00a6ff 50%, var(--color-rule));
+}
+.app .dock-title {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.app .dock-value {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.app .dock-sub {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+/* Tablet landscape and up: one screen, no page scroll, cards beside the site. */
+@media (min-width: 1000px) {
+  .app .studio {
+    height: calc(100vh - 4.0625rem);
+    height: calc(100dvh - 4.0625rem);
+    min-height: 32rem;
+  }
+  .app .studio-main {
+    min-height: 0;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .app .canvas {
+    min-height: 0;
+  }
+  .app .canvas-screen,
+  .app .canvas-empty {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+  .app .dock {
+    min-height: 0;
+    overflow-y: auto;
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 599px) {
+  .app .device-switch {
+    display: none;
+  }
+  .app .studio-bar .btn-blue,
+  .app .studio-bar a[target='_blank'] {
+    flex: 1;
+  }
+  .app .ask .btn {
+    flex: 1;
+  }
+}
+
+/* Sheets: a panel from the right, from the bottom on phones. */
+.app .sheet {
+  width: min(34rem, 100%);
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: -24px 0 60px rgb(15 23 41 / 0.2);
+}
+.app .sheet::backdrop {
+  background: rgb(10 15 29 / 0.45);
+}
+.app .sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-card);
+}
+.app .sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.25rem;
+}
+.app .sheet-body > section > :first-child {
+  margin-top: 0;
+}
+@media (max-width: 599px) {
+  .app .sheet {
+    width: 100%;
+    height: auto;
+    max-height: 90dvh;
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+.app .btn {
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  .app .studio-bar > div:first-of-type {
+    flex-basis: calc(100% - 6.5rem);
+  }
+  .app .ask input {
+    flex-basis: 100%;
+  }
+  .app .canvas-screen,
+  .app .canvas-empty {
+    height: 62vh;
+    height: 62dvh;
+  }
+}
