@@ -1,0 +1,343 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { CoreError } from '@eolian/core';
+import { getCms } from '../../../lib/cms/runtime';
+import { liveUrl, previewUrl } from '../../../lib/cms/urls';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
+
+export const prerender = false;
+
+const cms = await getCms();
+if (!cms) return new Response('Not found', { status: 404 });
+const { core } = cms;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}/review`));
+const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
+if (!site) return Astro.redirect('/dashboard?site=missing');
+
+const here = `/dashboard/${site.id}/review`;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, cms.dashOrigin))
+    return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  try {
+    if (action === 'publish') {
+      // Only the draft revision that was on screen is published.
+      const rev = Number(form.get('rev'));
+      const pending = (await core.publishRequest(site.id))?.status === 'pending';
+      const r = pending
+        ? await core.approvePublish(site.id, rev)
+        : await core.publish(site.id, {
+            message: 'Published from the dashboard',
+            author: 'user',
+            approvedRev: rev,
+          });
+      return Astro.redirect(`${here}?published=${r.commit.seq}`, 303);
+    }
+    if (action === 'send-back') {
+      await core.rejectPublish(site.id, String(form.get('note') ?? ''));
+      return Astro.redirect(`${here}?sent=1`, 303);
+    }
+    if (action === 'discard') {
+      await core.discardDraft(site.id);
+      return Astro.redirect(`${here}?discarded=1`, 303);
+    }
+    if (action === 'rebase') {
+      await core.rebaseDraft(site.id);
+      return Astro.redirect(here, 303);
+    }
+    if (action === 'publish-mode') {
+      await core.setPublishMode(site.id, form.get('mode') === 'auto' ? 'auto' : 'ask');
+      return Astro.redirect(`/dashboard/${site.id}`, 303);
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const q = Astro.url.searchParams;
+const notice = q.get('published')
+  ? `Published. It is live as version ${q.get('published')}.`
+  : q.get('sent')
+    ? 'Sent back. Your agent reads your note the next time it checks.'
+    : q.get('discarded')
+      ? 'The changes were thrown away. The live site did not change.'
+      : null;
+
+const draft = await core.draftStatus(site.id);
+const request = await core.publishRequest(site.id);
+const pending = request?.status === 'pending';
+const findings = draft.exists ? await core.checkDraft(site.id) : [];
+const blockers = findings.filter((f) => f.level === 'block');
+
+// Pages that can be looked at: the changed ones first, the home page always.
+const isPage = (p: string) => /\.html?$/i.test(p);
+const changedPages = draft.changes.filter((c) => isPage(c.path));
+const pages = [...new Set([...changedPages.map((c) => c.path), 'index.html'])].slice(0, 12);
+const page = pages.includes(q.get('page') ?? '') ? q.get('page')! : pages[0]!;
+const wide = q.get('view') === 'wide';
+const change = draft.changes.find((c) => c.path === page)?.change;
+
+const path = page === 'index.html' ? '' : page.split('/').map(encodeURIComponent).join('/');
+const preview = draft.exists ? previewUrl(cms, await core.previewLabel(site.id)) : null;
+const live = liveUrl(cms, site);
+const panes = [
+  {
+    side: 'before',
+    title: 'Before (live now)',
+    url: site.liveCommitId && change !== 'added' ? live + path : null,
+    empty: site.liveCommitId ? 'This page is new.' : 'Nothing is published yet.',
+  },
+  {
+    side: 'after',
+    title: 'After (your agent’s draft)',
+    url: preview && change !== 'deleted' ? preview + path : null,
+    empty: 'This page is removed.',
+  },
+];
+const link = (next: { page?: string; view?: string }) =>
+  `${here}?${new URLSearchParams({ page: next.page ?? page, view: next.view ?? (wide ? 'wide' : 'phone') })}`;
+const name = site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+---
+
+<Dash
+  title={`Review ${site.name}`}
+  eyebrow={account.email}
+  intro={pending ? `Your agent asks to publish: “${request.message}”` : site.name}
+  heading={draft.exists ? 'Before and <em>after</em>' : name}
+  signedIn
+  tab="sites"
+>
+  <div class="mx-auto max-w-[77.5rem] px-5 py-6 md:px-8">
+    <a href={`/dashboard/${site.id}`} class="btn">
+      Back to site
+    </a>
+    {notice && (
+      <p role="status" class="mt-5 border border-ok px-4 py-3 text-sm text-ok">
+        {notice}
+      </p>
+    )}
+    {problem && (
+      <p role="alert" class="mt-5 border border-bad px-4 py-3 text-sm text-bad">
+        {problem}
+      </p>
+    )}
+
+    {!draft.exists ? (
+      <p class="card mt-5 p-5 text-ink-soft">
+        There is nothing to review: the live site is up to date.
+      </p>
+    ) : (
+      <Fragment>
+        {draft.stale && (
+          <form method="post" class="card mt-5 flex flex-wrap items-center gap-4 p-5">
+            <p class="min-w-0 flex-1 basis-64 text-warn">
+              The live site changed after this draft was started. Put the changes on top of the live
+              version, then look again.
+            </p>
+            <button name="action" value="rebase" class="btn min-h-11">
+              Update the draft
+            </button>
+          </form>
+        )}
+
+        <div class="mt-5 flex flex-wrap items-center gap-2">
+          <nav aria-label="Screen size" class="flex gap-2">
+            {(['phone', 'wide'] as const).map((v) => (
+              <a
+                href={link({ view: v })}
+                class:list={['btn min-h-11', (v === 'wide') === wide && 'btn-solid']}
+                aria-current={(v === 'wide') === wide ? 'true' : undefined}
+              >
+                {v === 'phone' ? 'Phone' : 'Computer'}
+              </a>
+            ))}
+          </nav>
+          {pages.length > 1 && (
+            <nav aria-label="Page" class="flex min-w-0 flex-wrap gap-2 sm:ml-4">
+              {pages.map((p) => (
+                <a
+                  href={link({ page: p })}
+                  class:list={['btn min-h-11 max-w-full', p === page && 'btn-solid']}
+                  aria-current={p === page ? 'page' : undefined}
+                >
+                  <span class="truncate font-mono text-xs">{p}</span>
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        <div class="cmp mt-4">
+          {/* On a narrow screen one side is shown at a time; the switch needs no script. */}
+          <fieldset class="switch mb-3 gap-2">
+            <legend class="sr-only">Which version to show</legend>
+            {panes.map((p) => (
+              <label class="btn min-h-11 flex-1 justify-center">
+                <input
+                  type="radio"
+                  name="side"
+                  value={p.side}
+                  class="sr-only"
+                  checked={p.side === 'after'}
+                />
+                {p.side === 'before' ? 'Before' : 'After'}
+              </label>
+            ))}
+          </fieldset>
+          <div class="grid gap-5 sm:grid-cols-2">
+            {panes.map((p) => (
+              <figure class={`card min-w-0 overflow-hidden ${p.side}`}>
+                <figcaption class="flex items-center justify-between gap-3 border-b border-rule px-4 py-3">
+                  <span class="min-w-0 truncate text-sm font-medium">{p.title}</span>
+                  {p.url && (
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="shrink-0 text-sm underline underline-offset-2"
+                    >
+                      Open
+                    </a>
+                  )}
+                </figcaption>
+                {!p.url ? (
+                  <p class="p-5 text-ink-soft">{p.empty}</p>
+                ) : wide ? (
+                  <div class="scaled bg-white">
+                    <iframe src={p.url} title={p.title} sandbox="allow-scripts" loading="lazy" />
+                  </div>
+                ) : (
+                  <iframe
+                    src={p.url}
+                    title={p.title}
+                    sandbox="allow-scripts"
+                    loading="lazy"
+                    class="mx-auto block h-[36rem] w-full max-w-[390px] bg-white"
+                  />
+                )}
+              </figure>
+            ))}
+          </div>
+        </div>
+
+        <div class="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_25rem]">
+          <section class="card min-w-0 p-5">
+            <h2 class="display">What changed</h2>
+            <ul class="mt-3 border-t border-rule">
+              {draft.changes.slice(0, 50).map((c) => (
+                <li class="flex gap-3 border-b border-rule py-2 text-sm">
+                  <span class="w-20 shrink-0 text-ink-soft">{c.change}</span>
+                  <span class="min-w-0 break-all font-mono text-xs">{c.path}</span>
+                </li>
+              ))}
+              {draft.changes.length > 50 && (
+                <li class="py-2 text-sm text-ink-soft">and {draft.changes.length - 50} more</li>
+              )}
+            </ul>
+            {findings.length > 0 && (
+              <ul class="mt-4 space-y-1 text-sm">
+                {findings.slice(0, 10).map((f) => (
+                  <li class={f.level === 'block' ? 'text-bad' : 'text-warn'}>
+                    {f.path ? `${f.path}: ` : ''}
+                    {f.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <div class="space-y-5">
+            <form method="post" class="card p-5">
+              <input type="hidden" name="rev" value={draft.rev} />
+              <h2 class="display">{pending ? 'Your call' : 'Publish it yourself'}</h2>
+              <p class="mt-2 text-sm text-ink-soft">
+                {blockers.length
+                  ? 'This draft fails the publish checks. Ask your agent to fix them.'
+                  : 'The live site changes only when you press Publish. You can restore the old version any time.'}
+              </p>
+              <button
+                name="action"
+                value="publish"
+                disabled={blockers.length > 0 || draft.stale}
+                class="btn btn-blue mt-4 min-h-12 w-full justify-center disabled:opacity-50"
+              >
+                Publish
+              </button>
+            </form>
+            {pending && (
+              <form method="post" class="card p-5">
+                <label class="block">
+                  <span class="eyebrow">What should change? (optional)</span>
+                  <textarea name="note" rows="3" maxlength="1000" class="mt-1.5 w-full" />
+                </label>
+                <button
+                  name="action"
+                  value="send-back"
+                  class="btn mt-3 min-h-11 w-full justify-center"
+                >
+                  Send back to the agent
+                </button>
+              </form>
+            )}
+            <details class="card p-5">
+              <summary class="cursor-pointer select-none font-medium">
+                Throw the changes away
+              </summary>
+              <p class="mt-2 text-sm text-ink-soft">
+                Deletes the draft. The live site stays as it is. This cannot be undone.
+              </p>
+              <form method="post">
+                <button name="action" value="discard" class="btn text-bad mt-3 min-h-11">
+                  Discard draft
+                </button>
+              </form>
+            </details>
+          </div>
+        </div>
+      </Fragment>
+    )}
+  </div>
+</Dash>
+
+<style>
+  .switch {
+    display: none;
+  }
+  .switch label:has(:checked) {
+    background: var(--color-ink);
+    color: var(--color-card);
+  }
+  .switch label:has(:focus-visible) {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  @media (max-width: 39.99rem) {
+    .switch {
+      display: flex;
+    }
+    .cmp:has(input[value='after']:checked) .before,
+    .cmp:has(input[value='before']:checked) .after {
+      display: none;
+    }
+  }
+  /* A 1280px wide page shrunk to the width of its column, without a script. */
+  .scaled {
+    container-type: inline-size;
+    aspect-ratio: 1280 / 1500;
+    overflow: hidden;
+  }
+  .scaled iframe {
+    width: 1280px;
+    height: 1500px;
+    border: 0;
+    transform-origin: 0 0;
+    transform: scale(tan(atan2(100cqw, 1280px)));
+  }
+</style>

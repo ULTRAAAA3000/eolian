@@ -1,0 +1,65 @@
+---
+import { needsApproval, type Core, type Site } from '@eolian/core';
+
+/**
+ * On the site page: what is waiting for the owner, and how this site publishes. The forms post
+ * to the review page, so the page that shows this needs no handlers of its own.
+ */
+interface Props {
+  core: Core;
+  site: Site;
+}
+const { core, site } = Astro.props;
+const review = `/dashboard/${site.id}/review`;
+const draft = await core.draftStatus(site.id);
+const request = await core.publishRequest(site.id);
+const waiting = draft.exists && request?.status === 'pending';
+---
+
+{draft.exists && (
+  <div
+    class:list={[
+      'card mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 p-5',
+      waiting && 'border-warn',
+    ]}
+  >
+    <div class="min-w-0 flex-1 basis-64">
+      <h2 class="display">
+        {waiting ? 'Your agent is waiting for your OK' : 'Unpublished changes'}
+      </h2>
+      <p class="mt-1 break-words text-ink-soft">
+        {waiting
+          ? `“${request.message}”`
+          : `${draft.changes.length} ${draft.changes.length === 1 ? 'file differs' : 'files differ'} from the live site.`}
+      </p>
+    </div>
+    <a href={review} class="btn btn-blue min-h-11 w-full justify-center sm:w-auto">
+      Review
+    </a>
+  </div>
+)}
+<form
+  method="post"
+  action={review}
+  class="card mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 p-5"
+>
+  <input type="hidden" name="action" value="publish-mode" />
+  <div class="min-w-0 flex-1 basis-64">
+    <p class="font-medium">
+      {needsApproval(site) ? 'Agents ask before publishing' : 'Agents publish on their own'}
+    </p>
+    <p class="mt-1 text-sm text-ink-soft">
+      {needsApproval(site)
+        ? 'Nothing an agent changes goes live until you have seen it and said yes.'
+        : 'Changes go live as soon as an agent publishes. You can still restore any version.'}
+    </p>
+  </div>
+  <button
+    type="submit"
+    name="mode"
+    value={needsApproval(site) ? 'auto' : 'ask'}
+    class="btn min-h-11 w-full justify-center sm:w-auto"
+  >
+    {needsApproval(site) ? 'Let agents publish' : 'Ask me first'}
+  </button>
+</form>

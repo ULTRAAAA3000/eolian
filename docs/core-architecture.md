@@ -183,3 +183,18 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 4. **Cloudflare plan questions** from spec 6.5 (apex via NS delegation, TLS details in Workers).
 5. **Open-source split** (spec 18): the interfaces here are designed so `packages/core` can be open
    without the cloud adapters.
+
+## Publish approval and draft previews
+
+- A claimed site is in `ask` mode unless its owner switches it to `auto`. In `ask` mode `core.publish` and
+  `core.rollback` refuse the author `agent`; the `publish` tool files a request instead (`publish_requests`,
+  one per site). The owner answers on `/dashboard/<id>/review`, which needs their session, so no token an
+  agent holds can approve. The approval names the draft revision on screen: if the draft changed since,
+  nothing is published. Unclaimed sites have nobody to ask and publish directly.
+- A draft has a preview address `preview--<32 hex>.<sites domain>` (or `/s/preview--.../`). The token is a
+  column of the draft, so the address ends when the draft is published or discarded.
+- `draft_preview` returns live and draft side by side as one JPEG, rendered by Cloudflare Browser Run
+  (binding `BROWSER`, no keys). On the free plan: 10 browser minutes a day, one request every 10 seconds.
+  When the limit is reached the tool still returns the links.
+- Code that publishes on behalf of an agent must go through the draft and `requestPublish`, not
+  `core.publish`, when `needsApproval(site)` is true.

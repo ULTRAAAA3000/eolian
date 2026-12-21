@@ -1,5 +1,6 @@
 ---
 import Dash from '../../layouts/Dash.astro';
+import PublishPanel from '../../components/app/PublishPanel.astro';
 import { CoreError, readTar, DEFAULT_LIMITS } from '@eolian/core';
 import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/cloudflare';
 import { getCms } from '../../lib/cms/runtime';
@@ -191,6 +192,8 @@ const fmt = (ms: number) =>
         {problem}
       </p>
     )}
+
+    <PublishPanel core={core} site={site} />
 
     <div class="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_25rem]">
       {site.liveCommitId && (
