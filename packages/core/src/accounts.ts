@@ -201,6 +201,34 @@ export function createAccounts(
     return siteById(row!.site_id);
   }
 
+  /**
+   * The account's own site behind a claim link that no longer claims anything: the link was used,
+   * or another link for the same site was. Lets a reopened link lead to the site, not to an error.
+   */
+  async function claimedSiteOf(code: string, accountId: string): Promise<Site | null> {
+    if (!code.startsWith('clm_') || code.length > 100) return null;
+    const row = await db
+      .prepare(
+        `SELECT s.id FROM claim_codes c JOIN sites s ON s.id = c.site_id
+         WHERE c.code_hash = ? AND s.account_id = ? AND s.status = 'claimed'`,
+      )
+      .bind(await hashOf(code), accountId)
+      .first<{ id: string }>();
+    return row ? siteById(row.id) : null;
+  }
+
+  /** Names of the account's sites that were switched off by moderation (hidden everywhere else). */
+  async function suspendedSitesOf(accountId: string): Promise<{ id: string; name: string }[]> {
+    return (
+      await db
+        .prepare(
+          `SELECT id, name FROM sites WHERE account_id = ? AND status = 'suspended' ORDER BY name LIMIT 50`,
+        )
+        .bind(accountId)
+        .all<{ id: string; name: string }>()
+    ).results;
+  }
+
   async function listSitesForAccount(accountId: string): Promise<Site[]> {
     const rows = (
       await db
@@ -265,6 +293,8 @@ export function createAccounts(
     createClaimCode,
     peekClaimCode,
     claimSite,
+    claimedSiteOf,
+    suspendedSitesOf,
     listSitesForAccount,
     siteOfAccount,
     listSiteTokens,

@@ -171,6 +171,25 @@ export async function purgeExpiredSites(deps: {
   return { purged };
 }
 
+/** Owner's "Delete site". Returns its custom hostnames so the caller can release them at the edge. */
+export async function deleteOwnedSite(
+  deps: { db: SqlDatabase; blobs: BlobStore },
+  accountId: string,
+  siteId: string,
+): Promise<{ domains: { hostname: string; providerId: string | null }[] } | null> {
+  const own = await deps.db
+    .prepare(`SELECT id FROM sites WHERE id = ? AND account_id = ? AND status = 'claimed'`)
+    .bind(siteId, accountId)
+    .first<{ id: string }>();
+  if (!own) return null;
+  const { results } = await deps.db
+    .prepare(`SELECT hostname, provider_id FROM custom_domains WHERE site_id = ?`)
+    .bind(siteId)
+    .all<{ hostname: string; provider_id: string | null }>();
+  await deleteSiteData(deps, siteId);
+  return { domains: results.map((r) => ({ hostname: r.hostname, providerId: r.provider_id })) };
+}
+
 /** Removes a site and everything that belongs to it: files in R2 first, then all rows. */
 export async function deleteSiteData(
   deps: { db: SqlDatabase; blobs: BlobStore },
@@ -199,7 +218,10 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM site_head_scripts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
-    deps.db.prepare(`UPDATE oauth_grants SET site_id = NULL WHERE site_id = ?1`).bind(id),
+    // A grant or pending code limited to this site must go with it. Clearing site_id instead would
+    // turn it into access to every site of the account (NULL means "all sites").
+    deps.db.prepare(`DELETE FROM oauth_codes WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM oauth_grants WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM sites WHERE id = ?1`).bind(id),
   ]);
 }

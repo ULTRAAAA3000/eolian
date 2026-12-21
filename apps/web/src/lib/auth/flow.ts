@@ -1,6 +1,7 @@
 import type { Account, Core } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import type { Mailer } from '../waitlist/mailer';
+import { claimCodeFrom, safeNext } from './next';
 import { buildAuthUrl, exchangeCode, parseIdToken, pkceChallenge, randomUrlSafe } from './google';
 
 /**
@@ -52,15 +53,16 @@ export async function startSignIn(request: Request, d: AuthDeps): Promise<Respon
     cookies.push(
       setCookie(CLAIM_COOKIE, claim, { path: AUTH_PATH, maxAgeSeconds: 3600, secure: secure(d) }),
     );
+  } else {
+    // A claim started earlier and abandoned must not take over this plain sign-in.
+    cookies.push(clearCookie(CLAIM_COOKIE, { path: AUTH_PATH, secure: secure(d) }));
   }
-  // Where to go after sign-in. Only our own consent page is allowed (no open redirect).
-  const next = url.searchParams.get('next');
-  const safeNext = next && /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(next) ? next : undefined;
+  const next = safeNext(url.searchParams.get('next'));
   const state = randomUrlSafe(24);
   const nonce = randomUrlSafe(24);
   const verifier = randomUrlSafe(48);
   cookies.push(
-    setCookie(OAUTH_COOKIE, JSON.stringify({ state, nonce, verifier, next: safeNext }), {
+    setCookie(OAUTH_COOKIE, JSON.stringify({ state, nonce, verifier, next }), {
       path: AUTH_PATH,
       maxAgeSeconds: 600,
       secure: secure(d),
@@ -143,9 +145,7 @@ export async function finishSignIn(request: Request, d: AuthDeps): Promise<Respo
       return redirect('/dashboard?claim=failed', cookies);
     }
   }
-  if (saved.next && /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(saved.next))
-    return redirect(saved.next, cookies);
-  return redirect('/dashboard', cookies);
+  return redirect(safeNext(saved.next) ?? '/dashboard', cookies);
 }
 
 /** POST /api/auth/signout */
@@ -153,12 +153,6 @@ export async function signOut(request: Request, d: AuthDeps): Promise<Response> 
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
   if (token) await d.core.deleteSession(token);
   return redirect('/', [clearCookie(SESSION_COOKIE, { secure: secure(d) })]);
-}
-
-/** Claim code from a pasted claim link, or from the bare code. */
-export function claimCodeFrom(input: string): string | null {
-  const m = /(clm_[\w-]{20,80})/.exec(input.trim());
-  return m ? m[1]! : null;
 }
 
 /**
@@ -181,6 +175,7 @@ export async function claimForSignedIn(
     const site = await d.core.claimSite(code, account.id);
     return redirect(`/dashboard/${site.id}?claimed=1`);
   } catch {
-    return redirect('/dashboard?claim=failed');
+    const mine = await d.core.claimedSiteOf(code, account.id);
+    return redirect(mine ? `/dashboard/${mine.id}` : '/dashboard?claim=failed');
   }
 }

@@ -5,6 +5,7 @@ import { deleteHostname } from '../../lib/cms/cloudflare';
 import { signOut } from '../../lib/auth/flow';
 import { renderResetEmail } from '../../lib/auth/password-emails';
 import { AUTH_MESSAGES } from '../../lib/auth/messages';
+import { isSameOrigin } from '../../lib/auth/cookies';
 import { CoreError } from '@eolian/core';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
 
@@ -14,7 +15,6 @@ const deps = await getAuthDeps();
 if (!deps) return new Response('Not found', { status: 404 });
 const account = await accountFromRequest(Astro.request, deps.core);
 if (!account) return Astro.redirect('/signin');
-import { isSameOrigin } from '../../lib/auth/cookies';
 
 if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
@@ -69,6 +69,13 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect('/dashboard?revoked=1', 303);
 }
 const sites = await deps.core.listSitesForAccount(account.id);
+const suspended = await deps.core.suspendedSitesOf(account.id);
+const notice = Astro.url.searchParams.get('revoked')
+  ? 'Access revoked. That agent can no longer open your sites.'
+  : Astro.url.searchParams.get('deleted')
+    ? 'The site was deleted.'
+    : null;
+const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const grants = await deps.core.listGrants(account.id);
 const siteName = (id: string | null) =>
   id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
@@ -125,6 +132,24 @@ const fmt = (ms: number) =>
   </dl>
   <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
     <div class="min-w-0 space-y-6">
+      {notice && (
+        <p role="status" class="border border-ok px-4 py-3 text-ok">
+          {notice}
+        </p>
+      )}
+      {siteMissing && (
+        <p role="alert" class="border border-warn px-4 py-3 text-warn">
+          That site is not in this account. It may have been deleted, or it belongs to another
+          account.
+        </p>
+      )}
+      {suspended.length > 0 && (
+        <p role="alert" class="border border-warn px-4 py-3 text-warn">
+          Switched off by Eolian and not visible to visitors:{' '}
+          {suspended.map((s) => s.name).join(', ')}. Write to hello@eolian.app if you think this is
+          a mistake.
+        </p>
+      )}
       {claimFailed && (
         <p role="alert" class="border border-warn px-4 py-3 text-warn">
           That claim link did not work: it was already used, the site was deleted, or the link is

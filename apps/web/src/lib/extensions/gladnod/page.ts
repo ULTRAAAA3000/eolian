@@ -23,7 +23,8 @@ export async function openGladnod(request: Request): Promise<GladnodPage | Respo
   const cms = await getCms();
   if (!rt || !rt.vault || !cms) return new Response('Not found', { status: 404 });
   const account = await accountFromRequest(request, rt.core);
-  if (!account) return Response.redirect(`${rt.dash}/signin`, 303);
+  if (!account)
+    return Response.redirect(`${rt.dash}/signin?next=/dashboard/extensions/gladnod`, 303);
   const have = await getSecret({ core: rt.core, vault: rt.vault }, account.id, 'gladnod');
   const connectPath = '/dashboard/extensions/gladnod';
   if (!have) return Response.redirect(`${rt.dash}${connectPath}`, 303);

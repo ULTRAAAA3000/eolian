@@ -6,8 +6,8 @@ import { ExtensionError, type ConnectResult, type ExtensionDef } from './types';
 
 /**
  * Connect, paste-a-key and disconnect for any extension, free of Astro so it is tested with
- * plain Requests. The state cookie `eol_ext` (extension id + random state, 10 minutes) only
- * travels to /dashboard/extensions.
+ * plain Requests. The state cookie `eol_ext` (extension id + random state, 10 minutes)
+ * is read by the callback.
  */
 export interface ExtensionDeps {
   core: Core;
@@ -18,7 +18,9 @@ export interface ExtensionDeps {
 }
 
 const STATE_COOKIE = 'eol_ext';
-const COOKIE_PATH = '/dashboard/extensions';
+// Site-wide on purpose: the callback is /dashboard/extensions/... on one origin and /extensions/...
+// on the dash origin (lib/hosts.ts), and a narrower path would keep the cookie from one of them.
+const COOKIE_PATH = '/';
 const MAX_SECRET = 2_000;
 
 export const detailPath = (def: ExtensionDef, q = '') => `/dashboard/extensions/${def.id}${q}`;

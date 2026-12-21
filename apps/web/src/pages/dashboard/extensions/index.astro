@@ -9,7 +9,7 @@ export const prerender = false;
 const rt = await getExtensionRuntime();
 if (!rt) return new Response('Not found', { status: 404 });
 const account = await accountFromRequest(Astro.request, rt.core);
-if (!account) return Astro.redirect('/signin');
+if (!account) return Astro.redirect('/signin?next=/dashboard/extensions');
 const connected = new Map(
   (await rt.core.listExtensionConnections(account.id)).map((c) => [c.extensionId, c]),
 );

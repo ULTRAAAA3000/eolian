@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryBlobStore, applyMigrations, createCore } from '@eolian/core';
-import { claimCodeFrom, claimForSignedIn, type AuthDeps } from '../src/lib/auth/flow';
+import { claimForSignedIn, type AuthDeps } from '../src/lib/auth/flow';
+import { claimCodeFrom } from '../src/lib/auth/next';
 import { createCmsExtension } from '../src/lib/cms/mcp';
 import { handleMcpRequest } from '../src/lib/doctor/mcp';
 import { MemoryStore } from '../src/lib/doctor/store';
@@ -139,7 +140,19 @@ describe('agent to dashboard journey', () => {
     );
     expect(ok.headers.get('location')).toMatch(/^\/dashboard\/site_.+\?claimed=1$/);
     const used = await claimForSignedIn(req(), deps, pub.structuredContent.claimUrl);
-    expect(used.headers.get('location')).toBe('/dashboard?claim=failed');
+    // Reopening a used link leads to the owner's site; for anyone else it is an error.
+    expect(used.headers.get('location')).toMatch(/^\/dashboard\/site_/);
+    const other = await core.upsertAccount({ googleSub: 'g-3', email: 'c@example.com' });
+    const otherSession = await core.createSession(other.id);
+    const stolen = await claimForSignedIn(
+      new Request(`${DASH}/dashboard`, {
+        method: 'POST',
+        headers: { origin: DASH, cookie: `eol_session=${otherSession.token}` },
+      }),
+      deps,
+      pub.structuredContent.claimUrl,
+    );
+    expect(stolen.headers.get('location')).toBe('/dashboard?claim=failed');
   });
 
   it('refuses cross-site posts and sends signed-out visitors to sign in with the code', async () => {

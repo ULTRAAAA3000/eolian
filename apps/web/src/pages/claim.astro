@@ -13,7 +13,10 @@ if (deps && Astro.request.method === 'POST') {
 
 const code = Astro.url.searchParams.get('c') ?? '';
 const site = deps ? await deps.core.peekClaimCode(code) : null;
-const account = deps && site ? await accountFromRequest(Astro.request, deps.core) : null;
+const account = deps ? await accountFromRequest(Astro.request, deps.core) : null;
+// A link that was already used leads its owner to the site instead of an error.
+const mine = deps && account && !site ? await deps.core.claimedSiteOf(code, account.id) : null;
+if (mine) return Astro.redirect(`/dashboard/${mine.id}`);
 const left = site?.expiresAt
   ? Math.max(0, Math.round((site.expiresAt - Date.now()) / 3_600_000))
   : null;
@@ -79,11 +82,11 @@ const left = site?.expiresAt
       <div class="max-w-[56ch]">
         <p class="text-lg leading-snug text-ink-soft">
           Claim links work once and stop working when the unclaimed site is deleted. Ask your agent
-          for a new one.
+          for a new one. If you already claimed the site, it is in your dashboard.
         </p>
         <div class="mt-8">
-          <a href="/signin" class="btn btn-line">
-            Sign in
+          <a href={account ? '/dashboard' : '/signin'} class="btn btn-line">
+            {account ? 'Open dashboard' : 'Sign in'}
           </a>
         </div>
       </div>

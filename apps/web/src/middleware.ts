@@ -3,6 +3,7 @@ import { adminFromRequest, handleLogin } from './lib/admin/auth';
 import { getAdminDeps } from './lib/admin/runtime';
 import { internalDashPath, isDashHost, redirectForHost, withPublicDashLinks } from './lib/hosts';
 import { hostConfig } from './lib/cms/runtime';
+import { isForbiddenCrossSite } from './lib/csrf';
 import { withBaseline } from './lib/security-headers';
 
 /**
@@ -42,6 +43,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const cfg = hostConfig();
   const wrongHost = redirectForHost(context.url, cfg);
   if (wrongHost) return context.redirect(wrongHost.to, wrongHost.status);
+
+  if (!context.isPrerendered && isForbiddenCrossSite(context.request, context.url)) {
+    return new Response('Cross-site form submissions are not accepted here.', { status: 403 });
+  }
 
   const path = context.url.pathname.replace(/\/+$/, '') || '/';
   if (path !== '/admin' && !path.startsWith('/admin/')) {

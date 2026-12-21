@@ -4,19 +4,19 @@ import Turnstile from '../components/Turnstile.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { accountFromRequest } from '../lib/auth/flow';
 import { AUTH_MESSAGES } from '../lib/auth/messages';
+import { alreadySignedIn, query, safeClaim, safeNext } from '../lib/auth/next';
 
 export const prerender = false;
 
 const deps = await getAuthDeps();
 if (deps && (await accountFromRequest(Astro.request, deps.core)))
-  return Astro.redirect('/dashboard');
+  return Astro.redirect(alreadySignedIn(Astro.url.searchParams));
 const password = deps?.password;
 const error = Astro.url.searchParams.get('error');
 const sent = Astro.url.searchParams.get('sent');
-const rawNext = Astro.url.searchParams.get('next') ?? '';
-const next = /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(rawNext) ? rawNext : '';
-const rawClaim = Astro.url.searchParams.get('claim') ?? '';
-const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
+const next = safeNext(Astro.url.searchParams.get('next'));
+const claim = safeClaim(Astro.url.searchParams.get('claim'));
+const signinHref = `/signin${query({ next, claim })}`;
 ---
 
 <Auth title="Create account" heading="Create an account">
@@ -31,7 +31,7 @@ const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
           </p>
           <p class="mt-6 text-sm text-ink-soft">
             Already confirmed?{' '}
-            <a href="/signin" class="underline underline-offset-2">
+            <a href={signinHref} class="underline underline-offset-2">
               Sign in
             </a>
             .
@@ -89,11 +89,11 @@ const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
           </p>
           <p class="mt-4 text-sm text-ink-soft">
             Have an account?{' '}
-            <a href="/signin" class="underline underline-offset-2">
+            <a href={signinHref} class="underline underline-offset-2">
               Sign in
             </a>
             . Or
-            <a href="/signin" class="underline underline-offset-2">
+            <a href={signinHref} class="underline underline-offset-2">
               continue with Google
             </a>
             .
@@ -102,7 +102,7 @@ const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
       ) : (
         <p class="text-lg text-ink-soft">
           Accounts with email and password are not switched on yet.
-          <a href="/signin" class="underline underline-offset-2">
+          <a href={signinHref} class="underline underline-offset-2">
             Sign in with Google
           </a>{' '}
           instead.

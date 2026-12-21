@@ -53,6 +53,17 @@ export function publicDashPath(link: string): string {
   return /^extensions(\/|$)/.test(rest) ? `/${rest}${tail}` : `/sites/${rest}${tail}`;
 }
 
+/**
+ * The `[id]` of a dashboard endpoint (.ts route). After a middleware rewrite Astro still hands
+ * endpoints the params of the original catch-all route, so `params.id` is missing on the dash
+ * origin; read it from the address instead. Pages (.astro) get the right params.
+ */
+export function dashParamId(url: URL): string {
+  const path = internalDashPath(url.pathname) ?? url.pathname;
+  const m = /^\/dashboard\/(?:extensions\/)?([^/]+)/.exec(path);
+  return m?.[1] ?? '';
+}
+
 export function isDashHost(url: URL, cfg: HostConfig): boolean {
   return cfg.main !== cfg.dash && url.host === new URL(cfg.dash).host;
 }

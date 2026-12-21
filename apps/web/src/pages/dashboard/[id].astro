@@ -5,6 +5,7 @@ import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/clo
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest } from '../../lib/auth/flow';
+import { signInPath } from '../../lib/auth/next';
 
 export const prerender = false;
 
@@ -12,9 +13,9 @@ const cms = await getCms();
 if (!cms) return new Response('Not found', { status: 404 });
 const { core, origin } = cms;
 const account = await accountFromRequest(Astro.request, core);
-if (!account) return Astro.redirect('/signin');
+if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}`));
 const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
-if (!site) return new Response('Not found', { status: 404 });
+if (!site) return Astro.redirect('/dashboard?site=missing');
 
 const here = `/dashboard/${site.id}`;
 let newToken: string | null = null;
@@ -82,6 +83,21 @@ if (Astro.request.method === 'POST') {
       }
       if (d) await core.removeDomain(site.id, d.hostname);
       return Astro.redirect(`${here}?domain=removed`, 303);
+    } else if (action === 'delete-site') {
+      if (
+        String(form.get('confirm') ?? '')
+          .trim()
+          .toLowerCase() !== 'delete'
+      ) {
+        throw new CoreError('invalid', 'Nothing was deleted. Type "delete" to confirm.');
+      }
+      const gone = await core.deleteSite(account.id, site.id);
+      if (cms.saas) {
+        for (const d of gone?.domains ?? []) {
+          if (d.providerId) await deleteHostname(cms.saas, d.providerId).catch(() => {});
+        }
+      }
+      return Astro.redirect('/dashboard?deleted=1', 303);
     } else if (action === 'revoke-token') {
       await core.revokeSiteToken(site.id, String(form.get('token') ?? ''));
       return Astro.redirect(`${here}?revoked=1`, 303);
@@ -368,8 +384,11 @@ const fmt = (ms: number) =>
         <section class="card p-6">
           <h2 class="display">Agent access</h2>
           <p class="mt-4 max-w-[60ch] text-ink-soft">
-            Connect an agent to <code class="font-mono text-sm">{origin}/mcp</code> and give it an
-            access token for this site. Revoke a token and that agent can no longer change the site.
+            Agents you connected through <code class="font-mono text-sm">{origin}/mcp/account</code>{' '}
+            already reach this site; manage them under Connected agents on the dashboard. For any
+            other agent, connect it to <code class="font-mono text-sm">{origin}/mcp</code> and give
+            it an access token below. The agent that built the site keeps its token until you revoke
+            it here.
           </p>
 
           {newToken && (
@@ -414,6 +433,24 @@ const fmt = (ms: number) =>
             </button>
           </form>
         </section>
+        <details class="card danger-zone p-6">
+          <summary class="display cursor-pointer select-none">Delete site</summary>
+          <p class="mt-4 max-w-[60ch] text-ink-soft">
+            This permanently deletes the site with every version, its form messages, domains and
+            agent access. The address stops working at once. It cannot be undone; download the .tar
+            first if you want a copy.
+          </p>
+          <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+            <input type="hidden" name="action" value="delete-site" />
+            <label class="min-w-0 flex-1 basis-56">
+              <span class="eyebrow">Type: delete</span>
+              <input name="confirm" required autocomplete="off" class="mt-1.5" />
+            </label>
+            <button type="submit" class="btn btn-line min-h-12 text-bad">
+              Delete this site
+            </button>
+          </form>
+        </details>
       </div>
     </div>
   </div>

@@ -6,7 +6,7 @@ import { createAdminOps } from './admin-ops';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
-import { deleteAccountData } from './maintenance';
+import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
@@ -815,6 +815,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     exportSite,
     importFiles,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
+    deleteSite: (accountId: string, siteId: string) =>
+      deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
     getSite,
     getSiteBySlug,

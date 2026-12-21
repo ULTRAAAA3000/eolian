@@ -19,6 +19,9 @@ const OPEN = [
   '/.well-known/',
 ];
 
+export const isOpenPath = (pathname: string): boolean =>
+  OPEN.some((p) => pathname === p.replace(/\/$/, '') || pathname.startsWith(p));
+
 export function baselineHeaders(pathname: string, https: boolean): Record<string, string> {
   const h: Record<string, string> = {
     'x-content-type-options': 'nosniff',
@@ -26,8 +29,7 @@ export function baselineHeaders(pathname: string, https: boolean): Record<string
     'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   };
   if (https) h['strict-transport-security'] = 'max-age=31536000';
-  const open = OPEN.some((p) => pathname === p.replace(/\/$/, '') || pathname.startsWith(p));
-  if (!open) {
+  if (!isOpenPath(pathname)) {
     h['x-frame-options'] = 'DENY';
     h['content-security-policy'] = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
   }

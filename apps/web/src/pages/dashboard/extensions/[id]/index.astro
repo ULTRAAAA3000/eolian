@@ -2,6 +2,7 @@
 import Dash from '../../../../layouts/Dash.astro';
 import { getExtensionRuntime } from '../../../../lib/cms/runtime';
 import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
 import { isSameOrigin } from '../../../../lib/auth/cookies';
 import { extensionById } from '../../../../lib/extensions/registry';
 import { connectWithKey, disconnect } from '../../../../lib/extensions/flow';
@@ -13,7 +14,7 @@ if (!rt) return new Response('Not found', { status: 404 });
 const def = extensionById(Astro.params.id ?? '');
 if (!def) return new Response('Not found', { status: 404 });
 const account = await accountFromRequest(Astro.request, rt.core);
-if (!account) return Astro.redirect('/signin');
+if (!account) return Astro.redirect(signInPath(`/dashboard/extensions/${def.id}`));
 
 let error: string | null = null;
 const q = Astro.url.searchParams.get('error');

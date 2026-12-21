@@ -56,6 +56,8 @@ const TOOLS = [
 export interface McpExtension {
   tools: readonly Record<string, unknown>[];
   instructions?: string;
+  /** Server name shown by the client; default: Site Doctor. */
+  serverInfo?: { name: string; title: string };
   call(
     name: string,
     args: Record<string, unknown>,
@@ -64,7 +66,8 @@ export interface McpExtension {
   ): Promise<unknown>;
 }
 
-const MAX_BODY = 1_000_000;
+/** Fits one 5 MB file (the per-file limit) as base64; more files go in several calls. */
+const MAX_BODY = 8_000_000;
 
 interface RpcRequest {
   jsonrpc?: string;
@@ -156,7 +159,7 @@ async function handleMessage(
       return ok(msg.id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: SERVER_INFO,
+        serverInfo: { ...SERVER_INFO, ...ext?.serverInfo },
         instructions:
           'Eolian Site Doctor diagnoses domain and website problems. Start with doctor_check, apply the steps from doctor_fix_plan, then confirm with doctor_recheck.' +
           (ext?.instructions ? ` ${ext.instructions}` : ''),
