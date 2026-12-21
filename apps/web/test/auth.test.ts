@@ -127,6 +127,10 @@ describe('cookies', () => {
     expect(isSameOrigin(r({ origin: 'https://evil.test' }), ORIGIN)).toBe(false);
     expect(isSameOrigin(r({ 'sec-fetch-site': 'cross-site' }), ORIGIN)).toBe(false);
     expect(isSameOrigin(r({}), ORIGIN)).toBe(false);
+    // Firefox sends "Origin: null" under a no-referrer policy: Fetch Metadata decides then.
+    expect(isSameOrigin(r({ origin: 'null', 'sec-fetch-site': 'same-origin' }), ORIGIN)).toBe(true);
+    expect(isSameOrigin(r({ origin: 'null', 'sec-fetch-site': 'cross-site' }), ORIGIN)).toBe(false);
+    expect(isSameOrigin(r({ origin: 'null' }), ORIGIN)).toBe(false);
   });
 });
 

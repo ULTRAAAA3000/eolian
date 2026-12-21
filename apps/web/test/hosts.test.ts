@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanOrigin, isDashPath, redirectForHost } from '../src/lib/hosts';
+import { cleanOrigin, isDashHome, isDashPath, redirectForHost } from '../src/lib/hosts';
 
 const cfg = { main: 'https://eolian.app', dash: 'https://dash.eolian.app' };
 const go = (u: string, c = cfg) => redirectForHost(new URL(u), c);
@@ -63,17 +63,34 @@ describe('host split', () => {
       expect(go(`https://eolian.app${p}`)).toBeNull();
   });
 
-  it('sends other paths from dash back to main and its front door to the dashboard', () => {
-    expect(go('https://dash.eolian.app/')).toEqual({
-      to: 'https://dash.eolian.app/dashboard',
-      status: 302,
+  it('serves the dashboard at the root of dash and retires /dashboard', () => {
+    const at = (u: string) => isDashHome(new URL(u), cfg);
+    expect(at('https://dash.eolian.app/')).toBe(true);
+    expect(at('https://dash.eolian.app/signin')).toBe(false);
+    expect(at('https://eolian.app/')).toBe(false);
+    expect(isDashHome(new URL('https://eolian.app/'), { main: cfg.main, dash: cfg.main })).toBe(
+      false,
+    );
+    expect(go('https://dash.eolian.app/')).toBeNull();
+    expect(go('https://dash.eolian.app/dashboard')).toEqual({
+      to: 'https://dash.eolian.app/',
+      status: 308,
     });
+    expect(go('https://dash.eolian.app/dashboard/?pw=changed')?.to).toBe(
+      'https://dash.eolian.app/?pw=changed',
+    );
+    expect(go('https://eolian.app/dashboard?claim=failed')?.to).toBe(
+      'https://dash.eolian.app/?claim=failed',
+    );
+    expect(go('https://dash.eolian.app/dashboard/site_1')).toBeNull();
+  });
+
+  it('sends other paths from dash back to main', () => {
     expect(go('https://dash.eolian.app/pricing?a=1')).toEqual({
       to: 'https://eolian.app/pricing?a=1',
       status: 308,
     });
     expect(go('https://dash.eolian.app/mcp')?.to).toBe('https://eolian.app/mcp');
-    expect(go('https://dash.eolian.app/dashboard')).toBeNull();
     expect(go('https://dash.eolian.app/robots.txt')).toBeNull();
   });
 

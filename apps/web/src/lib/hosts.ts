@@ -42,6 +42,15 @@ export function cleanOrigin(v: string | undefined): string | undefined {
   }
 }
 
+/** The dashboard's public address on the account origin is its root; /dashboard is legacy. */
+const isLegacyHome = (pathname: string) => pathname.replace(/\/+$/, '') === '/dashboard';
+
+/** True for the front door of the account origin ("/"), which serves the dashboard itself. */
+export function isDashHome(url: URL, cfg: HostConfig): boolean {
+  if (cfg.main === cfg.dash) return false;
+  return url.host === new URL(cfg.dash).host && url.pathname === '/';
+}
+
 /**
  * Where a request for `url` should go instead, if it is on the wrong host. Null: serve it here.
  * Unknown hosts (workers.dev previews, localhost) are left alone.
@@ -54,11 +63,12 @@ export function redirectForHost(
   const main = new URL(cfg.main);
   const dash = new URL(cfg.dash);
   if (url.host === main.host && isDashPath(url.pathname)) {
-    return { to: `${cfg.dash}${url.pathname}${url.search}`, status: 308 };
+    const path = isLegacyHome(url.pathname) ? '/' : url.pathname;
+    return { to: `${cfg.dash}${path}${url.search}`, status: 308 };
   }
   if (url.host === dash.host) {
-    if (url.pathname === '/') return { to: `${cfg.dash}/dashboard`, status: 302 };
-    if (!isDashPath(url.pathname) && url.pathname !== '/robots.txt') {
+    if (isLegacyHome(url.pathname)) return { to: `${cfg.dash}/${url.search}`, status: 308 };
+    if (url.pathname !== '/' && !isDashPath(url.pathname) && url.pathname !== '/robots.txt') {
       return { to: `${cfg.main}${url.pathname}${url.search}`, status: 308 };
     }
   }
