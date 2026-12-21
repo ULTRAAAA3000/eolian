@@ -216,6 +216,7 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM site_tokens WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM form_settings WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM site_head_scripts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
     // A grant or pending code limited to this site must go with it. Clearing site_id instead would

@@ -188,3 +188,56 @@ describe('form endpoint', () => {
     expect(m.subject).toContain('Blue <Door>');
   });
 });
+
+describe('spam and notifications', () => {
+  it('sets spam aside without telling anyone, and still says thank you', async () => {
+    const { site, deps, sent, core } = await world();
+    for (const body of [
+      { message: 'see http://a.test http://b.test http://c.test' },
+      { name: 'http://x.test', message: 'hi' },
+      { message: 'Hello' },
+      { message: 'Hello' },
+    ]) {
+      expect((await submit(site.slug, 'contact', body, {}, deps)).status).toBe(200);
+    }
+    expect(sent).toHaveLength(1);
+    expect((await core.listSubmissions(site.id)).submissions).toHaveLength(1);
+    const spam = (await core.listSubmissions(site.id, { spam: true })).submissions;
+    expect(spam.map((s) => s.spamReason)).toEqual(['sent twice', 'link in name', 'too many links']);
+    await core.setSubmissionSpam(site.id, spam[0]!.id, false);
+    expect((await core.listSubmissions(site.id)).submissions).toHaveLength(2);
+  });
+
+  it('follows the settings: blocked words, no email, a webhook that cannot ping everyone', async () => {
+    const { site, deps, sent, core } = await world();
+    for (const bad of [
+      'http://a.test',
+      'https://127.0.0.1/x',
+      'https://localhost/x',
+      'https://a.internal',
+    ]) {
+      await expect(
+        core.saveFormSettings(site.id, { notifyEmail: true, webhookUrl: bad, blockedWords: '' }),
+      ).rejects.toThrow();
+    }
+    await core.saveFormSettings(site.id, {
+      notifyEmail: false,
+      webhookUrl: 'https://hooks.example.test/x',
+      blockedWords: 'casino, crypto',
+    });
+    const calls: string[] = [];
+    deps.fetch = (async (_url: string, init: { body: string }) => {
+      calls.push(init.body);
+      return new Response('ok');
+    }) as unknown as typeof fetch;
+    await submit(site.slug, 'contact', { message: 'Best CASINO' }, {}, deps);
+    await submit(site.slug, 'contact', { message: '<!channel> =1+1' }, {}, deps);
+    expect(sent).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0]!).text).toContain('&lt;!channel&gt;');
+    await submit(site.slug, 'contact', { message: '=HYPERLINK("x")' }, {}, deps);
+    const csv = await core.exportSubmissionsCsv(site.id);
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(csv).not.toContain('CASINO');
+  });
+});

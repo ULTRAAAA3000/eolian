@@ -348,6 +348,22 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    // 13 and 14 belong to publish approval and import.
+    id: 15,
+    name: 'form_spam_and_notifications',
+    statements: [
+      `ALTER TABLE form_submissions ADD COLUMN spam INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE form_submissions ADD COLUMN spam_reason TEXT`,
+      // Set by the owner only: a webhook chosen by an agent could copy visitors' messages away.
+      `CREATE TABLE form_settings (
+        site_id TEXT PRIMARY KEY,
+        notify_email INTEGER NOT NULL DEFAULT 1,
+        webhook_url TEXT,
+        blocked_words TEXT NOT NULL DEFAULT ''
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

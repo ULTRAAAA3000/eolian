@@ -97,7 +97,7 @@ describe('collections', () => {
       { name: 'menu', items: [] },
       { name: 'menu', items: ['x'] },
       { name: 'menu', items: [{ id: 'a b' }] },
-      { name: 'menu', items: [{ id: 'a', big: 'x'.repeat(11_000) }] },
+      { name: 'menu', items: [{ id: 'a', big: 'x'.repeat(61_000) }] },
     ]) {
       expect(
         (await callTool(ctx, 'collection_upsert', { ...c, ...args })).isError,

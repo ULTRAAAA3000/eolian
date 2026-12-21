@@ -3,11 +3,12 @@ import { clientKey, consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
 import type { Mailer } from '../waitlist/mailer';
 import { renderFormNotification } from './email';
+import { sendWebhook } from './webhook';
 
 /**
  * Public form endpoint: POST /f/<site slug>/<form name>. Called from the site's own pages
  * (another origin), so CORS is open; abuse is handled with a honeypot, size caps, rate limits
- * and by only ever mailing the owner's verified Google address.
+ * and by only ever mailing the owner's verified Google address. The owner may add a webhook.
  */
 
 export interface FormDeps {
@@ -17,6 +18,8 @@ export interface FormDeps {
   dashOrigin?: string;
   store: KeyValueStore;
   mailer: Mailer;
+  /** Used for the owner's webhook. */
+  fetch?: typeof fetch;
   now?: () => number;
 }
 
@@ -24,6 +27,7 @@ const MAX_BODY = 24_000;
 const PER_VISITOR: RateLimitPolicy = { scope: 'form-visitor', limit: 5, windowSeconds: 600 };
 const PER_SITE: RateLimitPolicy = { scope: 'form-site', limit: 60, windowSeconds: 3600 };
 const EMAILS_PER_SITE: RateLimitPolicy = { scope: 'form-mail', limit: 20, windowSeconds: 3600 };
+const HOOKS_PER_SITE: RateLimitPolicy = { scope: 'form-hook', limit: 60, windowSeconds: 3600 };
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -145,13 +149,18 @@ export async function handleSubmission(
 
   const sub = await d.core.recordSubmission(site.id, form, fields);
 
-  const to = await d.core.ownerEmail(site.id);
+  // Spam is kept for the owner to look at, but notifies nobody. The sender is not told.
+  if (sub.spam) return reply(request, 200, 'Your message was sent.', true);
+  const settings = await d.core.getFormSettings(site.id);
+  const dashboardUrl = `${d.dashOrigin ?? d.origin}/dashboard/${site.id}`;
+
+  const to = settings.notifyEmail ? await d.core.ownerEmail(site.id) : null;
   if (to && (await consume(d.store, site.id, EMAILS_PER_SITE, now)).allowed) {
     const mail = renderFormNotification({
       siteName: site.name,
       form,
       fields,
-      dashboardUrl: `${d.dashOrigin ?? d.origin}/dashboard/${site.id}`,
+      dashboardUrl,
       siteUrl: d.origin,
     });
     const replyTo = Object.entries(fields)
@@ -159,6 +168,14 @@ export async function handleSubmission(
       .trim();
     const sent = await d.mailer.send({ ...mail, to, replyTo, idempotencyKey: `form-${sub.id}` });
     if (sent.status === 'sent') await d.core.markNotified(sub.id);
+  }
+  if (settings.webhookUrl && (await consume(d.store, site.id, HOOKS_PER_SITE, now)).allowed) {
+    await sendWebhook(d.fetch ?? fetch, settings.webhookUrl, {
+      siteName: site.name,
+      form,
+      fields,
+      dashboardUrl,
+    });
   }
   return reply(request, 200, 'Your message was sent.', true);
 }
