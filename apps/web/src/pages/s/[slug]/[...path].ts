@@ -49,6 +49,7 @@ export const GET: APIRoute = async ({ params, request }) => {
     accept: request.headers.get('accept'),
     // The files made for AI describe the published site, not a draft.
     baseUrl: preview ? undefined : `${url.origin}/s/${site.slug}/`,
+    reportUrl: site.accountId === null ? `${cms.origin}/report?site=${site.slug}` : undefined,
   });
   return new Response(res.body as BodyInit | null, {
     status: res.status,

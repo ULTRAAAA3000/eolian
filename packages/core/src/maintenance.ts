@@ -2,6 +2,7 @@ import { resolveRef } from './checks';
 import type { Core } from './core';
 import type { BlobStore, Runtime, SqlDatabase } from './ports';
 import { blobKey } from './hash';
+import { REPORT_RETENTION_MS } from './moderation';
 import { systemRuntime } from './ports';
 
 /**
@@ -219,6 +220,13 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM site_head_scripts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM abuse_flags WHERE site_id = ?1`).bind(id),
+    // Nothing left to act on; the report itself ages out with the other closed ones.
+    deps.db
+      .prepare(
+        `UPDATE abuse_reports SET status = 'actioned', resolved_at = ?2 WHERE site_id = ?1 AND status = 'open'`,
+      )
+      .bind(id, Date.now()),
     // A grant or pending code limited to this site must go with it. Clearing site_id instead would
     // turn it into access to every site of the account (NULL means "all sites").
     deps.db.prepare(`DELETE FROM oauth_codes WHERE site_id = ?1`).bind(id),
@@ -321,5 +329,8 @@ export async function purgeAuthData(deps: { db: SqlDatabase; runtime?: Runtime }
       .bind(now - 24 * 3600_000),
     deps.db.prepare(`DELETE FROM auth_attempts WHERE at < ?1`).bind(now - 24 * 3600_000),
     deps.db.prepare(`DELETE FROM sessions WHERE expires_at < ?1`).bind(now),
+    deps.db
+      .prepare(`DELETE FROM abuse_reports WHERE status != 'open' AND resolved_at < ?1`)
+      .bind(now - REPORT_RETENTION_MS),
   ]);
 }

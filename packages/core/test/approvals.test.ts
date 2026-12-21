@@ -127,6 +127,19 @@ describe('draft preview', () => {
   });
 });
 
+describe('unclaimed sites', () => {
+  it('give an unchecked draft no public address', async () => {
+    const { core } = await setup();
+    const site = await core.createSite({ name: 'Anon' });
+    await core.writeDraft(site.id, [{ path: 'index.html', content: enc(PAGE()) }]);
+    expect(await core.previewLabel(site.id)).toBeNull();
+    const ctx = toolCtx(core, site.id);
+    ctx.urls.preview = async (s) => core.previewLabel(s.id);
+    const r = await callTool(ctx, 'draft_preview', {});
+    expect(r.isError).toBe(true);
+  });
+});
+
 describe('agent tools', () => {
   const ctxFor = (core: ToolContext['core'], id: string) => {
     const sent: string[] = [];

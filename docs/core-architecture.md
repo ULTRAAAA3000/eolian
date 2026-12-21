@@ -192,7 +192,8 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
   agent holds can approve. The approval names the draft revision on screen: if the draft changed since,
   nothing is published. Unclaimed sites have nobody to ask and publish directly.
 - A draft has a preview address `preview--<32 hex>.<sites domain>` (or `/s/preview--.../`). The token is a
-  column of the draft, so the address ends when the draft is published or discarded.
+  column of the draft, so the address ends when the draft is published or discarded. Only sites with an
+  owner get one: drafts have not been through the publish checks.
 - `draft_preview` returns live and draft side by side as one JPEG, rendered by Cloudflare Browser Run
   (binding `BROWSER`, no keys). On the free plan: 10 browser minutes a day, one request every 10 seconds.
   When the limit is reached the tool still returns the links.

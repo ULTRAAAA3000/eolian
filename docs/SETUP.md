@@ -194,6 +194,10 @@ curl -X POST https://eolian.app/api/waitlist/flush -H "Authorization: Bearer $WA
 `ADMIN_TOTP_SECRET` (вход по паролю), затем создайте новый. Любое неверное значение (секрет
 короче 32 символов, битый TOTP) выключает панель целиком: это защита от случайной настройки без пароля.
 
+Модерация (`docs/moderation.md`): жалобы с `eolian.app/report` и подозрительные сайты появляются в
+`/admin/moderation`. Чтобы получать письмо о каждой жалобе, добавьте на Worker `eolian` секрет
+`ABUSE_EMAIL` с вашим ящиком (нужен Resend из 1.5). Заголовок письма: `Abuse report: <сайт>`.
+
 ### 2.2 Расширения: что ввести (3 минуты)
 
 Во вкладке **Extensions** дашборда человек подключает Vane и Gladnod. Их ключи хранятся в базе
@@ -470,6 +474,7 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 | `ADMIN_PASSWORD_HASH`                                                         | Secret                       | админка                        | `node scripts/admin-setup.mjs --totp`    | 2.1 |
 | `ADMIN_SESSION_SECRET`                                                        | Secret                       | админка                        | то же                                    | 2.1 |
 | `ADMIN_TOTP_SECRET`                                                           | Secret                       | админка (2FA)                  | то же                                    | 2.1 |
+| `ABUSE_EMAIL`                                                                 | Secret                       | письма о жалобах               | ваш ящик                                 | 2.1 |
 | `EXTENSIONS_SECRET`                                                           | Secret                       | расширения                     | случайная строка, 24+ символа            | 2.2 |
 | `SITE_URL`                                                                    | Variable                     | нет                            | по умолчанию `https://eolian.app`        |     |
 | `DOCTOR_KV`                                                                   | KV bind                      | нет                            | KV `eolian-doctor`                       | 4.2 |

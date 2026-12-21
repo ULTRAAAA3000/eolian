@@ -111,19 +111,26 @@ export function createApprovals(db: SqlDatabase, rt: Runtime) {
     await db.prepare(`UPDATE sites SET publish_mode = ? WHERE id = ?`).bind(mode, siteId).run();
   }
 
-  /** The preview label of the open draft, created on first use. Null without a draft. */
+  /**
+   * The preview label of the open draft, created on first use. Null without a draft, and for
+   * unclaimed sites: a draft has not been through the publish checks, so it gets a public address
+   * only when somebody answers for it (docs/moderation.md).
+   */
   async function previewLabel(siteId: string): Promise<string | null> {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const fresh = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
     await db
-      .prepare(`UPDATE drafts SET preview_token = ? WHERE site_id = ? AND preview_token IS NULL`)
+      .prepare(
+        `UPDATE drafts SET preview_token = ? WHERE site_id = ? AND preview_token IS NULL
+           AND EXISTS (SELECT 1 FROM sites WHERE id = drafts.site_id AND account_id IS NOT NULL)`,
+      )
       .bind(fresh, siteId)
       .run();
     const r = await db
       .prepare(`SELECT preview_token AS t FROM drafts WHERE site_id = ?`)
       .bind(siteId)
       .first<{ t: string }>();
-    return r ? PREVIEW_PREFIX + r.t : null;
+    return r?.t ? PREVIEW_PREFIX + r.t : null;
   }
 
   /** The site whose draft a preview label opens, or null once published, discarded or expired. */
@@ -132,10 +139,9 @@ export function createApprovals(db: SqlDatabase, rt: Runtime) {
     const r = await db
       .prepare(
         `SELECT s.id FROM drafts d JOIN sites s ON s.id = d.site_id
-         WHERE d.preview_token = ? AND s.status != 'suspended'
-           AND (s.expires_at IS NULL OR s.expires_at > ?)`,
+         WHERE d.preview_token = ? AND s.status != 'suspended' AND s.account_id IS NOT NULL`,
       )
-      .bind(label.slice(PREVIEW_PREFIX.length), rt.now())
+      .bind(label.slice(PREVIEW_PREFIX.length))
       .first<{ id: string }>();
     return r?.id ?? null;
   }
