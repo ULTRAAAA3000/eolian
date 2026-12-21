@@ -313,25 +313,6 @@ export function createAdminDirectory(db: SqlDatabase, rt: Runtime) {
     };
   }
 
-  /** Suspended sites are not served, cannot be edited and their tokens stop working. */
-  async function setSiteSuspended(id: string, suspended: boolean): Promise<void> {
-    const r = await db
-      .prepare(
-        suspended
-          ? `UPDATE sites SET status = 'suspended' WHERE id = ? AND status != 'suspended'`
-          : `UPDATE sites SET status = CASE WHEN account_id IS NULL THEN 'anonymous' ELSE 'claimed' END
-             WHERE id = ? AND status = 'suspended'`,
-      )
-      .bind(id)
-      .run();
-    if ((r.meta?.changes ?? 0) !== 1) {
-      throw new CoreError(
-        'invalid',
-        suspended ? 'Site not found or already suspended.' : 'Site not found or not suspended.',
-      );
-    }
-  }
-
   async function listSubmissions(
     opts: { siteId?: string; limit?: number; before?: number } = {},
   ): Promise<{ rows: AdminSubmissionRow[]; hasMore: boolean }> {
@@ -441,7 +422,6 @@ export function createAdminDirectory(db: SqlDatabase, rt: Runtime) {
     revokeAccountGrant,
     listSites,
     siteDetail,
-    setSiteSuspended,
     listSubmissions,
     listAllDomains,
     listFailedChecks,

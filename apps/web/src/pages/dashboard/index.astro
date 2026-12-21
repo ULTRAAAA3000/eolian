@@ -76,8 +76,8 @@ const fmt = (ms: number) =>
     {suspended.length > 0 && (
       <p role="alert" class="border border-warn px-4 py-3 text-warn">
         Switched off by Eolian and not visible to visitors:{' '}
-        {suspended.map((s) => s.name).join(', ')}. Write to hello@eolian.app if you think this is a
-        mistake.
+        {suspended.map((s) => (s.reason ? `${s.name} (${s.reason})` : s.name)).join(', ')}. Write to
+        hello@eolian.app if you think this is a mistake.
       </p>
     )}
     {claimFailed && (
