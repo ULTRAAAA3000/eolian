@@ -29,7 +29,10 @@ const tabs = [
           <Logo />
         </a>
         {signedIn && (
-          <nav aria-label="Dashboard" class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto">
+          <nav
+            aria-label="Dashboard"
+            class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto"
+          >
             {tabs.map((t) => (
               <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
                 {t.label}
