@@ -14,6 +14,10 @@ export interface StyleRule {
 }
 
 export const PHONE_QUERY = '(max-width: 640px)';
+export const WIDE_QUERY = '(min-width: 641px)';
+/** Sizes made for a wide screen are not applied to phones; colours and the like are. */
+export const WIDE_ONLY =
+  /^(font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(-|$)/;
 export const MAX_RULES_PER_EDIT = 20;
 
 const PROPERTIES = new Set(

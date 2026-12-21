@@ -34,7 +34,8 @@ describe('Touch styles', () => {
       { target: 'body > a:nth-of-type(1)', phone: true, set: { width: '100%' } },
     ]);
     expect(twice.match(/data-eolian-touch/g)).toHaveLength(1);
-    expect(twice).toContain('#cta { font-size: 20px !important; color: #111 !important; }');
+    expect(twice).toContain('#cta { color: #111 !important; }');
+    expect(twice).toContain('@media (min-width: 641px) {\n  #cta { font-size: 20px !important; }');
     expect(twice).toContain('@media (max-width: 640px) {\n  body > a:nth-of-type(1)');
     expect(twice.indexOf('</style>')).toBeLessThan(twice.indexOf('</head>'));
     const cleared = applyStyles(twice, [

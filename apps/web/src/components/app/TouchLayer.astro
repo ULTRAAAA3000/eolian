@@ -337,6 +337,21 @@ const { part } = Astro.props;
     color: #fff;
     font-weight: 700;
   }
+  @media (max-width: 999px) {
+    .app .editor.designing .touch-dock {
+      position: sticky;
+      bottom: 0.5rem;
+      z-index: 20;
+    }
+    .app .editor.designing .savebar {
+      position: static;
+    }
+  }
+  @media (max-width: 599px) {
+    .app .editor.designing .canvas-screen {
+      height: 48dvh;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .app .touch-box,
     .app .touch-dock,

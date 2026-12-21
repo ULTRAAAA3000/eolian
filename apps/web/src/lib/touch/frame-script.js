@@ -7,6 +7,10 @@
 (() => {
   const send = (type, data) => parent.postMessage({ touch: true, type, ...data }, '*');
   const PHONE = '(max-width: 640px)';
+  const WIDE = '(min-width: 641px)';
+  // The same split as core/touch/style.ts, so the preview is what gets saved.
+  const WIDE_ONLY =
+    /^(font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(-|$)/;
   const SKIP = /^(script|style|link|meta|template|noscript|br|head|title|base)$/;
   const PROPS = [
     'font-size',
@@ -22,6 +26,7 @@
   let picked = null;
   let sheet = [];
   let live = null;
+  let calm = {};
 
   const tag = (el) => el.tagName.toLowerCase();
   function targetOf(el) {
@@ -139,7 +144,7 @@
     let phone = false;
     for (const line of (block ? block.textContent : '').split('\n')) {
       const l = line.trim();
-      if (l.startsWith('@media')) phone = true;
+      if (l.startsWith('@media')) phone = l.includes(PHONE);
       else if (l === '}') phone = false;
       else {
         const m = /^(.+?) \{ (.*) \}$/.exec(l);
@@ -149,7 +154,9 @@
           const v = /^\s*([a-z-]+): (.+?) !important\s*$/.exec(d);
           if (v) set[v[1]] = v[2];
         }
-        sheet.push({ target: m[1], phone, set });
+        const at = sheet.find((r) => r.target === m[1] && r.phone === phone);
+        if (at) Object.assign(at.set, set);
+        else sheet.push({ target: m[1], phone, set });
       }
     }
     if (block) block.remove();
@@ -166,25 +173,31 @@
     paint();
   }
   function paint() {
-    const css = (r) =>
-      r.target +
-      '{' +
-      Object.entries(r.set)
-        .map(([p, v]) => p + ':' + v + ' !important')
-        .join(';') +
-      '}';
-    live.textContent =
+    const css = (phone, wants) =>
       sheet
-        .filter((r) => !r.phone)
-        .map(css)
-        .join('') +
+        .filter((r) => r.phone === phone)
+        .map(
+          (r) =>
+            r.target +
+            '{' +
+            Object.entries(r.set)
+              .filter(([p]) => wants(p))
+              .map(([p, v]) => p + ':' + v + ' !important')
+              .join(';') +
+            '}',
+        )
+        .join('');
+    live.textContent =
+      css(false, (p) => !WIDE_ONLY.test(p)) +
+      '@media ' +
+      WIDE +
+      '{' +
+      css(false, (p) => WIDE_ONLY.test(p)) +
+      '}' +
       '@media ' +
       PHONE +
       '{' +
-      sheet
-        .filter((r) => r.phone)
-        .map(css)
-        .join('') +
+      css(true, () => true) +
       '}';
   }
 
@@ -200,6 +213,10 @@
 
   addEventListener('DOMContentLoaded', () => {
     readSheet();
+    calm = document.createElement('style');
+    calm.textContent = '[data-eol]{outline-color:transparent!important;cursor:crosshair!important}';
+    document.documentElement.appendChild(calm);
+    calm.disabled = !on;
     live = document.createElement('style');
     document.documentElement.appendChild(live);
     paint();
@@ -228,9 +245,13 @@
   addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== parent || !m || !m.touch) return;
+    // The frame can load before the page around it listens, so it is asked again.
+    if (m.type === 'hello' && live) send('ready', { palette: palette() });
     if (m.type === 'mode') {
       on = !!m.on;
       document.documentElement.style.cursor = on ? 'crosshair' : '';
+      // The text editor's dashed boxes would compete with the selection.
+      calm.disabled = !on;
       if (on && document.activeElement) document.activeElement.blur();
       if (!on) {
         picked = null;

@@ -91,16 +91,26 @@ async function store(rules: Rule[]) {
 }
 
 /** Show now, save in the background, remember how to take it back. */
-function change(set: Record<string, string>, target = picked!.target) {
+function change(set: Record<string, string>, target = picked!.target, values = picked?.values) {
   const phone = phoneOnly();
-  const before = (phone ? picked?.values.phone : picked?.values.all) ?? {};
-  const rule: Rule = { target, phone, set };
-  history.push([
+  const before = (phone ? values?.phone : values?.all) ?? {};
+  const rules: Rule[] = [{ target, phone, set }];
+  const undo: Rule[] = [
     { target, phone, set: Object.fromEntries(Object.keys(set).map((p) => [p, before[p] ?? null])) },
-  ]);
+  ];
+  // Sizes for wide screens stay off phones, so "All screens" on a phone writes both.
+  if (narrow() && allScreens) {
+    rules.push({ target, phone: true, set });
+    undo.push({
+      target,
+      phone: true,
+      set: Object.fromEntries(Object.keys(set).map((p) => [p, values?.phone?.[p] ?? null])),
+    });
+  }
+  history.push(undo);
   undoButton.disabled = false;
-  post('apply', { rules: [rule] });
-  void store([rule]);
+  post('apply', { rules });
+  void store(rules);
 }
 
 /* ---------- Gestures ---------- */
@@ -181,6 +191,8 @@ for (const handle of box.querySelectorAll<HTMLElement>('[data-grip]')) {
     handle.setPointerCapture(start.pointerId);
     const s = scale();
     const el = picked;
+    // The frame reports the dragged values while we drag: undo needs the ones from before.
+    const values = structuredClone(el.values);
     const grip = handle.dataset.grip!;
     const font = px('font-size');
     const top = px('padding-top');
@@ -210,7 +222,7 @@ for (const handle of box.querySelectorAll<HTMLElement>('[data-grip]')) {
       handle.removeEventListener('pointerup', end);
       handle.removeEventListener('pointercancel', end);
       note.hidden = true;
-      if (set) change(set, el.target);
+      if (set) change(set, el.target, values);
     };
     handle.addEventListener('pointermove', drag);
     handle.addEventListener('pointerup', end);
@@ -223,6 +235,7 @@ askForm.addEventListener('submit', async (e) => {
   const wish = askInput.value.trim();
   if (!wish || !picked) return;
   const target = picked.target;
+  const values = structuredClone(picked.values);
   say('Thinking about it…', 'busy');
   layer.dataset.busy = '1';
   const r = await send({
@@ -233,12 +246,15 @@ askForm.addEventListener('submit', async (e) => {
   delete layer.dataset.busy;
   if (!r.ok) return say(String(r.error), 'bad');
   const rules = r.rules as Rule[];
-  // Taking it back removes what the model set; earlier hand-made values return on reload.
+  // Hand-made values of the selected element come back on undo; other elements lose the new ones.
   history.push(
-    rules.map((x) => ({
-      ...x,
-      set: Object.fromEntries(Object.keys(x.set).map((p) => [p, null])),
-    })),
+    rules.map((x) => {
+      const old = x.target === target ? (x.phone ? values.phone : values.all) : undefined;
+      return {
+        ...x,
+        set: Object.fromEntries(Object.keys(x.set).map((p) => [p, old?.[p] ?? null])),
+      };
+    }),
   );
   undoButton.disabled = false;
   post('apply', { rules });
@@ -344,6 +360,8 @@ addEventListener('keydown', (e) => {
     undoButton.click();
   }
 });
+post('hello');
+frame.addEventListener('load', () => post('hello'));
 new ResizeObserver(() => requestAnimationFrame(place)).observe(canvas);
 new MutationObserver(() => requestAnimationFrame(place)).observe(frame, {
   attributes: true,
