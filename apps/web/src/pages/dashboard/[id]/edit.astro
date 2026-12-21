@@ -79,7 +79,7 @@ if (path && files.some((f) => f.path === path)) {
 
 <Dash
   title={`Edit ${site.name}`}
-  eyebrow="Site"
+  eyebrow={account.email}
   heading={site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}
   intro="Edit text"
   signedIn

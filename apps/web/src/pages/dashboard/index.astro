@@ -130,7 +130,7 @@ const fmt = (ms: number) =>
       <dd>{grants.length}</dd>
     </div>
   </dl>
-  <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+  <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem] lg:grid-rows-[auto_1fr]">
     <div class="min-w-0 space-y-6">
       {notice && (
         <p role="status" class="border border-ok px-4 py-3 text-ok">
@@ -161,9 +161,9 @@ const fmt = (ms: number) =>
           <h2 class="display">No sites yet</h2>
           <p class="mt-2 max-w-[62ch] text-ink-soft">
             Sites show up here in two ways. Connect your agent to{' '}
-            <code class="hash break-all">{deps.origin}/mcp/account</code> and every site it builds
-            is yours from the start. Or, if an agent already published a site without signing in, it
-            gave you a claim link: open it, or paste it below.
+            <code class="hash inline-block max-w-full break-words">{deps.origin}/mcp/account</code>{' '}
+            and every site it builds is yours from the start. Or, if an agent already published a
+            site without signing in, it gave you a claim link: open it, or paste it below.
           </p>
           <p class="mt-2 max-w-[62ch] text-sm text-ink-soft">
             No link? Ask the agent that built the site: "Give me the Eolian claim link". Sites
@@ -223,7 +223,68 @@ const fmt = (ms: number) =>
           </button>
         </form>
       </section>
+    </div>
 
+    <aside class="min-w-0 space-y-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <section class="connect-card on-dark">
+        <h2 class="display">Connect an agent</h2>
+        <p class="mt-2 text-[#a9b4c9]">
+          Paste this address into Claude, ChatGPT or Cursor and ask it to build or edit a site.
+        </p>
+        <code class="mt-4 block break-all rounded-[10px] border border-[#2c3857] bg-[#16213a] px-3 py-3 font-mono text-xs text-[#7fd0ff]">
+          {deps.origin}/mcp/account
+        </code>
+        <ol class="mt-4 space-y-1.5 text-[0.8125rem] text-[#a9b4c9]">
+          <li>
+            <span class="step">1</span>Add it as a connector
+          </li>
+          <li>
+            <span class="step">2</span>Approve access here
+          </li>
+          <li>
+            <span class="step">3</span>Ask for your site
+          </li>
+        </ol>
+      </section>
+
+      <section class="card overflow-hidden">
+        <h2 class="display px-5 py-4">Recent activity</h2>
+        {activity.map((c) => (
+          <a href={`/dashboard/${c.site.id}`} class="row row-link">
+            <span class="min-w-0">
+              <span class="block break-words font-medium">{c.message}</span>
+              <span class="text-xs text-ink-soft">
+                {c.site.name}, {fmt(c.createdAt)}
+              </span>
+            </span>
+            <span class="hash">#{c.seq}</span>
+          </a>
+        ))}
+        {activity.length === 0 && <p class="row text-ink-soft">Nothing yet.</p>}
+      </section>
+
+      <section class="card overflow-hidden">
+        <h2 class="display px-5 py-4">Connected agents</h2>
+        {grants.map((g) => (
+          <div class="row">
+            <div class="min-w-0">
+              <p class="break-words font-medium">{g.clientName}</p>
+              <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
+            </div>
+            <form method="post">
+              <input type="hidden" name="action" value="revoke-grant" />
+              <input type="hidden" name="grant" value={g.id} />
+              <button type="submit" class="btn">
+                Revoke
+              </button>
+            </form>
+          </div>
+        ))}
+        {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
+      </section>
+    </aside>
+
+    <div class="min-w-0 space-y-6 lg:col-start-1">
       <section id="account" class="card scroll-mt-4 p-6">
         <h2 class="display">Password</h2>
         {pwNotice && (
@@ -309,64 +370,5 @@ const fmt = (ms: number) =>
         </form>
       </details>
     </div>
-
-    <aside class="min-w-0 space-y-5">
-      <section class="connect-card on-dark">
-        <h2 class="display">Connect an agent</h2>
-        <p class="mt-2 text-[#a9b4c9]">
-          Paste this address into Claude, ChatGPT or Cursor and ask it to build or edit a site.
-        </p>
-        <code class="mt-4 block break-all rounded-[10px] border border-[#2c3857] bg-[#16213a] px-3 py-3 font-mono text-xs text-[#7fd0ff]">
-          {deps.origin}/mcp/account
-        </code>
-        <ol class="mt-4 space-y-1.5 text-[0.8125rem] text-[#a9b4c9]">
-          <li>
-            <span class="step">1</span>Add it as a connector
-          </li>
-          <li>
-            <span class="step">2</span>Approve access here
-          </li>
-          <li>
-            <span class="step">3</span>Ask for your site
-          </li>
-        </ol>
-      </section>
-
-      <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Recent activity</h2>
-        {activity.map((c) => (
-          <a href={`/dashboard/${c.site.id}`} class="row row-link">
-            <span class="min-w-0">
-              <span class="block break-words font-medium">{c.message}</span>
-              <span class="text-xs text-ink-soft">
-                {c.site.name}, {fmt(c.createdAt)}
-              </span>
-            </span>
-            <span class="hash">#{c.seq}</span>
-          </a>
-        ))}
-        {activity.length === 0 && <p class="row text-ink-soft">Nothing yet.</p>}
-      </section>
-
-      <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Connected agents</h2>
-        {grants.map((g) => (
-          <div class="row">
-            <div class="min-w-0">
-              <p class="break-words font-medium">{g.clientName}</p>
-              <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
-            </div>
-            <form method="post">
-              <input type="hidden" name="action" value="revoke-grant" />
-              <input type="hidden" name="grant" value={g.id} />
-              <button type="submit" class="btn">
-                Revoke
-              </button>
-            </form>
-          </div>
-        ))}
-        {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
-      </section>
-    </aside>
   </div>
 </Dash>

@@ -156,7 +156,7 @@ const fmt = (ms: number) =>
 
 <Dash
   title={site.name}
-  eyebrow="Site"
+  eyebrow={account.email}
   intro={site.liveCommitId ? live : 'Not published yet. Ask your agent to publish.'}
   heading={site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}
   signedIn
