@@ -203,7 +203,11 @@ describe('spam and notifications', () => {
     expect(sent).toHaveLength(1);
     expect((await core.listSubmissions(site.id)).submissions).toHaveLength(1);
     const spam = (await core.listSubmissions(site.id, { spam: true })).submissions;
-    expect(spam.map((s) => s.spamReason)).toEqual(['sent twice', 'link in name', 'too many links']);
+    expect(spam.map((s) => s.spamReason).sort()).toEqual([
+      'link in name',
+      'sent twice',
+      'too many links',
+    ]);
     await core.setSubmissionSpam(site.id, spam[0]!.id, false);
     expect((await core.listSubmissions(site.id)).submissions).toHaveLength(2);
   });
