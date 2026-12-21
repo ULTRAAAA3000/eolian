@@ -52,3 +52,13 @@ export type { HeadScript } from './head-scripts';
 export { readZip, isZip, inflate, type ArchiveEntry } from './zip';
 export { prepareSite, readArchive, NeedsBuildError, MAX_UPLOAD_BYTES } from './import';
 export type { NeedsBuild, PreparedSite, PrepareOptions } from './import';
+export {
+  AI_SEARCH_AGENTS,
+  AI_TRAINING_AGENTS,
+  GENERATED_FILES,
+  pageJsonLd,
+  pageMarkdown,
+  prefersMarkdown,
+  toMarkdown,
+  parseHtml,
+} from './geo';

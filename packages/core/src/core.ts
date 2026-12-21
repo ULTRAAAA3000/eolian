@@ -6,6 +6,20 @@ import { createAdminOps } from './admin-ops';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
+import {
+  GENERATED_FILES,
+  GEO_VERSION,
+  MAX_CONVERT_BYTES,
+  contentSignal,
+  generatedFile,
+  injectJsonLd,
+  pageJsonLd,
+  pageMarkdown,
+  prefersMarkdown,
+  readSiteInfo,
+  type GeneratedFile,
+  type SiteSource,
+} from './geo';
 import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
@@ -704,10 +718,59 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
 
   const isPageAddress = (path: string) => !path.slice(path.lastIndexOf('/') + 1).includes('.');
 
+  /** What the generators (llms.txt, JSON-LD, Markdown) need to read one version of a site. */
+  function siteSource(
+    siteId: string,
+    entries: FileEntry[],
+    siteName: string,
+    baseUrl: string,
+  ): SiteSource {
+    const byPath = new Map(entries.map((e) => [e.path, e]));
+    const cache = new Map<string, Promise<string>>();
+    return {
+      siteName,
+      baseUrl,
+      paths: entries.map((e) => e.path),
+      read(path) {
+        let text = cache.get(path);
+        if (!text) {
+          const e = byPath.get(path);
+          text = e
+            ? readBlob(siteId, e.hash).then((b) => new TextDecoder().decode(b))
+            : Promise.resolve('');
+          cache.set(path, text);
+        }
+        return text;
+      },
+    };
+  }
+
+  /** Changes whenever anything a generated answer is built from changes. */
+  const versionOf = (entries: FileEntry[], baseUrl: string, pages: boolean) =>
+    shortHash(
+      `${GEO_VERSION}|${baseUrl}|` +
+        entries
+          .filter(
+            (e) =>
+              e.path === 'site.json' ||
+              e.path.startsWith('collections/') ||
+              (pages && /\.html?$/i.test(e.path)),
+          )
+          .map((e) => `${e.path}:${e.hash}`)
+          .join('|'),
+    );
+
   async function serve(
     siteId: string,
     requestPath: string,
-    opts: { ref?: Ref; ifNoneMatch?: string | null } = {},
+    opts: {
+      ref?: Ref;
+      ifNoneMatch?: string | null;
+      /** The request's Accept header: Markdown is served to clients that ask for it. */
+      accept?: string | null;
+      /** Public address of the site root, ending with "/". Enables the files made for AI. */
+      baseUrl?: string;
+    } = {},
   ): Promise<{
     status: 200 | 304 | 404;
     headers: Record<string, string>;
@@ -720,34 +783,116 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       'referrer-policy': 'strict-origin-when-cross-origin',
       ...(preview ? { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } : {}),
     };
-    const cands = candidates(requestPath).filter((c) => validatePath(c) === null);
+    const caching: Record<string, string> = preview
+      ? {}
+      : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' };
+    const answer = async (
+      etag: string,
+      headers: Record<string, string>,
+      body: () => Promise<Uint8Array>,
+    ) => {
+      const all = { ...base, ...headers, etag, ...caching };
+      if (opts.ifNoneMatch === etag) return { status: 304 as const, headers: all, body: null };
+      return { status: 200 as const, headers: all, body: await body() };
+    };
+    const encode = (text: string) => new TextEncoder().encode(text);
+
+    let cands = candidates(requestPath).filter((c) => validatePath(c) === null);
     const found = await lookup(siteId, ref, [...cands, '404.html']);
     let hit = cands.map((c) => found.get(c)).find(Boolean);
     // A single-page app draws its own pages. A missing script or image stays a 404.
     if (!hit && isPageAddress(requestPath) && (await hasFallback(siteId, ref))) {
       hit = (await lookup(siteId, ref, ['index.html'])).get('index.html');
     }
-    if (hit) {
-      const contentType = contentTypeOf(hit.path);
-      // Extension scripts (cookie banner, ...) go into pages when they are served. The tag changes
-      // the body, so it changes the etag too: a visitor's cached copy must not hide a new banner.
-      const scripts = contentType.startsWith('text/html')
-        ? await headScripts.headScriptsOf(siteId)
-        : [];
-      const etag = `"${hit.hash.slice(0, 32)}${scripts.length ? `-${shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))}` : ''}"`;
-      const headers = {
-        ...base,
-        etag,
-        'content-type': contentType,
-        ...(preview ? {} : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' }),
-      };
-      if (opts.ifNoneMatch === etag) return { status: 304, headers, body: null };
-      const raw = await readBlob(siteId, hit.hash);
-      const body =
-        scripts.length && raw.length <= 5_000_000
-          ? new TextEncoder().encode(injectHeadScripts(new TextDecoder().decode(raw), scripts))
-          : raw;
-      return { status: 200, headers, body };
+    let markdown = false;
+
+    // "/about.md" is the Markdown form of "/about.html", unless the site has its own file.
+    const first = cands[0];
+    if (!hit && opts.baseUrl && first?.endsWith('.md')) {
+      const stem = first.slice(0, -3);
+      cands = [`${stem}.html`, `${stem}/index.html`].filter((c) => validatePath(c) === null);
+      const pages = await lookup(siteId, ref, cands);
+      hit = cands.map((c) => pages.get(c)).find(Boolean);
+      markdown = !!hit;
+    }
+
+    const generated = !hit && opts.baseUrl && GENERATED_FILES.find((f) => f === first);
+    if (hit || generated) {
+      const isPage = !!hit && contentTypeOf(hit.path).startsWith('text/html');
+      if (isPage && opts.baseUrl && prefersMarkdown(opts.accept)) markdown = true;
+      if (!generated && !isPage) {
+        return answer(
+          `"${hit!.hash.slice(0, 32)}"`,
+          { 'content-type': contentTypeOf(hit!.path) },
+          () => readBlob(siteId, hit!.hash),
+        );
+      }
+
+      const entries = opts.baseUrl ? await listFiles(siteId, ref) : [];
+      const source = async () =>
+        siteSource(siteId, entries, (await getSite(siteId)).name, opts.baseUrl!);
+
+      if (generated) {
+        const name = generated as GeneratedFile;
+        // No files yet (an unpublished draft): nothing to describe.
+        if (entries.length) {
+          return answer(
+            `"g-${versionOf(entries, opts.baseUrl!, true)}-${name.length}"`,
+            { 'content-type': contentTypeOf(name) },
+            async () => encode(await generatedFile(await source(), name)),
+          );
+        }
+      } else if (markdown && hit!.size <= MAX_CONVERT_BYTES) {
+        const info = readSiteInfo(
+          await (async () => {
+            const e = entries.find((x) => x.path === 'site.json');
+            return e ? new TextDecoder().decode(await readBlob(siteId, e.hash)) : null;
+          })(),
+          '',
+        );
+        const signal = contentSignal(info.ai);
+        const res = await answer(
+          `"${hit!.hash.slice(0, 32)}-md-${versionOf(entries, opts.baseUrl!, false)}"`,
+          {
+            'content-type': 'text/markdown; charset=utf-8',
+            vary: 'Accept',
+            ...(signal ? { 'content-signal': signal } : {}),
+          },
+          async () => {
+            const html = new TextDecoder().decode(await readBlob(siteId, hit!.hash));
+            return encode(await pageMarkdown(await source(), hit!.path, html));
+          },
+        );
+        return res;
+      } else {
+        // Extension scripts (cookie banner, ...) and structured data go into pages when they are
+        // served. Both change the body, so they change the etag too: a visitor's cached copy must
+        // not hide a new banner.
+        const scripts = await headScripts.headScriptsOf(siteId);
+        const extra = [
+          scripts.length
+            ? shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))
+            : '',
+          opts.baseUrl ? versionOf(entries, opts.baseUrl, false) : '',
+        ].filter(Boolean);
+        return answer(
+          `"${hit!.hash.slice(0, 32)}${extra.map((x) => `-${x}`).join('')}"`,
+          {
+            'content-type': contentTypeOf(hit!.path),
+            ...(opts.baseUrl ? { vary: 'Accept' } : {}),
+          },
+          async () => {
+            const raw = await readBlob(siteId, hit!.hash);
+            if (raw.length > 5_000_000 || (!scripts.length && !opts.baseUrl)) return raw;
+            let html = new TextDecoder().decode(raw);
+            const ld = opts.baseUrl ? await pageJsonLd(await source(), hit!.path, html) : '';
+            if (!ld && !scripts.length) return raw;
+            if (ld) html = injectJsonLd(html, ld);
+            if (scripts.length) html = injectHeadScripts(html, scripts);
+            return encode(html);
+          },
+        );
+      }
     }
     const nf = found.get('404.html');
     if (nf) {
