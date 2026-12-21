@@ -166,6 +166,8 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
       urls: {
         live: siteUrl,
         claim: (code) => `${deps.dashOrigin ?? deps.origin}/claim?c=${encodeURIComponent(code)}`,
+        // Form posts go to the main origin (pages/f/[site]/[form].ts), whatever domain serves the site.
+        form: (s, form) => `${deps.origin}/f/${s.slug}/${encodeURIComponent(form)}`,
       },
       issueToken: access
         ? undefined

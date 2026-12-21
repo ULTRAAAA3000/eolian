@@ -20,7 +20,8 @@ export interface SiteTokenInfo {
 }
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const CLAIM_TTL_MS = 60 * 60 * 1000;
+/** Fallback lifetime of a claim code when the site has no expiry (should not happen). */
+const CLAIM_TTL_MS = 48 * 60 * 60 * 1000;
 
 interface AccountRow {
   id: string;
@@ -134,7 +135,11 @@ export function createAccounts(
       .run();
   }
 
-  /** Mint a one-hour code for taking over an anonymous site. Only the hash is stored. */
+  /**
+   * Mint a code for taking over an anonymous site. It lives as long as the site does, so a
+   * link handed over after publishing still works when the owner opens it hours later.
+   * The code is no more powerful than the site token the agent already holds. Only the hash is stored.
+   */
   async function createClaimCode(siteId: string): Promise<string> {
     const site = await siteById(siteId);
     if (site.status !== 'anonymous')
@@ -145,7 +150,7 @@ export function createAccounts(
       .prepare(
         `INSERT INTO claim_codes (code_hash, site_id, created_at, expires_at) VALUES (?,?,?,?)`,
       )
-      .bind(await hashOf(code), siteId, now, now + CLAIM_TTL_MS)
+      .bind(await hashOf(code), siteId, now, site.expiresAt ?? now + CLAIM_TTL_MS)
       .run();
     return code;
   }

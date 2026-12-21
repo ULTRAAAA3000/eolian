@@ -1,12 +1,19 @@
 ---
 import Auth from '../layouts/Auth.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
+import { accountFromRequest, claimForSignedIn } from '../lib/auth/flow';
 
 export const prerender = false;
 
-const code = Astro.url.searchParams.get('c') ?? '';
 const deps = await getAuthDeps();
+if (deps && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  return claimForSignedIn(Astro.request, deps, String(form.get('c') ?? ''));
+}
+
+const code = Astro.url.searchParams.get('c') ?? '';
 const site = deps ? await deps.core.peekClaimCode(code) : null;
+const account = deps && site ? await accountFromRequest(Astro.request, deps.core) : null;
 const left = site?.expiresAt
   ? Math.max(0, Math.round((site.expiresAt - Date.now()) / 3_600_000))
   : null;
@@ -25,23 +32,45 @@ const left = site?.expiresAt
               for about {left} more {left === 1 ? 'hour' : 'hours'}
             </>
           )}
-          . Sign in with Google to keep it: it will be attached to your account and will not be
-          deleted.
+          .{' '}
+          {account
+            ? 'Add it to your account to keep it: it will show up in your dashboard and will not be deleted.'
+            : 'Sign in to keep it: it will be attached to your account, show up in your dashboard and will not be deleted.'}
         </p>
-        <div class="mt-8">
-          <a
-            href={`/api/auth/google/start?claim=${encodeURIComponent(code)}`}
-            class="btn btn-solid"
-          >
-            Continue with Google
-          </a>
-          <a
-            href={`/signin?claim=${encodeURIComponent(code)}`}
-            class="mt-4 block text-sm underline underline-offset-2"
-          >
-            or use email and password
-          </a>
-        </div>
+        {account ? (
+          <div class="mt-8">
+            <form method="post">
+              <input type="hidden" name="c" value={code} />
+              <button type="submit" class="btn btn-solid w-full sm:w-auto">
+                Add to my account
+              </button>
+            </form>
+            <p class="mt-3 break-words text-sm text-ink-soft">
+              Signed in as {account.email}.{' '}
+              <a
+                href={`/api/auth/google/start?claim=${encodeURIComponent(code)}`}
+                class="underline underline-offset-2"
+              >
+                Use another Google account
+              </a>
+            </p>
+          </div>
+        ) : (
+          <div class="mt-8">
+            <a
+              href={`/api/auth/google/start?claim=${encodeURIComponent(code)}`}
+              class="btn btn-solid"
+            >
+              Continue with Google
+            </a>
+            <a
+              href={`/signin?claim=${encodeURIComponent(code)}`}
+              class="mt-4 block text-sm underline underline-offset-2"
+            >
+              or use email and password
+            </a>
+          </div>
+        )}
         <p class="mt-6 text-sm text-ink-soft">
           Your agent keeps working on the site after you claim it. You can revoke its access later.
         </p>
@@ -49,7 +78,8 @@ const left = site?.expiresAt
     ) : (
       <div class="max-w-[56ch]">
         <p class="text-lg leading-snug text-ink-soft">
-          Claim links work once and expire after an hour. Ask your agent for a new one.
+          Claim links work once and stop working when the unclaimed site is deleted. Ask your agent
+          for a new one.
         </p>
         <div class="mt-8">
           <a href="/signin" class="btn btn-line">

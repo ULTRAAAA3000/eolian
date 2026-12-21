@@ -1,5 +1,5 @@
 import type { Account, Core } from '@eolian/core';
-import { clearCookie, parseCookies, setCookie } from './cookies';
+import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import type { Mailer } from '../waitlist/mailer';
 import { buildAuthUrl, exchangeCode, parseIdToken, pkceChallenge, randomUrlSafe } from './google';
 
@@ -153,4 +153,34 @@ export async function signOut(request: Request, d: AuthDeps): Promise<Response> 
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
   if (token) await d.core.deleteSession(token);
   return redirect('/', [clearCookie(SESSION_COOKIE, { secure: secure(d) })]);
+}
+
+/** Claim code from a pasted claim link, or from the bare code. */
+export function claimCodeFrom(input: string): string | null {
+  const m = /(clm_[\w-]{20,80})/.exec(input.trim());
+  return m ? m[1]! : null;
+}
+
+/**
+ * POST from the claim page or the dashboard by someone who is already signed in: attach the
+ * site to that account without another sign-in round trip. Same-origin only (CSRF).
+ */
+export async function claimForSignedIn(
+  request: Request,
+  d: AuthDeps,
+  input: string,
+): Promise<Response> {
+  if (!isSameOrigin(request, dashOf(d))) return new Response('Forbidden', { status: 403 });
+  const account = await accountFromRequest(request, d.core);
+  const code = claimCodeFrom(input);
+  if (!account) {
+    return redirect(code ? `/claim?c=${encodeURIComponent(code)}` : '/signin');
+  }
+  if (!code) return redirect('/dashboard?claim=failed');
+  try {
+    const site = await d.core.claimSite(code, account.id);
+    return redirect(`/dashboard/${site.id}?claimed=1`);
+  } catch {
+    return redirect('/dashboard?claim=failed');
+  }
 }

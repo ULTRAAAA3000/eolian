@@ -6,7 +6,7 @@ import { signOut } from '../../lib/auth/flow';
 import { renderResetEmail } from '../../lib/auth/password-emails';
 import { AUTH_MESSAGES } from '../../lib/auth/messages';
 import { CoreError } from '@eolian/core';
-import { accountFromRequest } from '../../lib/auth/flow';
+import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
 
 export const prerender = false;
 
@@ -20,6 +20,9 @@ if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
     return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
+  if (form.get('action') === 'claim') {
+    return claimForSignedIn(Astro.request, deps, String(form.get('link') ?? ''));
+  }
   if (form.get('action') === 'delete-account') {
     if (
       String(form.get('confirm') ?? '')
@@ -124,15 +127,22 @@ const fmt = (ms: number) =>
     <div class="min-w-0 space-y-6">
       {claimFailed && (
         <p role="alert" class="border border-warn px-4 py-3 text-warn">
-          That claim link expired or was already used. Ask your agent for a new one.
+          That claim link did not work: it was already used, the site was deleted, or the link is
+          incomplete. Ask your agent for a new one.
         </p>
       )}
       {sites.length === 0 ? (
         <div class="card p-6">
           <h2 class="display">No sites yet</h2>
-          <p class="mt-2 text-ink-soft">
-            Connect an agent to <code class="hash break-all">{deps.origin}/mcp</code> and ask it to
-            build one. When it is ready, the agent gives you a link to claim it.
+          <p class="mt-2 max-w-[62ch] text-ink-soft">
+            Sites show up here in two ways. Connect your agent to{' '}
+            <code class="hash break-all">{deps.origin}/mcp/account</code> and every site it builds
+            is yours from the start. Or, if an agent already published a site without signing in, it
+            gave you a claim link: open it, or paste it below.
+          </p>
+          <p class="mt-2 max-w-[62ch] text-sm text-ink-soft">
+            No link? Ask the agent that built the site: "Give me the Eolian claim link". Sites
+            nobody claims are deleted 48 hours after they were created.
           </p>
         </div>
       ) : (
@@ -167,6 +177,27 @@ const fmt = (ms: number) =>
           ))}
         </ul>
       )}
+
+      <section class="card p-6">
+        <h2 class="display">Add a site with a claim link</h2>
+        <form method="post" class="mt-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="action" value="claim" />
+          <label class="min-w-0 flex-1 basis-64">
+            <span class="eyebrow">Claim link from your agent</span>
+            <input
+              name="link"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              placeholder={`${deps.dash ?? deps.origin}/claim?c=clm_...`}
+              class="mt-1.5"
+            />
+          </label>
+          <button type="submit" class="btn btn-solid min-h-12">
+            Add site
+          </button>
+        </form>
+      </section>
 
       <section id="account" class="card scroll-mt-4 p-6">
         <h2 class="display">Password</h2>
