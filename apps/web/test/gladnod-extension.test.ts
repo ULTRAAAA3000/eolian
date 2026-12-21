@@ -143,7 +143,7 @@ describe('gladnod extension', () => {
       def,
       account,
     );
-    expect(res.headers.get('location')).toContain('connected=1');
+    expect(res.headers.get('location')).toContain('installed=1');
     const row = await core.getExtensionConnection(account.id, 'gladnod');
     expect(row?.meta).toEqual({ label: 'pat@x.com' });
     expect(JSON.stringify(row)).not.toContain('secrettoken');
