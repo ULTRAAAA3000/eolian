@@ -1,0 +1,148 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { getAuthDeps } from '../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { signInPath } from '../../../lib/auth/next';
+import { PRO_WISHES } from '@eolian/core';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+if (!deps) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, deps.core);
+if (!account) return Astro.redirect(signInPath('/dashboard/account/pro'));
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
+    return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'leave') {
+    await deps.core.plans.removeProInterest(account.id);
+    return Astro.redirect('/dashboard/account/pro?left=1', 303);
+  }
+  await deps.core.plans.setProInterest(account.id, {
+    wishes: form.getAll('wish').map(String),
+    note: String(form.get('note') ?? ''),
+  });
+  return Astro.redirect('/dashboard/account/pro?joined=1', 303);
+}
+
+const usage = await deps.core.plans.accountUsage(account.id);
+const interest = await deps.core.plans.getProInterest(account.id);
+const joined = Astro.url.searchParams.get('joined');
+const left = Astro.url.searchParams.get('left');
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+const meters = [
+  {
+    label: 'Sites',
+    used: usage.sites,
+    max: usage.limits.sites,
+    text: `${usage.sites} of ${usage.limits.sites}`,
+  },
+  {
+    label: 'Storage, with version history',
+    used: usage.storageBytes,
+    max: usage.limits.storageBytes,
+    text: `${mb(usage.storageBytes)} of ${mb(usage.limits.storageBytes)}`,
+  },
+  {
+    label: 'Form messages this month',
+    used: usage.formMessages,
+    max: usage.limits.formMessagesPerMonth,
+    text: `${usage.formMessages} of ${usage.limits.formMessagesPerMonth}`,
+  },
+];
+---
+
+<Dash title="Plan and usage" eyebrow={account.email} heading="Plan and usage" signedIn>
+  <div class="mx-auto max-w-[46rem] space-y-5 px-5 py-6 md:px-8">
+    {joined && (
+      <p role="status" class="border border-ok px-4 py-3 text-ok">
+        You are on the Pro list. We will write to {account.email} when there is something to show.
+      </p>
+    )}
+    {left && (
+      <p role="status" class="border border-ok px-4 py-3 text-ok">
+        Removed from the Pro list.
+      </p>
+    )}
+
+    <section class="card overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+        <h2 class="display">Free beta</h2>
+        <span class="chip">No payment, no card</span>
+      </div>
+      {meters.map((m) => {
+        const share = Math.min(m.used / m.max, 1);
+        return (
+          <div class="row">
+            <span class="min-w-0 font-medium">{m.label}</span>
+            <span class:list={['text-sm', share >= 0.8 ? 'text-warn' : 'text-ink-soft']}>
+              {m.text}
+            </span>
+            <span
+              class="block h-1.5 w-full overflow-hidden rounded-full bg-paper-deep"
+              aria-hidden="true"
+            >
+              <span
+                class:list={['block h-full', share >= 0.8 ? 'bg-warn' : 'bg-[#0071b3]']}
+                style={`width:${(share * 100).toFixed(1)}%`}
+              />
+            </span>
+          </div>
+        );
+      })}
+      <p class="row text-sm text-ink-soft">
+        {usage.publishes} {usage.publishes === 1 ? 'publish' : 'publishes'} this month. Publishing
+        is not limited.
+      </p>
+    </section>
+
+    <section class="card p-6" id="pro">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="display">Pro</h2>
+        <span class="chip">Coming soon</span>
+      </div>
+      <p class="mt-3 max-w-[60ch] text-ink-soft">
+        {interest
+          ? 'You are on the list. You can change your answer at any time.'
+          : 'Pro does not exist yet and has no price. If you would pay for more, say so: it decides what we build first. Nothing is charged and nothing changes in your account.'}
+      </p>
+      <form method="post" class="mt-5">
+        <fieldset>
+          <legend class="eyebrow">What would you pay for? Optional</legend>
+          <div class="mt-2 grid gap-x-4 sm:grid-cols-2">
+            {PRO_WISHES.map((w) => (
+              <label class="flex min-h-11 items-center gap-3">
+                <input
+                  type="checkbox"
+                  name="wish"
+                  value={w.id}
+                  checked={interest?.wishes.includes(w.id)}
+                  class="h-5 w-5 flex-none"
+                />
+                <span>{w.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label class="mt-4 block">
+          <span class="eyebrow">Anything else? Optional</span>
+          <textarea name="note" rows="3" maxlength="1000" class="mt-1.5">{interest?.note}</textarea>
+        </label>
+        <button type="submit" class="btn btn-blue mt-4 w-full sm:w-auto">
+          {interest ? 'Update my answer' : 'I want Pro'}
+        </button>
+      </form>
+      {interest && (
+        <form method="post" class="mt-3">
+          <input type="hidden" name="action" value="leave" />
+          <button type="submit" class="text-sm text-ink-soft underline underline-offset-4">
+            Remove me from the list
+          </button>
+        </form>
+      )}
+    </section>
+  </div>
+</Dash>

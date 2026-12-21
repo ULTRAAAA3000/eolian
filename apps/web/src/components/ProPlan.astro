@@ -1,0 +1,53 @@
+---
+import { BETA_LIMITS, DEFAULT_LIMITS } from '@eolian/core';
+
+const mb = (n: number) => Math.round(n / 1024 / 1024);
+const limits = [
+  [String(BETA_LIMITS.sites), 'sites per account'],
+  [
+    `${mb(DEFAULT_LIMITS.maxTotalBytes)} MB`,
+    `per site, ${DEFAULT_LIMITS.maxFiles} files of up to ${mb(DEFAULT_LIMITS.maxFileBytes)} MB`,
+  ],
+  [`${BETA_LIMITS.storageBytes / 1024 ** 3} GB`, 'per account, with version history'],
+  [String(BETA_LIMITS.formMessagesPerMonth), 'form messages a month'],
+];
+---
+
+<section class="border-t border-rule py-14 md:py-24" id="pro">
+  <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+    <div class="md:col-span-5">
+      <h2 data-reveal class="display text-4xl md:text-6xl">
+        Beta <em>limits.</em>
+      </h2>
+      <dl class="mt-8">
+        {limits.map(([n, label]) => (
+          <div class="grid grid-cols-[6.5rem_1fr] items-baseline gap-3 border-t border-ink py-4 last:border-b">
+            <dt class="font-serif text-3xl leading-none text-brand-deep">{n}</dt>
+            <dd class="leading-snug">{label}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+    <div
+      data-reveal
+      class="on-dark self-start bg-night p-6 text-paper shadow-[8px_8px_0_0_var(--color-brand)] md:col-span-6 md:col-start-7 md:p-10"
+    >
+      <span class="tag w-fit !border-brand !text-brand">Pricing coming soon</span>
+      <h3 class="mt-5 font-serif text-5xl leading-none md:text-6xl">Pro</h3>
+      <p class="mt-4 max-w-[44ch] leading-relaxed text-night-soft">
+        More room for people who outgrow the beta. It does not exist yet and has no price. Join the
+        list and tell us what you would pay for. Nothing is charged.
+      </p>
+      <a
+        href="/dashboard/account/pro"
+        class="btn mt-8 w-full justify-center !border-brand bg-brand text-night hover:!bg-paper sm:w-auto"
+      >
+        I want Pro{' '}
+        <span class="arrow" aria-hidden="true">
+          →
+        </span>
+      </a>
+      <p class="mt-3 text-sm text-night-soft">You sign in first, so we know where to write.</p>
+    </div>
+  </div>
+</section>

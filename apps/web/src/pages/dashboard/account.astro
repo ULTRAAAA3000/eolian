@@ -91,6 +91,15 @@ const revoked = Astro.url.searchParams.get('revoked');
       </p>
     )}
     <section class="card overflow-hidden">
+      <a href="/dashboard/account/pro" class="row row-link !border-t-0">
+        <span class="min-w-0">
+          <span class="block font-medium">Plan and usage</span>
+          <span class="text-xs text-ink-soft">Free beta. Limits, what you use, and Pro.</span>
+        </span>
+        <span aria-hidden="true">→</span>
+      </a>
+    </section>
+    <section class="card overflow-hidden">
       <h2 class="display px-5 py-4">Connected agents</h2>
       {grants.map((g) => (
         <div class="row">

@@ -384,6 +384,26 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `ALTER TABLE sites ADD COLUMN suspended_at INTEGER`,
     ],
   },
+  {
+    // 14 and 15 are left to branches that were open at the same time.
+    id: 16,
+    name: 'beta_usage',
+    statements: [
+      `CREATE TABLE usage_monthly (
+        account_id TEXT NOT NULL,
+        month TEXT NOT NULL,
+        forms INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_id, month)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE pro_interest (
+        account_id TEXT PRIMARY KEY,
+        wishes TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {
