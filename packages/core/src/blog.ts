@@ -21,7 +21,7 @@ export const BLOG_SCHEMA: Schema = {
 const FALLBACK_STYLE =
   'body{font-family:system-ui,sans-serif;line-height:1.65;margin:0;color:#1d1d1f}a{color:inherit}';
 const LAYOUT_STYLE =
-  '.blog{box-sizing:border-box;max-width:42rem;margin:0 auto;padding:2rem 1.25rem 4rem}.blog img{max-width:100%;height:auto}.blog pre{overflow-x:auto}.blog h1{line-height:1.2;overflow-wrap:anywhere}.blog li{margin:0 0 1.5rem}.blog ul.posts{list-style:none;padding:0}';
+  '.blog{box-sizing:border-box;max-width:42rem;margin:0 auto;padding:2rem 1.25rem 4rem}.blog img{max-width:100%;height:auto}.blog pre{overflow-x:auto}.blog h1{line-height:1.2;overflow-wrap:anywhere}.blog ul.posts{list-style:none;padding:0}.blog ul.posts li{margin:0 0 1.5rem}.blog blockquote{margin:1rem 0;padding-left:1rem;border-left:3px solid}';
 
 function page(styles: string, main: string): string {
   return `<!doctype html>
