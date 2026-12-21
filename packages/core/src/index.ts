@@ -70,3 +70,13 @@ export {
   parseHtml,
 } from './geo';
 export * from './touch';
+export {
+  applyRegionEdits,
+  markRegions,
+  pageMeta,
+  pageUrl,
+  pathForAddress,
+  regionsOf,
+  isPagePath,
+} from './pages';
+export type { PageInfo, Region, RegionEdit } from './pages';

@@ -947,3 +947,42 @@ body:has(> .app) {
     height: 62dvh;
   }
 }
+
+/* Editing on the page. */
+@media (min-width: 1000px) {
+  .app .editor .canvas-screen {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+}
+.app .savebar,
+.app .picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 16px;
+  background: var(--color-card);
+}
+.app .picture.hidden {
+  display: none;
+}
+.app .picture input {
+  width: 100%;
+}
+.app .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 599px) {
+  .app .savebar .btn {
+    flex: 1;
+  }
+  .app .editor .savebar {
+    position: sticky;
+    bottom: 0.5rem;
+  }
+}

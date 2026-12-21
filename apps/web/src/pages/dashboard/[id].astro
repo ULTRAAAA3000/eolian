@@ -156,6 +156,7 @@ if (cms.saas) {
   }
 }
 const domains = await core.listDomains(site.id);
+const unpublished = (await core.draftStatus(site.id)).changes.length;
 
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
@@ -203,8 +204,8 @@ const fmt = (ms: number) =>
           <a href={live} target="_blank" rel="noopener" class="btn btn-sm">
             Open site
           </a>
-          <a href={`${here}/edit`} class="btn btn-sm btn-blue">
-            Edit text
+          <a href={`${here}/editor`} class="btn btn-sm btn-blue">
+            Edit on the page
           </a>
         </Fragment>
       )}
@@ -218,6 +219,12 @@ const fmt = (ms: number) =>
       <p role="alert" class="studio-note border border-bad px-4 py-2.5 text-sm text-bad">
         {problem}
       </p>
+    )}
+
+    {unpublished > 0 && (
+      <a href={`${here}/editor`} class="note warn rounded-xl">
+        {unpublished} unpublished {unpublished === 1 ? 'change' : 'changes'}. Review and publish.
+      </a>
     )}
 
     <div class="studio-main">
