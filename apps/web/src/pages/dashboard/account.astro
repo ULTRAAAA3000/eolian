@@ -1,0 +1,195 @@
+---
+import Dash from '../../layouts/Dash.astro';
+import { getAuthDeps, getCms } from '../../lib/cms/runtime';
+import { deleteHostname } from '../../lib/cms/cloudflare';
+import { signOut } from '../../lib/auth/flow';
+import { renderResetEmail } from '../../lib/auth/password-emails';
+import { AUTH_MESSAGES } from '../../lib/auth/messages';
+import { isSameOrigin } from '../../lib/auth/cookies';
+import { CoreError } from '@eolian/core';
+import { accountFromRequest } from '../../lib/auth/flow';
+import { signInPath } from '../../lib/auth/next';
+
+export const prerender = false;
+
+const deps = await getAuthDeps();
+if (!deps) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, deps.core);
+if (!account) return Astro.redirect(signInPath('/dashboard/account'));
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
+    return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  if (form.get('action') === 'delete-account') {
+    if (
+      String(form.get('confirm') ?? '')
+        .trim()
+        .toLowerCase() !== 'delete my account'
+    ) {
+      return Astro.redirect('/dashboard/account?delete=confirm', 303);
+    }
+    const cms = await getCms();
+    const gone = await deps.core.deleteAccount(account.id);
+    if (cms?.saas) {
+      for (const d of gone.domains) {
+        if (d.providerId) await deleteHostname(cms.saas, d.providerId).catch(() => {});
+      }
+    }
+    return signOut(Astro.request, deps);
+  }
+  if (form.get('action') === 'set-password-link' && deps.password) {
+    try {
+      const r = await deps.core.beginReset({
+        email: account.email,
+        ip: Astro.request.headers.get('cf-connecting-ip'),
+      });
+      if (r) {
+        const mail = renderResetEmail({
+          url: `${deps.dash ?? deps.origin}/reset?token=${encodeURIComponent(r.token)}`,
+          siteUrl: deps.origin,
+        });
+        await deps.password.mailer.send({
+          ...mail,
+          to: r.email,
+          idempotencyKey: `reset-${r.token.slice(4, 24)}`,
+        });
+      }
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      return Astro.redirect('/dashboard/account?pw=limit', 303);
+    }
+    return Astro.redirect('/dashboard/account?pw=linksent', 303);
+  }
+  if (form.get('action') === 'revoke-grant') {
+    await deps.core.revokeGrant(account.id, String(form.get('grant') ?? ''));
+  }
+  return Astro.redirect('/dashboard/account?revoked=1', 303);
+}
+const sites = await deps.core.listSitesForAccount(account.id);
+const grants = await deps.core.listGrants(account.id);
+const siteName = (id: string | null) =>
+  id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
+const deleteConfirm = Astro.url.searchParams.get('delete') === 'confirm';
+const hasPassword = await deps.core.hasPassword(account.id);
+const pw = Astro.url.searchParams.get('pw');
+const pwNotice =
+  pw === 'changed'
+    ? 'Password changed. Other devices were signed out.'
+    : pw === 'linksent'
+      ? 'We sent a link to your email.'
+      : null;
+const pwError = pw && !pwNotice ? (AUTH_MESSAGES[pw] ?? AUTH_MESSAGES.failed) : null;
+const revoked = Astro.url.searchParams.get('revoked');
+---
+
+<Dash title="Account" eyebrow={account.email} heading="Account" intro={account.email} signedIn>
+  <div class="mx-auto max-w-[46rem] space-y-5 px-5 py-6 md:px-8">
+    {revoked && (
+      <p role="status" class="border border-ok px-4 py-3 text-ok">
+        Access revoked. That agent can no longer open your sites.
+      </p>
+    )}
+    <section class="card overflow-hidden">
+      <h2 class="display px-5 py-4">Connected agents</h2>
+      {grants.map((g) => (
+        <div class="row">
+          <div class="min-w-0">
+            <p class="break-words font-medium">{g.clientName}</p>
+            <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
+          </div>
+          <form method="post">
+            <input type="hidden" name="action" value="revoke-grant" />
+            <input type="hidden" name="grant" value={g.id} />
+            <button type="submit" class="btn">
+              Revoke
+            </button>
+          </form>
+        </div>
+      ))}
+      {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
+    </section>
+    <section class="card p-6">
+      <h2 class="display">Password</h2>
+      {pwNotice && (
+        <p role="status" class="mt-4 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
+          {pwNotice}
+        </p>
+      )}
+      {pwError && (
+        <p role="alert" class="mt-4 max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
+          {pwError}
+        </p>
+      )}
+      {!deps.password ? (
+        <p class="mt-4 max-w-[60ch] text-ink-soft">
+          Sign-in with email and password is not switched on yet. You sign in with Google.
+        </p>
+      ) : hasPassword ? (
+        <form method="post" action="/api/auth/password/change" class="mt-6 max-w-[26rem]">
+          <label class="block">
+            <span class="eyebrow">Current password</span>
+            <input
+              name="current"
+              type="password"
+              required
+              autocomplete="current-password"
+              maxlength="1000"
+              class="mt-1.5"
+            />
+          </label>
+          <label class="mt-6 block">
+            <span class="eyebrow">New password</span>
+            <input
+              name="next"
+              type="password"
+              required
+              minlength="10"
+              maxlength="128"
+              autocomplete="new-password"
+              class="mt-1.5"
+            />
+          </label>
+          <button type="submit" class="btn btn-solid mt-6">
+            Change password
+          </button>
+          <p class="mt-3 text-sm text-ink-soft">Other devices are signed out when you change it.</p>
+        </form>
+      ) : (
+        <form method="post" class="mt-4 max-w-[60ch]">
+          <p class="text-ink-soft">
+            You sign in with Google. You can also add a password: we email a link to {account.email}
+            .
+          </p>
+          <input type="hidden" name="action" value="set-password-link" />
+          <button type="submit" class="btn btn-line mt-4">
+            Email me a link to set a password
+          </button>
+        </form>
+      )}
+    </section>
+    <details class="card danger-zone p-6" open={deleteConfirm}>
+      <summary class="display cursor-pointer select-none">Delete account</summary>
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        This permanently deletes your account, all your sites with every version, form messages,
+        domains and agent access. It cannot be undone. Download your sites first if you want a copy
+        (open a site, then "Files and export").
+      </p>
+      {deleteConfirm && (
+        <p role="alert" class="mt-4 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+          Type the phrase exactly to confirm.
+        </p>
+      )}
+      <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
+        <input type="hidden" name="action" value="delete-account" />
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="eyebrow">Type: delete my account</span>
+          <input name="confirm" required autocomplete="off" class="mt-1.5" />
+        </label>
+        <button type="submit" class="btn btn-line min-h-12 text-bad">
+          Delete everything
+        </button>
+      </form>
+    </details>
+  </div>
+</Dash>
