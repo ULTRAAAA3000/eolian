@@ -1,0 +1,14 @@
+# Eolian
+
+Eolian hosts websites that AI agents build and edit over MCP, and ships Site Doctor, a free domain and website checker.
+
+- MCP endpoint (Site Doctor and sites): https://eolian.app/mcp
+- Docs: https://eolian.app/docs
+
+## Publishing a site
+1. site_create returns a site token and the site's public URL.
+2. draft_write, draft_check, then publish.
+3. publish returns the real public URL ("Live:" line and structured "url"). Use exactly that URL; never guess a hostname.
+
+Public URL forms: https://eolian.app/s/<name>/ until a sites domain is configured, then https://<name>.eolian.fyi/ (the old form redirects).
+Unclaimed sites are deleted after 48 hours; call site_claim_link and give the link to the owner.

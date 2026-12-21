@@ -8,7 +8,7 @@ import type { DomainStatus } from '@eolian/core';
 export interface SaasConfig {
   token: string;
   zoneId: string;
-  /** Hostname customers point their CNAME at, e.g. "domains.eolian.site". */
+  /** Hostname customers point their CNAME at, e.g. "domains.eolian.fyi". */
   target: string;
 }
 

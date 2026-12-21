@@ -63,6 +63,34 @@ describe('site addresses', () => {
   });
 });
 
+describe('public URL is always returned', () => {
+  for (const [label, domain, base] of [
+    ['sandbox /s/ URL without a sites domain', undefined, 'https://eolian.test/s/'],
+    ['subdomain with a sites domain', 'sites.example', 'https://'],
+  ] as const) {
+    it(`site_create, publish and rollback return the ${label}`, async () => {
+      const { call } = await harness(5, domain);
+      const c = await call('site_create', { name: 'Cafe' });
+      const slug = c.structuredContent.site.slug as string;
+      const expected = domain ? `https://${slug}.${domain}/` : `${base}${slug}/`;
+      expect(c.structuredContent.site.url).toBe(expected);
+      expect(c.content[0].text).toContain(expected);
+      const site_token = c.structuredContent.siteToken;
+      await call('draft_write', { site_token, files: [{ path: 'index.html', content: HTML }] });
+      const pub = await call('publish', { site_token, message: 'Launch' });
+      expect(pub.structuredContent.url).toBe(expected);
+      expect(pub.content[0].text).toContain(`Live: ${expected}`);
+      await call('draft_write', {
+        site_token,
+        files: [{ path: 'index.html', content: HTML.replace('<title>', '<title>v2 ') }],
+      });
+      await call('publish', { site_token, message: 'Second' });
+      const rb = await call('rollback', { site_token, seq: 1 });
+      expect(rb.structuredContent.url).toBe(expected);
+    });
+  }
+});
+
 describe('CMS tools on /mcp', () => {
   it('lists Doctor and CMS tools together; every CMS tool but site_create asks for a token', async () => {
     const { rpc } = await harness();
