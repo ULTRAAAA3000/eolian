@@ -10,7 +10,7 @@
 | Privacy policy  | https://eolian.app/privacy                                                    |
 | Terms           | https://eolian.app/terms                                                      |
 | Company         | Eolian (legal entity: to be filled in once the s.r.o. exists), Czech Republic |
-| Support contact | TODO: an address that receives mail, e.g. support@eolian.app                  |
+| Support contact | hello@eolian.app (check that it receives mail)                                |
 | URL slug        | eolian (permanent in the Claude directory)                                    |
 | Icon            | `openai-plugin/assets/logo.png` (1024 px), dark: `logo-dark.png`              |
 
@@ -30,7 +30,7 @@ What you can do:
 - See every published version and roll back to any of them.
 - Diagnose a domain with Site Doctor: registration, DNS, redirects, HTTPS, email records and indexing, with a step-by-step fix plan.
 
-Safety: changes go to a draft first, publishing is blocked when checks fail (broken links, leaked keys, unlisted scripts, size limits), and any version can be restored. You can disconnect the connector and delete your sites or account from the dashboard.
+Safety: changes go to a draft first, publishing is blocked when checks fail (broken links, leaked keys, phishing signs, unlisted scripts, size limits), sites can be reported and taken down, and any version can be restored. You can disconnect the connector and delete your sites or account from the dashboard.
 
 The open beta is free.
 

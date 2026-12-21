@@ -1,0 +1,30 @@
+---
+/** A panel that slides over the page. Opened by any [data-sheet="<id>"] button. */
+interface Props {
+  id: string;
+  title: string;
+  /** Open on load, for example after a form inside it was submitted. */
+  open?: boolean;
+}
+const { id, title, open } = Astro.props;
+---
+
+<dialog id={id} class="sheet" data-autoopen={open ? '' : undefined} aria-labelledby={`${id}-title`}>
+  <div class="sheet-head">
+    <h2 class="display" id={`${id}-title`}>
+      {title}
+    </h2>
+    <form method="dialog">
+      <button class="btn btn-sm" aria-label="Close">
+        Close
+      </button>
+    </form>
+  </div>
+  <div class="sheet-body">
+    <slot />
+  </div>
+</dialog>
+
+<script>
+  import '../../scripts/sheets';
+</script>

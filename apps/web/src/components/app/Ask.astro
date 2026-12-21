@@ -1,0 +1,57 @@
+---
+/**
+ * "Say what you want changed". Eolian has no model of its own: the sentence opens in Claude, which
+ * makes the change through the Eolian connector, or is copied for any other agent.
+ */
+interface Props {
+  /** What the request is about, for example `my site "Cafe" (https://...)`. */
+  about: string;
+  placeholder?: string;
+}
+const { about, placeholder = 'Change the opening hours to 9–18' } = Astro.props;
+---
+
+<form class="ask" data-ask={about}>
+  <label class="sr-only" for="ask-text">
+    Ask your agent
+  </label>
+  <input id="ask-text" name="ask" autocomplete="off" placeholder={`Ask: ${placeholder}`} />
+  <button type="submit" class="btn btn-blue">
+    Ask Claude
+  </button>
+  <button type="button" class="btn" data-ask-copy>
+    Copy
+  </button>
+</form>
+
+<script>
+  const text = (form: HTMLFormElement) => {
+    const wish = (form.elements.namedItem('ask') as HTMLInputElement).value.trim();
+    return `Using Eolian, on ${form.dataset.ask}: ${wish}`;
+  };
+  const filled = (form: HTMLFormElement) => {
+    const input = form.elements.namedItem('ask') as HTMLInputElement;
+    if (input.value.trim()) return true;
+    input.focus();
+    return false;
+  };
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-ask]')) {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (filled(form)) {
+        window.open(
+          `https://claude.ai/new?q=${encodeURIComponent(text(form))}`,
+          '_blank',
+          'noopener',
+        );
+      }
+    });
+    const copy = form.querySelector<HTMLButtonElement>('[data-ask-copy]')!;
+    copy.addEventListener('click', async () => {
+      if (!filled(form)) return;
+      await navigator.clipboard.writeText(text(form)).catch(() => {});
+      copy.textContent = 'Copied';
+      setTimeout(() => (copy.textContent = 'Copy'), 1500);
+    });
+  }
+</script>
