@@ -50,6 +50,18 @@ export function createApprovals(db: SqlDatabase, rt: Runtime) {
       : null;
   }
 
+  /** Ids of the account's sites where an agent is waiting for an answer. */
+  async function sitesAwaitingApproval(accountId: string): Promise<Set<string>> {
+    const { results } = await db
+      .prepare(
+        `SELECT r.site_id AS id FROM publish_requests r JOIN sites s ON s.id = r.site_id
+         WHERE s.account_id = ? AND r.status = 'pending'`,
+      )
+      .bind(accountId)
+      .all<{ id: string }>();
+    return new Set(results.map((r) => r.id));
+  }
+
   /** Record a pending request. `notify` is true when the owner should be told about it. */
   async function savePublishRequest(siteId: string, message: string): Promise<{ notify: boolean }> {
     const now = rt.now();
@@ -143,6 +155,7 @@ export function createApprovals(db: SqlDatabase, rt: Runtime) {
   return {
     ownerEmail,
     publishRequest,
+    sitesAwaitingApproval,
     savePublishRequest,
     markPublished,
     rejectPublish,

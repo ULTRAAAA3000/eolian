@@ -39,6 +39,17 @@ describe('publish approval', () => {
     expect(await core.publishRequest(site.id)).toMatchObject({ status: 'pending' });
   });
 
+  it('does not accept an OK given to a draft that was thrown away and started over', async () => {
+    const { core, site } = await owned();
+    await core.requestPublish(site.id, { message: 'Go' });
+    const seen = await rev(core, site.id);
+    await core.discardDraft(site.id);
+    await core.writeDraft(site.id, [{ path: 'index.html', content: enc(PAGE('Other')) }]);
+    await core.requestPublish(site.id, { message: 'Go' });
+    await expect(core.approvePublish(site.id, seen)).rejects.toMatchObject({ code: 'conflict' });
+    expect((await core.getSite(site.id)).liveCommitId).toBeNull();
+  });
+
   it('keeps the draft and the note when the owner sends changes back', async () => {
     const { core, site } = await owned();
     await core.requestPublish(site.id, { message: 'Go' });
@@ -180,6 +191,7 @@ describe('agent tools', () => {
     const shot = await callTool(ctx, 'draft_preview', { page: '//evil.example/x' });
     expect(shot.content[1]).toEqual({ type: 'image', data: 'aGk=', mimeType: 'image/jpeg' });
     expect(shot.structuredContent).toBeUndefined();
+    expect((await callTool(ctx, 'draft_preview', { page: '../../admin' })).isError).toBe(true);
     // The page argument stays a path inside the preview address.
     expect((asked as { urls: { after: string } }).urls.after).toMatch(
       /^https:\/\/preview--[0-9a-f]{32}\.example\.site\/evil\.example\/x$/,

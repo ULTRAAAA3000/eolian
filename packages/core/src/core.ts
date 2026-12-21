@@ -433,12 +433,13 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       prepared.push({ path: op.path, hash, size: op.content.byteLength });
     }
 
-    // 2. Metadata in one transaction.
+    // 2. Metadata in one transaction. A new draft counts its revisions from the current time, so a
+    // draft that was discarded and started over never repeats a revision the owner has looked at.
     const st: SqlStatement[] = [
       db
         .prepare(
           `INSERT OR IGNORE INTO drafts (site_id, base_commit_id, rev, updated_at)
-           SELECT id, live_commit_id, 0, ? FROM sites WHERE id = ?`,
+           SELECT id, live_commit_id, ?1, ?1 FROM sites WHERE id = ?2`,
         )
         .bind(now, siteId),
     ];

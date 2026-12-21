@@ -100,10 +100,7 @@ const activity = (
   .flat()
   .sort((a, b) => b.createdAt - a.createdAt)
   .slice(0, 5);
-const waiting = new Set<string>();
-for (const s of sites) {
-  if ((await deps.core.publishRequest(s.id))?.status === 'pending') waiting.add(s.id);
-}
+const waiting = await deps.core.sitesAwaitingApproval(account.id);
 const live = sites.filter((s) => s.liveCommitId).length;
 const intro = sites.length
   ? `${sites.length} ${sites.length === 1 ? 'site' : 'sites'}, ${live} published.`

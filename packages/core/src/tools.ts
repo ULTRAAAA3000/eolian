@@ -1,5 +1,6 @@
 import { needsApproval } from './approvals';
 import { FORM_NAME } from './forms';
+import { validatePath } from './paths';
 import { listCollections, readItems, removeItems, upsertItems } from './collections';
 import { CoreError } from './errors';
 import type { Core } from './core';
@@ -522,6 +523,8 @@ const TOOLS: ToolDef[] = [
         if (!previewUrl) return fail('Previews are not available on this server.');
         // Only a path inside the site: never a way to point the renderer somewhere else.
         const page = (str(args.page) ?? '').replace(/^\/+/, '');
+        const bad = page ? validatePath(page) : null;
+        if (bad) return fail(`${page}: ${bad}`);
         const at = (base: string) => base + page.split('/').map(encodeURIComponent).join('/');
         const lines = [
           `Preview of the draft (works until it is published or discarded): ${at(previewUrl)}`,

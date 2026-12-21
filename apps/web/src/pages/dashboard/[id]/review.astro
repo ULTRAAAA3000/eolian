@@ -87,6 +87,8 @@ const change = draft.changes.find((c) => c.path === page)?.change;
 const path = page === 'index.html' ? '' : page.split('/').map(encodeURIComponent).join('/');
 const preview = draft.exists ? previewUrl(cms, await core.previewLabel(site.id)) : null;
 const live = liveUrl(cms, site);
+// On their own domain the pages keep their origin, which module scripts and web fonts need.
+const sandbox = cms.sitesDomain ? 'allow-scripts allow-same-origin' : 'allow-scripts';
 const panes = [
   {
     side: 'before',
@@ -211,13 +213,13 @@ const name = site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;');
                   <p class="p-5 text-ink-soft">{p.empty}</p>
                 ) : wide ? (
                   <div class="scaled bg-white">
-                    <iframe src={p.url} title={p.title} sandbox="allow-scripts" loading="lazy" />
+                    <iframe src={p.url} title={p.title} sandbox={sandbox} loading="lazy" />
                   </div>
                 ) : (
                   <iframe
                     src={p.url}
                     title={p.title}
-                    sandbox="allow-scripts"
+                    sandbox={sandbox}
                     loading="lazy"
                     class="mx-auto block h-[36rem] w-full max-w-[390px] bg-white"
                   />
