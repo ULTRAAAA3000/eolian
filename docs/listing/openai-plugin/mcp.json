@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "eolian": {
+      "type": "streamable-http",
+      "url": "https://eolian.app/mcp/account",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://eolian.app/oauth/authorize",
+            "tokenUrl": "https://eolian.app/oauth/token",
+            "registrationUrl": "https://eolian.app/oauth/register",
+            "client": { "mode": "dcr" }
+          }
+        }
+      }
+    }
+  }
+}

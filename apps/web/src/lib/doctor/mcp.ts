@@ -32,7 +32,7 @@ const TOOLS = [
     description:
       'Diagnose why a website or domain is not working or not reachable: registration status, nameservers, DNS records, redirects, HTTPS, email DNS and indexing. Returns a 0-100 score and per-check results. Read-only, no account needed.',
     inputSchema: domainSchema,
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
   {
     name: 'doctor_fix_plan',
@@ -40,7 +40,7 @@ const TOOLS = [
     description:
       'Get an ordered, step-by-step plan to fix every failed or warning check for a domain (registrar and DNS steps), plus a ready-to-use prompt. Uses a recent report when available.',
     inputSchema: domainSchema,
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
   {
     name: 'doctor_recheck',
@@ -48,7 +48,7 @@ const TOOLS = [
     description:
       'Run a fresh scan after changes were made and report what was fixed or got worse compared with the previous check. Call it after applying a fix plan.',
     inputSchema: domainSchema,
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
 ] as const;
 

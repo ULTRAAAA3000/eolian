@@ -9,7 +9,7 @@ interface Props {
 const {
   title = 'Eolian — Your site, on your say-so.',
   noindex = false,
-  description = 'A cloud CMS with no admin panel. Connect Claude or Cursor over MCP and manage your site by asking. Every edit is a commit you can roll back.',
+  description = 'A cloud CMS with no admin panel. Connect Claude or Cursor over MCP, then build, publish and update a website by asking. Every version can be rolled back. Open beta, free.',
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);

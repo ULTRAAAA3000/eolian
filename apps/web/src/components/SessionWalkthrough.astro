@@ -1,5 +1,5 @@
 ---
-// A concrete, scripted example. Marked illustrative: the CMS core is not built yet.
+// A concrete, scripted example using the real tool names. The version numbers are made up.
 const turns = [
   {
     who: 'you',
@@ -7,24 +7,24 @@ const turns = [
   },
   {
     who: 'tool',
-    text: 'get_page  contact',
-    note: 'Reads content/contact.json and the Site Spec, so the agent knows which fields exist.',
+    text: 'file_read  contact.html',
+    note: 'Reads the page as it is now, and the saved brief about the business.',
   },
   {
     who: 'tool',
-    text: 'edit_page  contact',
+    text: 'draft_write  contact.html',
     diff: [
-      ['-', '"hours": "Mon–Sat 8:00–18:00"'],
-      ['+', '"hours": "Mon–Fri 7:00–18:00"'],
-      ['+', '"sunday_note": "Pre-order only"'],
+      ['-', 'Mon–Sat 8:00–18:00'],
+      ['+', 'Mon–Fri 7:00–18:00'],
+      ['+', 'Sunday: pre-order only'],
     ],
   },
   {
     who: 'eolian',
-    text: 'Checked against the spec, published. Commit 4be07a2, “Update weekday hours, add Sunday note”. Revert it any time.',
+    text: 'Checks passed, published as version 12: “Update weekday hours, add Sunday note”. You can roll it back any time.',
   },
   { who: 'you', text: 'Actually keep Sunday blank for now.' },
-  { who: 'eolian', text: 'Reverted the Sunday line only. Commit 91c5d0f. Hours are unchanged.' },
+  { who: 'eolian', text: 'Removed the Sunday line, published as version 13. Hours are unchanged.' },
 ];
 ---
 
@@ -36,8 +36,8 @@ const turns = [
         What a session <em>looks like.</em>
       </h2>
       <p class="mt-6 max-w-[34ch] leading-relaxed text-ink-soft">
-        You talk to the agent you already use. It reads the site, proposes an edit, and Eolian
-        checks it against the site’s spec before anything goes live.
+        You talk to the agent you already use. It reads the site, writes the edit to a draft, and
+        Eolian checks it before anything goes live.
       </p>
     </div>
     <figure data-reveal style="--i:1" class="md:col-span-8">
@@ -76,7 +76,7 @@ const turns = [
         </ol>
       </div>
       <figcaption class="eyebrow mt-3">
-        Shows the intended flow. The editing tools are not built yet.
+        Example session. The site and the version numbers are made up.
       </figcaption>
     </figure>
   </div>
