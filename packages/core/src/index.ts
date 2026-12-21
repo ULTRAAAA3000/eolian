@@ -59,3 +59,13 @@ export type {
 export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';
 export type { ExtensionConnectionInfo } from './extensions';
 export type { HeadScript } from './head-scripts';
+export {
+  AI_SEARCH_AGENTS,
+  AI_TRAINING_AGENTS,
+  GENERATED_FILES,
+  pageJsonLd,
+  pageMarkdown,
+  prefersMarkdown,
+  toMarkdown,
+  parseHtml,
+} from './geo';

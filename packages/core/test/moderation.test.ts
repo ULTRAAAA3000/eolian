@@ -164,5 +164,11 @@ describe('scan, reports and takedown', () => {
     expect(html.indexOf('data-eolian-report')).toBeLessThan(html.indexOf('</body>'));
     expect(new TextDecoder().decode(plain.body!)).not.toContain('data-eolian-report');
     expect(marked.headers.etag).not.toBe(plain.headers.etag);
+    // The same with the files made for AI switched on, as the live Worker serves them.
+    const live = await core.serve(site.id, '/', {
+      baseUrl: 'https://x.eolian.fyi/',
+      reportUrl: 'https://eolian.app/report?site=x',
+    });
+    expect(new TextDecoder().decode(live.body!)).toContain('data-eolian-report');
   });
 });

@@ -28,6 +28,8 @@ export interface World {
   /** exact URL -> response. Missing URL => connection error. */
   sites: Record<string, MockSite>;
   calls: string[];
+  /** Answer "Accept: text/markdown" with Markdown. */
+  markdown?: boolean;
 }
 
 export function dnsKey(name: string, type: RecordType) {
@@ -65,10 +67,13 @@ export function makeFetch(world: World): typeof fetch {
       const json = world.rdap[d];
       return json ? new Response(JSON.stringify(json)) : new Response('{}', { status: 404 });
     }
+    const accept = new Headers(init?.headers).get('accept') ?? '';
     const site = world.sites[url];
     if (!site) throw new TypeError('connect ECONNREFUSED');
     if (site.error) throw site.error;
-    void init;
+    if (accept.startsWith('text/markdown') && world.markdown) {
+      return new Response('# Example', { headers: { 'content-type': 'text/markdown' } });
+    }
     return new Response(site.body ?? '<html><head><title>ok</title></head><body>hi</body></html>', {
       status: site.status ?? 200,
       headers: { 'content-type': 'text/html', ...site.headers },
@@ -110,6 +115,7 @@ export function healthyWorld(domain = 'example.com'): World {
   const w = `www.${domain}`;
   return {
     calls: [],
+    markdown: true,
     dns: {
       [dnsKey('data.iana.org', 'A')]: [GOOD_IP],
       [dnsKey('rdap.example-registry.test', 'A')]: [GOOD_IP],
@@ -126,7 +132,17 @@ export function healthyWorld(domain = 'example.com'): World {
     rdap: { [domain]: rdapOk() },
     sites: {
       [`http://${domain}/`]: { status: 301, headers: { location: `https://${domain}/` } },
-      [`https://${domain}/`]: {},
+      [`https://${domain}/`]: {
+        body: '<html><head><title>Example</title><meta name="description" content="An example."><script type="application/ld+json">{"@type":"Organization"}</script></head><body>hi</body></html>',
+      },
+      [`https://${domain}/robots.txt`]: {
+        headers: { 'content-type': 'text/plain' },
+        body: 'User-agent: *\nAllow: /\n',
+      },
+      [`https://${domain}/llms.txt`]: {
+        headers: { 'content-type': 'text/plain' },
+        body: '# Example\n',
+      },
       [`http://${w}/`]: { status: 301, headers: { location: `https://${w}/` } },
       [`https://${w}/`]: { status: 301, headers: { location: `https://${domain}/` } },
     },

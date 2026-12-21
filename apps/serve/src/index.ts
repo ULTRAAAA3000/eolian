@@ -82,6 +82,8 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
 
   const res = await core.serve(site.id, url.pathname, {
     ifNoneMatch: request.headers.get('if-none-match'),
+    accept: request.headers.get('accept'),
+    baseUrl: `https://${url.host}/`,
     reportUrl:
       site.accountId === null
         ? `${(env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '')}/report?site=${site.slug}`
