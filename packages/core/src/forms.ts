@@ -1,3 +1,4 @@
+import { leadStatement } from './analytics';
 import { CoreError } from './errors';
 import type { Runtime, SqlDatabase } from './ports';
 
@@ -55,6 +56,7 @@ export function createForms(db: SqlDatabase, rt: Runtime) {
              SELECT id FROM form_submissions WHERE site_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ${KEEP})`,
         )
         .bind(siteId),
+      leadStatement(db, siteId, form, now),
     ]);
     return { id, form, fields, createdAt: now };
   }

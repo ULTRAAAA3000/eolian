@@ -59,3 +59,11 @@ export {
   toMarkdown,
   parseHtml,
 } from './geo';
+export {
+  purgeAnalytics,
+  pagePath,
+  dayOf,
+  ANALYTICS_KEEP_DAYS,
+  type AnalyticsReport,
+  type PageView,
+} from './analytics';

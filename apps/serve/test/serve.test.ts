@@ -140,6 +140,7 @@ describe('serve worker', () => {
     expect(jobs.map((j) => j.job).sort()).toEqual([
       'collect_orphan_blobs',
       'live_check',
+      'purge_analytics',
       'purge_auth_data',
       'purge_expired_sites',
     ]);
@@ -154,6 +155,36 @@ describe('serve worker', () => {
           .first<{ verify_state: string }>()
       )?.verify_state,
     ).toBe('ok');
+  });
+});
+
+describe('visitor statistics', () => {
+  it('counts pages a browser opens, not previews, prefetches, missing pages or assets', async () => {
+    const { env, core, site, host } = await world();
+    const open = (path: string, headers: Record<string, string> = {}) =>
+      handleFetch(
+        new Request(`https://${host}${path}`, {
+          headers: {
+            'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0',
+            'cf-connecting-ip': '203.0.113.7',
+            ...headers,
+          },
+        }),
+        env,
+      );
+    await open('/?utm_source=flyer', { 'sec-fetch-dest': 'document' });
+    await open('/menu.html');
+    await open('/', { 'sec-fetch-dest': 'iframe' });
+    await open('/', { 'sec-purpose': 'prefetch' });
+    await open('/nope');
+    await open('/sitemap.xml');
+    const r = await core.analyticsReport(site.id);
+    expect(r.pages).toEqual([
+      { name: '/', count: 1 },
+      { name: '/menu', count: 1 },
+    ]);
+    expect(r.visitors).toBe(1);
+    expect(r.sources).toEqual([{ name: 'flyer', count: 1 }]);
   });
 });
 

@@ -6,6 +6,8 @@ import {
   purgeExpiredSites,
   r2BlobStore,
   verifyLive,
+  pagePath,
+  purgeAnalytics,
   type Core,
   type LiveResponse,
   type R2BucketLike,
@@ -57,7 +59,33 @@ async function findSiteByHost(core: Core, hostname: string): Promise<Site | null
   return site;
 }
 
-export async function handleFetch(request: Request, env: Env): Promise<Response> {
+/** Addresses with non-Latin letters are stored the way people read them. */
+function readable(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * A person or an AI crawler opening a page. Scripts, images, prefetches and pages shown inside a
+ * frame (the dashboard preview) are not visits.
+ */
+function isPageVisit(request: Request, status: number, type: string | undefined): boolean {
+  if (request.method !== 'GET' || (status !== 200 && status !== 304)) return false;
+  const h = request.headers;
+  const dest = h.get('sec-fetch-dest');
+  if (dest && dest !== 'document') return false;
+  if (/prefetch|prerender/i.test(`${h.get('sec-purpose')} ${h.get('purpose')}`)) return false;
+  return /^text\/(html|markdown)/i.test(type ?? '');
+}
+
+export async function handleFetch(
+  request: Request,
+  env: Env,
+  ctx?: { waitUntil(p: Promise<unknown>): void },
+): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return text(405, 'Method not allowed', { allow: 'GET, HEAD' });
   }
@@ -82,6 +110,24 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
     accept: request.headers.get('accept'),
     baseUrl: `https://${url.host}/`,
   });
+  // The page served when nothing matched is a 404, so only real pages are listed.
+  if (isPageVisit(request, res.status, res.headers['content-type'])) {
+    const counted = core
+      .recordPageView({
+        siteId: site.id,
+        path: pagePath(readable(url.pathname.slice(1)).replace(/\.md$/i, '')),
+        host: url.host,
+        search: url.search,
+        referrer: request.headers.get('referer'),
+        userAgent: request.headers.get('user-agent'),
+        ip: request.headers.get('cf-connecting-ip'),
+        country: request.headers.get('cf-ipcountry'),
+      })
+      // Statistics never break a page (e.g. before the cron has applied the migration).
+      .catch(() => undefined);
+    if (ctx) ctx.waitUntil(counted);
+    else await counted;
+  }
   return new Response(request.method === 'HEAD' ? null : (res.body as BodyInit | null), {
     status: res.status,
     headers: res.headers,
@@ -143,6 +189,14 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     },
   );
 
+  await tracked(
+    core,
+    'purge_analytics',
+    () => purgeAnalytics({ db: env.CMS_DB }),
+    () => false,
+    { rethrow: false },
+  );
+
   const http = env.LIVE_CHECK_MODE === 'http';
   const fetchLive = async (
     site: { id: string; slug: string },
@@ -176,7 +230,8 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
 }
 
 export default {
-  fetch: (request: Request, env: Env) => handleFetch(request, env),
+  fetch: (request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) =>
+    handleFetch(request, env, ctx),
   async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(handleScheduled(env));
   },

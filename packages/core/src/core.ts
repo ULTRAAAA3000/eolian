@@ -5,6 +5,7 @@ import { createAdminDirectory } from './admin-directory';
 import { createAdminOps } from './admin-ops';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
+import { createAnalytics } from './analytics';
 import { createForms } from './forms';
 import {
   GENERATED_FILES,
@@ -965,6 +966,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...passwords,
     ...createOAuth(db, rt),
     ...createForms(db, rt),
+    ...createAnalytics(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,

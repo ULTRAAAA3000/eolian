@@ -7,15 +7,18 @@ interface Props {
   /** What the request is about, for example `my site "Cafe" (https://...)`. */
   about: string;
   placeholder?: string;
+  /** A request already typed in, ready to send. */
+  value?: string;
 }
-const { about, placeholder = 'Change the opening hours to 9–18' } = Astro.props;
+const { about, placeholder = 'Change the opening hours to 9–18', value } = Astro.props;
+const id = `ask-text${value ? '-filled' : ''}`;
 ---
 
 <form class="ask" data-ask={about}>
-  <label class="sr-only" for="ask-text">
+  <label class="sr-only" for={id}>
     Ask your agent
   </label>
-  <input id="ask-text" name="ask" autocomplete="off" placeholder={`Ask: ${placeholder}`} />
+  <input id={id} name="ask" autocomplete="off" value={value} placeholder={`Ask: ${placeholder}`} />
   <button type="submit" class="btn btn-blue">
     Ask Claude
   </button>
