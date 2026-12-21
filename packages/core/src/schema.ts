@@ -349,7 +349,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    id: 13,
+    id: 14,
     name: 'site_token_expiry',
     // Upload keys handed to agents work for an hour; NULL = no expiry, as before.
     statements: [`ALTER TABLE site_tokens ADD COLUMN expires_at INTEGER`],
