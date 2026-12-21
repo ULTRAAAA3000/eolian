@@ -32,7 +32,10 @@ const usage = await deps.core.plans.accountUsage(account.id);
 const interest = await deps.core.plans.getProInterest(account.id);
 const joined = Astro.url.searchParams.get('joined');
 const left = Astro.url.searchParams.get('left');
-const mb = (n: number) => `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+const size = (n: number) =>
+  n >= 1024 ** 3
+    ? `${+(n / 1024 ** 3).toFixed(1)} GB`
+    : `${+(n / 1024 ** 2).toFixed(n < 10 * 1024 ** 2 ? 1 : 0)} MB`;
 const meters = [
   {
     label: 'Sites',
@@ -44,7 +47,7 @@ const meters = [
     label: 'Storage, with version history',
     used: usage.storageBytes,
     max: usage.limits.storageBytes,
-    text: `${mb(usage.storageBytes)} of ${mb(usage.limits.storageBytes)}`,
+    text: `${size(usage.storageBytes)} of ${size(usage.limits.storageBytes)}`,
   },
   {
     label: 'Form messages this month',
