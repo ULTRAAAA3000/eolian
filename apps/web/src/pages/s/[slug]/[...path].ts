@@ -38,6 +38,7 @@ export const GET: APIRoute = async ({ params, request }) => {
     ifNoneMatch: request.headers.get('if-none-match'),
     accept: request.headers.get('accept'),
     baseUrl: `${url.origin}/s/${site.slug}/`,
+    reportUrl: site.accountId === null ? `${cms.origin}/report?site=${site.slug}` : undefined,
   });
   return new Response(res.body as BodyInit | null, {
     status: res.status,

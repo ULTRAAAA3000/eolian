@@ -27,7 +27,10 @@ import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
+import { createPages } from './pages';
 import { createPasswords } from './passwords';
+import { createModeration } from './moderation';
+import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { validatePath, contentTypeOf } from './paths';
@@ -496,9 +499,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
 
   /** Run the publish checks against the draft (or live when there is no draft). */
   async function checkDraft(siteId: string): Promise<Finding[]> {
+    const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
-    return runChecks(await checkFilesOf(siteId, entries), limits);
+    return runChecks(await checkFilesOf(siteId, entries), limits, abuseContext(site));
   }
+
+  const abuseContext = (site: Site) => ({ anonymous: !site.accountId, slug: site.slug });
 
   // ---- commits ------------------------------------------------------------------------------
 
@@ -549,7 +555,11 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
     const entries = await manifest(siteId, 'draft');
     if (entries.length === 0) throw new CoreError('invalid', 'The site would be empty.');
-    const findings = await runChecks(await checkFilesOf(siteId, entries), limits);
+    const findings = await runChecks(
+      await checkFilesOf(siteId, entries),
+      limits,
+      abuseContext(site),
+    );
     if (hasBlockers(findings)) {
       throw new CoreError(
         'blocked',
@@ -754,6 +764,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       accept?: string | null;
       /** Public address of the site root, ending with "/". Enables the files made for AI. */
       baseUrl?: string;
+      /** Puts a "report abuse" line into pages (for unclaimed sites). */
+      reportUrl?: string;
     } = {},
   ): Promise<{
     status: 200 | 304 | 404;
@@ -892,6 +904,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
             ? shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))
             : '',
           opts.baseUrl ? versionOf(entries, opts.baseUrl, false) : '',
+          opts.reportUrl ? shortHash(opts.reportUrl) : '',
         ].filter(Boolean);
         return answer(
           `"${hit!.hash.slice(0, 32)}${extra.map((x) => `-${x}`).join('')}"`,
@@ -901,12 +914,15 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
           },
           async () => {
             const raw = await bytesOf(hit!);
-            if (raw.length > 5_000_000 || (!scripts.length && !opts.baseUrl)) return raw;
+            if (raw.length > 5_000_000 || (!scripts.length && !opts.baseUrl && !opts.reportUrl)) {
+              return raw;
+            }
             let html = new TextDecoder().decode(raw);
             const ld = opts.baseUrl ? await pageJsonLd(await source(), hit!.path, html) : '';
-            if (!ld && !scripts.length) return raw;
+            if (!ld && !scripts.length && !opts.reportUrl) return raw;
             if (ld) html = injectJsonLd(html, ld);
             if (scripts.length) html = injectHeadScripts(html, scripts);
+            if (opts.reportUrl) html = injectReportBar(html, opts.reportUrl);
             return encode(html);
           },
         );
@@ -914,6 +930,13 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
     const nf = found.get('404.html');
     if (nf) {
+      // The error page is a page like any other: it must not be a way around the report line.
+      let body = await readBlob(siteId, nf.hash);
+      if (opts.reportUrl) {
+        body = new TextEncoder().encode(
+          injectReportBar(new TextDecoder().decode(body), opts.reportUrl),
+        );
+      }
       return {
         status: 404,
         headers: {
@@ -921,7 +944,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
           'content-type': contentTypeOf('404.html'),
           'cache-control': 'no-store',
         },
-        body: await readBlob(siteId, nf.hash),
+        body,
       };
     }
     return {
@@ -1005,11 +1028,13 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
+    ...createPages({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
       ...createAdminOps(db, rt),
     },
+    moderation: createModeration(db, rt),
     exportSite,
     importFiles,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),

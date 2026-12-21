@@ -48,126 +48,109 @@ const { steps } = Astro.props;
 
       <div
         id="pipe-panel-0"
-        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
         data-panel="0"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
       >
         <p class="ln" style="--n:0">
           <span class="text-night-soft/60">$</span> tree site/
         </p>
         <p class="ln text-paper" style="--n:1">
-          ├── content/
+          ├── index.html
         </p>
-        <p class="ln" style="--n:2">
-          │ ├── <span class="text-paper">home.json</span>
+        <p class="ln text-paper" style="--n:2">
+          ├── about.html
         </p>
-        <p class="ln" style="--n:3">
-          │ ├── <span class="text-paper">contact.json</span>
+        <p class="ln text-paper" style="--n:3">
+          ├── style.css
         </p>
-        <p class="ln" style="--n:4">
-          │ └── <span class="text-paper">about.md</span>
+        <p class="ln text-paper" style="--n:4">
+          ├── img/
         </p>
         <p class="ln text-paper" style="--n:5">
-          ├── assets/
+          ├── collections/menu.json
         </p>
-        <p class="ln" style="--n:6">
-          └── <span class="text-brand">site.spec.json</span>
+        <p class="ln text-paper" style="--n:6">
+          └── <span class="text-brand">site.json</span>
         </p>
-        <p class="ln mt-4 text-night-soft/70" style="--n:8">
-          Plain files in git. No database, no private format.
+        <p class="ln mt-4 text-night-soft/70" style="--n:7">
+          Plain static files. No database, no private format.
         </p>
       </div>
 
       <div
         id="pipe-panel-1"
-        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
         data-panel="1"
-        hidden
-      >
-        <p class="ln text-night-soft/60" style="--n:0">
-          site.spec.json
-        </p>
-        <p class="ln" style="--n:1">
-          {'{'}
-        </p>
-        <p class="ln" style="--n:2">
-          &nbsp;&nbsp;"pages": {'{'}
-        </p>
-        <p class="ln" style="--n:3">
-          &nbsp;&nbsp;&nbsp;&nbsp;"contact": {'{'}
-        </p>
-        <p class="ln" style="--n:4">
-          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"hours":{' '}
-          <span class="text-brand">{'{ "type": "string", "max": 80 }'}</span>,
-        </p>
-        <p class="ln" style="--n:5">
-          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"phone":{' '}
-          <span class="text-brand">{'{ "type": "phone" }'}</span>
-        </p>
-        <p class="ln" style="--n:6">
-          &nbsp;&nbsp;&nbsp;&nbsp;{'}'}
-        </p>
-        <p class="ln" style="--n:7">
-          &nbsp;&nbsp;{'}'}
-        </p>
-        <p class="ln" style="--n:8">
-          {'}'}
-        </p>
-        <p class="ln mt-4 text-night-soft/70" style="--n:9">
-          The agent can only touch what the spec allows.
-        </p>
-      </div>
-
-      <div
-        id="pipe-panel-2"
         class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
-        data-panel="2"
         hidden
       >
         <p class="ln text-paper" style="--n:0">
-          <span class="text-brand">you</span>&nbsp; Opening hours are 9 to 5 now.
+          <span class="text-brand">you</span>&nbsp; Make a site for my bakery.
         </p>
         <p class="ln" style="--n:1">
           <span class="text-night-soft/60">mcp</span>&nbsp; tools/list
         </p>
         <p class="ln pl-4" style="--n:2">
-          get_site_spec · get_page · edit_page
+          site_create · draft_write · publish
         </p>
         <p class="ln pl-4" style="--n:3">
-          list_history · rollback
+          history · rollback
         </p>
         <p class="ln" style="--n:4">
           <span class="text-night-soft/60">mcp</span>&nbsp; tools/call{' '}
-          <span class="text-paper">get_page</span> {'{ "page": "contact" }'}
+          <span class="text-paper">site_create</span>
         </p>
-        <p class="ln" style="--n:5">
+        <p class="ln text-[#7fd6a3]" style="--n:5">
+          ✓ milas-bakery.eolian.fyi
+        </p>
+      </div>
+
+      <div
+        id="pipe-panel-2"
+        data-panel="2"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
+        hidden
+      >
+        <p class="ln" style="--n:0">
           <span class="text-night-soft/60">mcp</span>&nbsp; tools/call{' '}
-          <span class="text-paper">edit_page</span> …
+          <span class="text-paper">draft_write</span>
+        </p>
+        <p class="ln pl-4 text-[#7fd6a3]" style="--n:1">
+          + index.html
+        </p>
+        <p class="ln pl-4 text-[#7fd6a3]" style="--n:2">
+          + style.css
+        </p>
+        <p class="ln pl-4 text-[#7fd6a3]" style="--n:3">
+          + site.json
+        </p>
+        <p class="ln mt-4 text-night-soft/70" style="--n:4">
+          The live site has not changed yet.
         </p>
       </div>
 
       <div
         id="pipe-panel-3"
-        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
         data-panel="3"
+        class="pipe-panel font-mono text-[0.82rem] leading-relaxed"
         hidden
       >
         <p class="ln text-paper" style="--n:0">
-          edit_page contact · "hours": 42
+          publish “Add opening hours”
         </p>
         <p class="ln text-[#ff8f86]" style="--n:1">
-          ✕ rejected: hours must be a string (max 80)
+          ✕ blocked: broken link to menu.html
         </p>
-        <p class="ln mt-3 text-paper" style="--n:3">
-          edit_page contact · "hours": "Mon–Thu 9:00–17:00"
+        <p class="ln mt-3 text-paper" style="--n:2">
+          draft_write menu.html
+        </p>
+        <p class="ln text-paper" style="--n:3">
+          publish “Add opening hours”
         </p>
         <p class="ln text-[#7fd6a3]" style="--n:4">
-          ✓ valid
+          ✓ checks passed
         </p>
         <p class="ln text-[#7fd6a3]" style="--n:5">
-          ✓ committed 3b9e2f1 “Update opening hours”
-        </p>
-        <p class="ln text-[#7fd6a3]" style="--n:6">
-          ✓ site republished
+          ✓ version 3 is live
         </p>
       </div>
 
@@ -178,22 +161,22 @@ const { steps } = Astro.props;
         hidden
       >
         <p class="ln" style="--n:0">
-          <span class="text-brand">3b9e2f1</span> Update opening hours
+          <span class="text-brand">v3</span> Update opening hours
         </p>
         <p class="ln" style="--n:1">
-          <span class="text-brand">a41c07d</span> Add price list
+          <span class="text-brand">v2</span> Add price list
         </p>
         <p class="ln" style="--n:2">
-          <span class="text-brand">e9d3b80</span> Translate to German
+          <span class="text-brand">v1</span> First publish
         </p>
         <p class="ln mt-3 text-paper" style="--n:4">
-          › rollback 3b9e2f1
+          › rollback to v2
         </p>
         <p class="ln text-[#7fd6a3]" style="--n:5">
-          ✓ new commit 7c21aa4 “Revert: Update opening hours”
+          ✓ v2 is live again, saved as v4
         </p>
         <p class="ln mt-3 text-night-soft/70" style="--n:6">
-          History is never rewritten. Undo is just another commit.
+          History is never rewritten. Undo is just another version.
         </p>
       </div>
     </div>

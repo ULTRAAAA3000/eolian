@@ -6,7 +6,7 @@ if (root) {
   const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
   const fileEl = root.querySelector<HTMLElement>('[data-pipe-file]');
   const countEl = root.querySelector<HTMLElement>('[data-pipe-count]');
-  const FILES = ['repository', 'site.spec.json', 'mcp session', 'validation', 'history'];
+  const FILES = ['site files', 'mcp session', 'draft', 'publish checks', 'history'];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const DUR = 7000;
   let current = -1;

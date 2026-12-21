@@ -139,7 +139,7 @@ describe('blog', () => {
     await b.post([HELLO]);
     await b.core.writeDraft(b.site.id, [{ path: 'menu.html', content: enc(PAGE('Menu')) }]);
     await callTool(b.ctx, 'collection_remove', { ...b.c, name: 'people', ids: ['ann'] });
-    expect((await b.publish()).content[0]!.text).toContain('C-011');
+    expect((await b.publish()).content[0]!.text).toContain('C-013');
     await callTool(b.ctx, 'collection_remove', { ...b.c, name: 'talks', ids: ['beans'] });
     expect((await b.publish()).isError).toBeFalsy();
 

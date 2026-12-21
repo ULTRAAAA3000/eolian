@@ -85,7 +85,8 @@ if (site && promptEl && toolEl && resultEl && statusEl && undoBtn && logEl) {
   let userTouched = false;
   let autoplay: number | undefined;
 
-  const hash = () => Math.random().toString(16).slice(2, 9);
+  let version = 0;
+  const hash = () => `v${++version}`;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
 
   function render(s: State, changed?: string) {
@@ -146,7 +147,7 @@ if (site && promptEl && toolEl && resultEl && statusEl && undoBtn && logEl) {
     render(state, id);
     const h = hash();
     history.push({ state, hash: h, msg: sc.result });
-    resultEl!.textContent = `✓ ${sc.result} Commit ${h}.`;
+    resultEl!.textContent = `✓ ${sc.result} Version ${h}.`;
     statusEl!.textContent = 'published';
     busy = false;
     paintLog();
@@ -164,7 +165,7 @@ if (site && promptEl && toolEl && resultEl && statusEl && undoBtn && logEl) {
     state = prev as State;
     render(state);
     promptEl!.textContent = '› Undo the last change.';
-    toolEl!.textContent = 'rollback  →  new commit';
+    toolEl!.textContent = 'rollback  →  new version';
     resultEl!.textContent = '✓ Rolled back. History stays intact.';
     statusEl!.textContent = 'rolled back';
     paintLog();

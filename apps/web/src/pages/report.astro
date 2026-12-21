@@ -1,0 +1,122 @@
+---
+import Page from '../layouts/Page.astro';
+import Turnstile from '../components/Turnstile.astro';
+import { REPORT_CATEGORIES } from '@eolian/core';
+import { getCms } from '../lib/cms/runtime';
+import { getDoctorDeps } from '../lib/doctor/runtime';
+import { handleReport } from '../lib/moderation/report';
+import { env } from 'cloudflare:workers';
+
+export const prerender = false;
+
+const cms = await getCms();
+const posted = Astro.request.method === 'POST';
+let form: FormData | null = null;
+let outcome = null;
+if (posted && cms) {
+  form = await Astro.request.formData().catch(() => new FormData());
+  outcome = await handleReport(Astro.request, form, {
+    core: cms.core,
+    origin: cms.origin,
+    sitesDomain: cms.sitesDomain ?? 'eolian.fyi',
+    store: getDoctorDeps().store,
+    mailer: cms.mailer,
+    abuseEmail: (env as unknown as { ABUSE_EMAIL?: string }).ABUSE_EMAIL || undefined,
+    turnstileSecret: cms.turnstile?.secret,
+  });
+  if (!outcome.ok) Astro.response.status = outcome.status;
+}
+const value = (k: string) => {
+  const v = form?.get(k);
+  return typeof v === 'string' ? v : '';
+};
+const control = 'mt-1.5 w-full border border-ink-soft/40 bg-transparent px-3 py-2.5 text-base';
+const site = value('site') || (Astro.url.searchParams.get('site') ?? '').slice(0, 500);
+---
+
+<Page
+  title="Report a site"
+  description="Report phishing, malware or other abuse on a site published with Eolian."
+  eyebrow="Trust and safety"
+  heading="Report <em>abuse.</em>"
+  lede="Tell us about a site published with Eolian that should not be online. A person reads every report."
+>
+  <section class="py-12 md:py-20">
+    <div class="wrap">
+      <div class="max-w-[34rem]">
+        {outcome?.ok ? (
+          <div role="status">
+            <p class="text-xl leading-snug">Thank you. The report was received.</p>
+            <p class="mt-4 text-ink-soft">
+              We review it and switch the site off if it breaks the rules. If you entered a password
+              or card number on that site, change the password or call your bank now.
+            </p>
+          </div>
+        ) : !cms ? (
+          <p>Write to hello@eolian.app with the address of the site.</p>
+        ) : (
+          <form method="post">
+            {outcome && !outcome.ok && (
+              <p role="alert" class="mb-8 border border-warn px-4 py-3 text-sm text-warn">
+                {outcome.message}
+              </p>
+            )}
+            <label class="block">
+              <span class="eyebrow">Address of the site</span>
+              <input
+                name="site"
+                required
+                maxlength="500"
+                value={site}
+                placeholder="https://example.eolian.fyi/"
+                class={control}
+              />
+            </label>
+            <label class="mt-6 block">
+              <span class="eyebrow">What is wrong</span>
+              <select name="category" required class={control}>
+                <option value="">Choose one</option>
+                {Object.entries(REPORT_CATEGORIES).map(([id, label]) => (
+                  <option value={id} selected={id === value('category')}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label class="mt-6 block">
+              <span class="eyebrow">Details</span>
+              <textarea
+                name="details"
+                required
+                minlength="10"
+                maxlength="2000"
+                rows="6"
+                class={control}
+                set:text={value('details')}
+              />
+            </label>
+            <label class="mt-6 block">
+              <span class="eyebrow">Your email (optional)</span>
+              <input
+                name="email"
+                type="email"
+                maxlength="254"
+                value={value('email')}
+                autocomplete="email"
+                class={control}
+              />
+            </label>
+            <p class="mt-2 text-sm text-ink-soft">
+              Only used to ask you about this report. It is deleted within 180 days after the report
+              is closed.
+            </p>
+            {cms.turnstile && <Turnstile siteKey={cms.turnstile.siteKey} />}
+            <button type="submit" class="btn btn-solid mt-6">
+              Send report
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  </section>
+</Page>
