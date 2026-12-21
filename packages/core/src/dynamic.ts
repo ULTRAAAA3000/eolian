@@ -101,7 +101,9 @@ export function summaryOf(item: Item): string {
   const given = str(item.summary ?? item.excerpt ?? item.description, 300);
   if (given) return given;
   const body = typeof item.body === 'string' ? item.body : '';
-  const plain = markdownToHtml(body.slice(0, 2000))
+  const html = markdownToHtml(body.slice(0, 2000));
+  // The opening paragraph reads better than headings and list entries run together.
+  const plain = (/<p>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? html)
     .replace(/<[^>]*>/g, ' ')
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
