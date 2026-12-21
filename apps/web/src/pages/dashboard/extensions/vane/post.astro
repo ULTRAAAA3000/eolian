@@ -89,8 +89,7 @@ const notice =
         : null;
 const upcomingGroups = groupPosts(upcoming);
 const historyGroups = groupPosts(history).slice(0, 15);
-const input =
-  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none';
+const input = 'mt-1.5';
 const statusClass = (s: string) =>
   s === 'sent'
     ? 'text-ok'
@@ -214,7 +213,7 @@ const statusClass = (s: string) =>
         {upcomingGroups.length === 0 ? (
           <p class="mt-4 text-ink-soft">Nothing scheduled.</p>
         ) : (
-          <ul class="mt-4 border-t border-ink">
+          <ul class="mt-4 card overflow-hidden px-5">
             {upcomingGroups.map((g) => (
               <li class="border-b border-rule py-4">
                 <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
@@ -248,7 +247,7 @@ const statusClass = (s: string) =>
         {historyGroups.length === 0 ? (
           <p class="mt-4 text-ink-soft">No posts yet.</p>
         ) : (
-          <ul class="mt-4 border-t border-ink">
+          <ul class="mt-4 card overflow-hidden px-5">
             {historyGroups.map((g) => (
               <li class="border-b border-rule py-4">
                 <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">

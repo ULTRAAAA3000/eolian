@@ -30,10 +30,7 @@ const label = { ok: 'ok', warn: 'check', bad: 'problem', off: 'off' } as const;
 ---
 
 <Admin title="System" active="system" csrf={ctx.csrf}>
-  <p class="eyebrow">Configuration, health and background jobs</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Sys<em>tem.</em>
-  </h1>
+  <h1 class="display">System.</h1>
 
   <ul class="mt-8 max-w-3xl space-y-2">
     {health.map((h) => (

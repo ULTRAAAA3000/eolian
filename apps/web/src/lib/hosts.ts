@@ -28,6 +28,55 @@ export function isDashPath(pathname: string): boolean {
   return DASH_EXACT.has(p) || DASH_PREFIX.some((x) => p.startsWith(x));
 }
 
+/*
+ * On the dash origin the dashboard has no /dashboard prefix:
+ *   /  <->  /dashboard,  /sites/<id>  <->  /dashboard/<id>,  /extensions  <->  /dashboard/extensions
+ * Pages and code keep using the internal /dashboard paths; the middleware translates.
+ */
+const PUBLIC_DASH = /^\/(sites|extensions)(\/|$)/;
+
+/** Internal route that serves a public dash path, or null when the path is not a dashboard one. */
+export function internalDashPath(pathname: string): string | null {
+  if (pathname === '/' || pathname === '/sites' || pathname === '/sites/') return '/dashboard';
+  if (!PUBLIC_DASH.test(pathname)) return null;
+  return pathname.startsWith('/sites/')
+    ? `/dashboard/${pathname.slice('/sites/'.length)}`
+    : `/dashboard${pathname}`;
+}
+
+/** Public form of an internal link (query and hash are kept). Other links come back unchanged. */
+export function publicDashPath(link: string): string {
+  const [, path = '', tail = ''] = /^([^?#]*)(.*)$/s.exec(link) ?? [];
+  if (path === '/dashboard' || path === '/dashboard/') return `/${tail}`;
+  if (!path.startsWith('/dashboard/')) return link;
+  const rest = path.slice('/dashboard/'.length);
+  return /^extensions(\/|$)/.test(rest) ? `/${rest}${tail}` : `/sites/${rest}${tail}`;
+}
+
+export function isDashHost(url: URL, cfg: HostConfig): boolean {
+  return cfg.main !== cfg.dash && url.host === new URL(cfg.dash).host;
+}
+
+/** Rewrites /dashboard links in redirects and HTML served on the dash origin. */
+export async function withPublicDashLinks(res: Response, dash: string): Promise<Response> {
+  const headers = new Headers(res.headers);
+  const location = headers.get('location');
+  if (location) {
+    const origin = location.startsWith(`${dash}/`) ? dash : '';
+    headers.set('location', origin + publicDashPath(location.slice(origin.length)));
+  }
+  let body: BodyInit | null = res.body;
+  if (headers.get('content-type')?.startsWith('text/html')) {
+    // Attribute values from users are escaped, so their text can never match this.
+    body = (await res.text()).replace(
+      /\b(href|action)="(\/dashboard(?:[/?#][^"]*)?)"/g,
+      (_, attr: string, link: string) => `${attr}="${publicDashPath(link)}"`,
+    );
+    headers.delete('content-length');
+  }
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+}
+
 /** Origin validation for DASH_URL / SITE_URL: scheme + host (+ port), no path. */
 export function cleanOrigin(v: string | undefined): string | undefined {
   if (!v) return undefined;
@@ -42,15 +91,6 @@ export function cleanOrigin(v: string | undefined): string | undefined {
   }
 }
 
-/** The dashboard's public address on the account origin is its root; /dashboard is legacy. */
-const isLegacyHome = (pathname: string) => pathname.replace(/\/+$/, '') === '/dashboard';
-
-/** True for the front door of the account origin ("/"), which serves the dashboard itself. */
-export function isDashHome(url: URL, cfg: HostConfig): boolean {
-  if (cfg.main === cfg.dash) return false;
-  return url.host === new URL(cfg.dash).host && url.pathname === '/';
-}
-
 /**
  * Where a request for `url` should go instead, if it is on the wrong host. Null: serve it here.
  * Unknown hosts (workers.dev previews, localhost) are left alone.
@@ -63,12 +103,13 @@ export function redirectForHost(
   const main = new URL(cfg.main);
   const dash = new URL(cfg.dash);
   if (url.host === main.host && isDashPath(url.pathname)) {
-    const path = isLegacyHome(url.pathname) ? '/' : url.pathname;
-    return { to: `${cfg.dash}${path}${url.search}`, status: 308 };
+    return { to: `${cfg.dash}${publicDashPath(url.pathname)}${url.search}`, status: 308 };
   }
   if (url.host === dash.host) {
-    if (isLegacyHome(url.pathname)) return { to: `${cfg.dash}/${url.search}`, status: 308 };
-    if (url.pathname !== '/' && !isDashPath(url.pathname) && url.pathname !== '/robots.txt') {
+    const clean = publicDashPath(url.pathname);
+    if (clean !== url.pathname) return { to: `${cfg.dash}${clean}${url.search}`, status: 308 };
+    if (internalDashPath(url.pathname)) return null;
+    if (!isDashPath(url.pathname) && url.pathname !== '/robots.txt') {
       return { to: `${cfg.main}${url.pathname}${url.search}`, status: 308 };
     }
   }

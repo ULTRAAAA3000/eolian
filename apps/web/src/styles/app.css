@@ -1,0 +1,204 @@
+/*
+ * App theme: dashboard, sign-in and admin. Scoped to .app so the marketing site keeps its own look.
+ * Overrides the design tokens, so existing Tailwind utilities follow the theme (light and dark).
+ */
+.app {
+  --color-paper: #f2f4f8;
+  --color-paper-deep: #eceff4;
+  --color-card: #ffffff;
+  --color-ink: #0f1729;
+  --color-ink-soft: #5b6577;
+  --color-rule: #e3e7ee;
+  --color-line: #d5dae3;
+  --color-link: #005a8f;
+  --color-ok: #16653f;
+  --color-warn: #8a5300;
+  --color-bad: #a4332a;
+  --font-serif: var(--font-sans);
+  min-height: 100vh;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color-scheme: light;
+}
+:root[data-theme='dark'] .app {
+  --color-paper: #0a0f1d;
+  --color-paper-deep: #1a2542;
+  --color-card: #111a2e;
+  --color-ink: #e8ecf5;
+  --color-ink-soft: #98a5bd;
+  --color-rule: #222c45;
+  --color-line: #2c3857;
+  --color-link: #7fd0ff;
+  --color-ok: #6fd9a3;
+  --color-warn: #f0bd6a;
+  --color-bad: #ff9a8f;
+  color-scheme: dark;
+}
+html:has(.app),
+body:has(> .app) {
+  background: #f2f4f8;
+}
+:root[data-theme='dark']:has(.app),
+:root[data-theme='dark'] body:has(> .app) {
+  background: #0a0f1d;
+}
+
+.app .display {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.app .display em {
+  font-style: normal;
+  color: inherit;
+}
+.app h1.display {
+  font-size: 2rem;
+}
+.app h2.display {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.app .eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.app .card {
+  background: var(--color-card);
+  border: 1px solid var(--color-rule);
+  border-radius: 16px;
+  box-shadow:
+    0 1px 2px rgb(15 23 41 / 0.04),
+    0 10px 28px rgb(15 23 41 / 0.05);
+}
+.app .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 1px solid var(--color-rule);
+}
+.app .btn {
+  min-height: 2.75rem;
+  padding: 0 1.125rem;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+}
+.app .btn:hover {
+  background: var(--color-paper-deep);
+}
+.app .btn-solid {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+.app .btn-solid:hover {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  opacity: 0.9;
+}
+.app .btn-blue,
+.app .btn-blue:hover {
+  border-color: #0071b3;
+  background: #0071b3;
+  color: #fff;
+}
+.app .btn.text-bad {
+  color: var(--color-bad);
+}
+
+.app input:not([type='hidden'], [type='checkbox'], [type='radio'], [type='color'], [type='file']),
+.app select,
+.app textarea {
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+}
+.app input:focus-visible,
+.app select:focus-visible,
+.app textarea:focus-visible {
+  outline: 2px solid #0071b3;
+  outline-offset: 1px;
+}
+
+.app .chip,
+.app .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.1875rem 0.625rem;
+  border: 0;
+  border-radius: 99px;
+  background: var(--color-paper-deep);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.app .chip.ok,
+.app .tag.text-ok {
+  background: color-mix(in srgb, #1f9d62 14%, transparent);
+  color: var(--color-ok);
+}
+.app .hash {
+  padding: 0.125rem 0.4375rem;
+  border-radius: 6px;
+  background: var(--color-paper-deep);
+  color: var(--color-link);
+  font: 500 0.75rem var(--font-mono);
+}
+.app .av {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #0071b3;
+  color: #fff;
+  font-weight: 600;
+}
+.app .nav-link {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  padding: 0 0.875rem;
+  border-radius: 10px;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+.app .nav-link:hover,
+.app .nav-link[aria-current='page'] {
+  background: var(--color-paper-deep);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.app [role='alert'],
+.app [role='status']:not(.chip) {
+  border-radius: 12px;
+}
+
+@media (min-width: 768px) {
+  .app aside .nav-link {
+    display: flex;
+  }
+}

@@ -109,7 +109,7 @@ D1/R2 не привязаны: вернитесь к пунктам 1-2.
 5. На Worker `eolian` добавьте: `GOOGLE_CLIENT_ID` (Variable), `GOOGLE_CLIENT_SECRET` (**Secret**),
    `DASH_URL` = `https://dash.eolian.app` (Variable, без слэша на конце).
 6. Проверка: `https://eolian.app/dashboard` перекидывает на `dash.eolian.app/signin`, «Continue
-   with Google» входит и открывает `/dashboard`. Подключите агента к
+   with Google» входит и открывает дашборд в корне `dash.eolian.app/` (без `/dashboard`). Подключите агента к
    `https://eolian.app/mcp/account`: окно согласия откроется на `dash.eolian.app`.
 
 Что даёт `DASH_URL`: cookie входа привязана только к `dash.eolian.app` и недоступна ничему на

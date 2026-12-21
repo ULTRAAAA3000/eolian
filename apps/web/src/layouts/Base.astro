@@ -39,6 +39,27 @@ const ogImage = new URL('/og.png', Astro.site);
     <meta property="og:url" content={canonical} />
     <script is:inline>
       document.documentElement.classList.add('js');
+      // Theme for the app pages (.app): the saved choice, otherwise the system setting.
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem('theme');
+        } catch {
+          // Storage can be blocked; fall back to the system setting.
+        }
+        const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = saved || (dark ? 'dark' : 'light');
+      })();
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-theme-toggle]')) return;
+        const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = next;
+        try {
+          localStorage.setItem('theme', next);
+        } catch {
+          // Not saved; the choice still applies to this page.
+        }
+      });
     </script>
   </head>
   <body>

@@ -13,10 +13,7 @@ const fresh = (t.scan ?? 0) + (t.failed ?? 0);
 ---
 
 <Admin title="Site Doctor" active="doctor" csrf={ctx.csrf}>
-  <p class="eyebrow">Usage of the free scanner, last 14 days</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Site <em>Doctor.</em>
-  </h1>
+  <h1 class="display">Site Doctor.</h1>
 
   <section class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Totals">
     <Stat label="Fresh scans" value={t.scan ?? 0} note={`${t.cached ?? 0} served from cache`} />
@@ -37,7 +34,7 @@ const fresh = (t.scan ?? 0) + (t.failed ?? 0);
 
   <section class="mt-6 grid gap-3 md:grid-cols-2">
     <Bars label="Requests per day" data={s.perDay} />
-    <div class="border border-rule bg-white/40 p-4">
+    <div class="border border-rule bg-card p-4">
       <p class="eyebrow">Results of fresh scans</p>
       <ul class="mt-3 space-y-1 font-mono text-xs">
         {Object.keys(s.grades).length === 0 && <li class="text-ink-soft">No scans yet.</li>}

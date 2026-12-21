@@ -1,5 +1,5 @@
 ---
-import Dash from '../layouts/Dash.astro';
+import Auth from '../layouts/Auth.astro';
 import Turnstile from '../components/Turnstile.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { AUTH_MESSAGES } from '../lib/auth/messages';
@@ -12,8 +12,8 @@ const error = Astro.url.searchParams.get('error');
 const sent = Astro.url.searchParams.get('sent');
 ---
 
-<Dash title="Reset password" eyebrow="Account" heading="Reset your <em>password.</em>">
-  <section class="wrap py-12 md:py-20">
+<Auth title="Reset password" heading="Reset your password">
+  <section>
     <div class="max-w-[26rem]">
       {sent ? (
         <div role="status">
@@ -41,7 +41,7 @@ const sent = Astro.url.searchParams.get('sent');
               required
               autocomplete="username"
               maxlength="254"
-              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+              class="mt-1.5"
             />
           </label>
           <Turnstile siteKey={password.siteKey} />
@@ -59,4 +59,4 @@ const sent = Astro.url.searchParams.get('sent');
       )}
     </div>
   </section>
-</Dash>
+</Auth>

@@ -12,18 +12,15 @@ const messages: Record<string, string> = {
   invalid: 'Those details did not work.',
   bot: 'The bot check failed. Reload and try again.',
   locked: 'Too many attempts. Try again later.',
-  origin: 'Request rejected. Reload the page and try again.',
+  origin: 'Request rejected. Open this page on the main site address and try again.',
 };
 const error = messages[Astro.url.searchParams.get('e') ?? ''];
 ---
 
 <Admin title="Sign in">
-  <div class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center">
+  <div class="card mx-auto mt-[8vh] flex max-w-sm flex-col p-7">
     <img src="/logo-mark.svg" alt="" width="40" height="40" />
-    <p class="eyebrow mt-6">Owner access</p>
-    <h1 class="display mt-3 text-5xl">
-      Sign <em>in.</em>
-    </h1>
+    <h1 class="display mt-6">Owner sign-in</h1>
     {error && (
       <p role="alert" class="mt-6 border border-bad px-4 py-3 text-sm text-bad">
         {error}
@@ -37,7 +34,7 @@ const error = messages[Astro.url.searchParams.get('e') ?? ''];
           required
           maxlength="200"
           autocomplete="username"
-          class="mt-1 w-full border border-ink bg-white/60 px-3 py-2.5 font-mono text-sm"
+          class="mt-1 w-full font-mono"
         />
       </label>
       <label class="block">
@@ -48,7 +45,7 @@ const error = messages[Astro.url.searchParams.get('e') ?? ''];
           required
           maxlength="1024"
           autocomplete="current-password"
-          class="mt-1 w-full border border-ink bg-white/60 px-3 py-2.5 font-mono text-sm"
+          class="mt-1 w-full font-mono"
         />
       </label>
       {totpSecret && (
@@ -61,7 +58,7 @@ const error = messages[Astro.url.searchParams.get('e') ?? ''];
             pattern="[0-9 ]{6,7}"
             maxlength="7"
             autocomplete="one-time-code"
-            class="mt-1 w-full border border-ink bg-white/60 px-3 py-2.5 font-mono text-sm tracking-[0.3em]"
+            class="mt-1 w-full font-mono tracking-[0.3em]"
           />
         </label>
       )}
@@ -69,7 +66,7 @@ const error = messages[Astro.url.searchParams.get('e') ?? ''];
         class="cf-turnstile"
         data-sitekey={turnstile.siteKey}
         data-action={TURNSTILE_ACTION}
-        data-theme="light"
+        data-theme="auto"
       ></div>
       <button type="submit" class="btn btn-solid w-full">
         Sign in

@@ -1,5 +1,5 @@
 ---
-import Dash from '../layouts/Dash.astro';
+import Auth from '../layouts/Auth.astro';
 import Turnstile from '../components/Turnstile.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { accountFromRequest } from '../lib/auth/flow';
@@ -26,115 +26,77 @@ const google = !!deps?.google;
 const password = deps?.password;
 ---
 
-<Dash title="Sign in" eyebrow="Account" heading="Sign in <em>to Eolian.</em>">
-  <section class="wrap grid gap-12 py-12 md:grid-cols-12 md:gap-8 md:py-24">
-    <div class="md:col-span-6">
-      {error && (
-        <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
-          {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}
-        </p>
-      )}
-      {reset && (
-        <p role="status" class="mb-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-          Password updated. Sign in with the new one.
-        </p>
-      )}
-      <p class="max-w-[44ch] text-xl leading-snug">
-        Sites are managed by your AI agent. Signing in is for the rest: seeing versions, restoring
-        an old one and deciding what your agents may touch.
-      </p>
-      <div class="mt-8">
-        {google ? (
-          <a href={googleHref} class="btn btn-solid">
-            Continue with Google{' '}
-            <span class="arrow" aria-hidden="true">
-              →
-            </span>
-          </a>
-        ) : (
-          <span class="btn btn-line opacity-50" aria-disabled="true">
-            Continue with Google
-          </span>
-        )}
+<Auth
+  title="Sign in"
+  heading="Welcome back"
+  intro="Sign in to see what your agents changed, restore any version and choose what they can touch."
+>
+  {error && (
+    <p role="alert" class="mb-6 border border-warn px-4 py-3 text-sm text-warn">
+      {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}
+    </p>
+  )}
+  {reset && (
+    <p role="status" class="mb-6 border border-ok px-4 py-3 text-sm text-ok">
+      Password updated. Sign in with the new one.
+    </p>
+  )}
+  <nav aria-label="Account" class="grid grid-cols-2 gap-1 rounded-xl bg-paper-deep p-1">
+    <span aria-current="page" class="rounded-[9px] bg-card py-2.5 text-center font-semibold">
+      Sign in
+    </span>
+    <a href={signupHref} class="py-2.5 text-center text-ink-soft">
+      Create account
+    </a>
+  </nav>
+  {google ? (
+    <a href={googleHref} class="btn mt-5 w-full">
+      Continue with Google
+    </a>
+  ) : (
+    <span class="btn mt-5 w-full opacity-50" aria-disabled="true">
+      Continue with Google
+    </span>
+  )}
+  <p class="my-5 text-center text-ink-soft">or with email</p>
+  {password ? (
+    <form method="post" action="/api/auth/password/login">
+      {next && <input type="hidden" name="next" value={next} />}
+      {claim && <input type="hidden" name="claim" value={claim} />}
+      <label class="block">
+        <span class="eyebrow">Email</span>
+        <input
+          name="email"
+          type="email"
+          required
+          autocomplete="username"
+          maxlength="254"
+          class="mt-1.5"
+        />
+      </label>
+      <div class="mt-4 flex items-baseline justify-between gap-3">
+        <label for="password" class="eyebrow">
+          Password
+        </label>
+        <a href="/forgot" class="text-link underline underline-offset-2">
+          Forgot password?
+        </a>
       </div>
-
-      <div class="mt-12 max-w-[26rem]">
-        <p class="eyebrow">Or with email</p>
-        {password ? (
-          <form method="post" action="/api/auth/password/login" class="mt-4">
-            {next && <input type="hidden" name="next" value={next} />}
-            {claim && <input type="hidden" name="claim" value={claim} />}
-            <label class="block">
-              <span class="eyebrow">Email</span>
-              <input
-                name="email"
-                type="email"
-                required
-                autocomplete="username"
-                maxlength="254"
-                class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
-              />
-            </label>
-            <label class="mt-6 block">
-              <span class="eyebrow">Password</span>
-              <input
-                name="password"
-                type="password"
-                required
-                autocomplete="current-password"
-                maxlength="1000"
-                class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
-              />
-            </label>
-            <Turnstile siteKey={password.siteKey} />
-            <button type="submit" class="btn btn-solid mt-6">
-              Sign in
-            </button>
-            <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink-soft">
-              <a href="/forgot" class="underline underline-offset-2">
-                Forgot password?
-              </a>
-              <a href={signupHref} class="underline underline-offset-2">
-                Create an account
-              </a>
-            </p>
-          </form>
-        ) : (
-          <p class="mt-3 text-sm text-ink-soft">
-            Sign-in with email and password is not switched on yet.
-          </p>
-        )}
-      </div>
-    </div>
-
-    <figure class="md:col-span-5 md:col-start-8" aria-hidden="true">
-      <div class="on-dark border border-ink bg-night p-5 text-night-soft shadow-[8px_8px_0_0_var(--color-brand)]">
-        <p class="font-mono text-[0.7rem] uppercase tracking-wider">Versions · Corner Bakery</p>
-        <ul class="mt-4 space-y-2.5 font-mono text-[0.8rem]">
-          <li class="flex justify-between gap-3">
-            <span>
-              <span class="text-brand">3b9e2f1</span> Update opening hours
-            </span>
-            <span class="text-night-soft/60">now</span>
-          </li>
-          <li class="flex justify-between gap-3">
-            <span>
-              <span class="text-brand">a41c07d</span> Add price list
-            </span>
-            <span class="text-night-soft/60">1d</span>
-          </li>
-          <li class="flex justify-between gap-3">
-            <span>
-              <span class="text-brand">e9d3b80</span> Translate to German
-            </span>
-            <span class="text-night-soft/60">3d</span>
-          </li>
-        </ul>
-        <p class="mt-5 inline-block border border-brand px-3 py-1.5 text-xs text-brand">
-          ↶ Restore this version
-        </p>
-      </div>
-      <figcaption class="eyebrow mt-3">Illustration, not your data</figcaption>
-    </figure>
-  </section>
-</Dash>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        required
+        autocomplete="current-password"
+        maxlength="1000"
+        class="mt-1.5"
+      />
+      <Turnstile siteKey={password.siteKey} />
+      <button type="submit" class="btn btn-solid mt-5 w-full">
+        Sign in
+      </button>
+    </form>
+  ) : (
+    <p class="text-center text-ink-soft">Sign-in with email and password is not switched on yet.</p>
+  )}
+</Auth>

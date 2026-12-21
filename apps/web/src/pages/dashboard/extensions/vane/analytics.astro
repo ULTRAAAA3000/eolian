@@ -139,7 +139,7 @@ const empty = data && data.totals.posts === 0;
         {data.top.length > 0 && (
           <>
             <h3 class="display mt-14 text-3xl md:text-4xl">Best posts</h3>
-            <ul class="mt-4 border-t border-ink">
+            <ul class="mt-4 card overflow-hidden px-5">
               {data.top.map((p) => (
                 <li class="border-b border-rule py-4">
                   <p class="line-clamp-3 whitespace-pre-line break-words">{p.content}</p>
@@ -154,7 +154,7 @@ const empty = data && data.totals.posts === 0;
         )}
 
         <h3 class="display mt-14 text-3xl md:text-4xl">Recent posts</h3>
-        <ul class="mt-4 border-t border-ink">
+        <ul class="mt-4 card overflow-hidden px-5">
           {data.recent.map((p) => (
             <li class="border-b border-rule py-4">
               <p class="line-clamp-2 whitespace-pre-line break-words">{p.content}</p>
