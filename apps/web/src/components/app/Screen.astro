@@ -1,0 +1,31 @@
+---
+/**
+ * The site itself, scaled to fit: a desktop-wide page shrunk into whatever room there is,
+ * so what the owner sees is what visitors see.
+ */
+interface Props {
+  src: string;
+  title: string;
+  class?: string;
+  /** Page width to render, in CSS pixels. */
+  width?: number;
+  interactive?: boolean;
+}
+const { src, title, class: className, width = 1280, interactive } = Astro.props;
+---
+
+<div class:list={['screen', className]} data-screen data-width={width}>
+  <iframe
+    src={src}
+    title={title}
+    sandbox="allow-scripts"
+    loading="lazy"
+    tabindex={interactive ? 0 : -1}
+    scrolling={interactive ? undefined : 'no'}
+    class:list={[!interactive && 'pointer-events-none']}
+  ></iframe>
+</div>
+
+<script>
+  import '../../scripts/screens';
+</script>

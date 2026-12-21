@@ -154,7 +154,7 @@ describe('password handlers', () => {
       ),
       deps,
     );
-    expect(loc(ch)).toBe('/dashboard?pw=changed');
+    expect(loc(ch)).toBe('/dashboard/account?pw=changed');
     expect(await core.accountForSession(/eol_session=([^;]+)/.exec(sessionCookie)![1])).toBeNull();
     expect(
       loc(
