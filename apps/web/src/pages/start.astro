@@ -1,0 +1,362 @@
+---
+import Base from '../layouts/Base.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Turnstile from '../components/Turnstile.astro';
+import CopyBlock from '../components/CopyBlock.astro';
+import { CoreError, type NeedsBuild } from '@eolian/core';
+import { verifyTurnstile } from '../lib/auth/turnstile';
+import { CREATE_POLICY } from '../lib/cms/mcp';
+import { getCms, siteUrl } from '../lib/cms/runtime';
+import { clientKey, consume } from '../lib/doctor/rate-limit';
+import { getDoctorDeps } from '../lib/doctor/runtime';
+import {
+  importProblem,
+  importWebsite,
+  sourceFromForm,
+  type Imported,
+  type ImportProblem,
+} from '../lib/import/service';
+import { agentPrompt, chatPrompt, githubWorkflow } from '../lib/import/snippets';
+
+export const prerender = false;
+
+const cms = await getCms();
+const origin = cms?.origin ?? Astro.url.origin;
+
+interface Done {
+  result?: Imported;
+  url: string;
+  token: string;
+  claim: string;
+  /** Set for "set up publishing from GitHub": the site is still empty. */
+  workflow?: string;
+}
+let done: Done | null = null;
+let problem: ImportProblem | null = null;
+let gitValue = '';
+
+const refuse = (message: string): ImportProblem => ({
+  message,
+  findings: [],
+  canStripScripts: false,
+});
+
+if (Astro.request.method === 'POST' && cms) {
+  try {
+    // Bound the body before reading it: forms of 25 MB plus a little.
+    if (Number(Astro.request.headers.get('content-length') ?? 0) > 26 * 1024 * 1024) {
+      throw new CoreError('limit', 'The file is over 25 MB.');
+    }
+    const form = await Astro.request.formData();
+    const action = String(form.get('action') ?? 'import');
+    gitValue = String(form.get('git') ?? '');
+    const ip = Astro.request.headers.get('cf-connecting-ip');
+    const human =
+      !cms.turnstile ||
+      (await verifyTurnstile({
+        secret: cms.turnstile.secret,
+        token: String(form.get('cf-turnstile-response') ?? ''),
+        ip,
+      }));
+    if (!human) {
+      problem = refuse('The "are you human" check did not pass. Try again.');
+    } else {
+      const rate = await consume(getDoctorDeps().store, clientKey(Astro.request), CREATE_POLICY);
+      if (!rate.allowed) {
+        problem = refuse(
+          `Too many sites from this address. Try again in ${Math.ceil(rate.retryAfter / 60)} minutes.`,
+        );
+      } else {
+        const result =
+          action === 'setup-github'
+            ? undefined
+            : await importWebsite({
+                core: cms.core,
+                source: await sourceFromForm(form),
+                subdir: String(form.get('folder') ?? ''),
+                stripExternalScripts: form.get('strip') === 'on',
+              });
+        const site =
+          result?.site ??
+          (await cms.core.createSite({ name: String(form.get('name') ?? '') || 'My site' }));
+        const token = await cms.core.issueSiteToken(site.id, 'start page');
+        const code = await cms.core.createClaimCode(site.id);
+        let workflow: string | undefined;
+        if (!result) {
+          const build: NeedsBuild = {
+            framework: null,
+            command:
+              String(form.get('command') ?? '').slice(0, 200) || 'npm install && npm run build',
+            output: /^[\w./-]{1,80}$/.test(String(form.get('output') ?? ''))
+              ? String(form.get('output'))
+              : 'dist',
+          };
+          workflow = githubWorkflow(origin, build);
+        }
+        done = {
+          result,
+          url: siteUrl(cms, site),
+          token,
+          claim: `${cms.dashOrigin}/claim?c=${encodeURIComponent(code)}`,
+          workflow,
+        };
+      }
+    }
+  } catch (e) {
+    problem = importProblem(e);
+  }
+}
+
+const field =
+  'mt-2 w-full min-w-0 border border-rule bg-white px-3 py-3 text-base text-ink placeholder:text-ink-soft/60';
+---
+
+<Base
+  title="Put your website online — Eolian"
+  description="Publish a website made with Claude Code, Lovable, v0 or Bolt in a few minutes: upload a zip or paste a repository link, then manage it by talking to your agent."
+>
+  <Header />
+  <main class="wrap pb-20 pt-10 md:pt-16">
+    <p class="eyebrow">Start</p>
+    <h1 class="display mt-3 max-w-[18ch] text-[2.75rem] md:text-[4.5rem]">
+      Your website online in <em>five minutes.</em>
+    </h1>
+    <p class="mt-5 max-w-[52ch] text-lg leading-snug text-ink-soft">
+      Bring what your AI tool made, or ask your agent to make it. No account needed to try; claim
+      the site afterwards to keep it.
+    </p>
+
+    {done ? (
+      <section
+        id="result"
+        class="mt-10 min-w-0 border border-ink bg-white p-5 md:p-8"
+        role="status"
+      >
+        <h2 class="display text-[2rem]">
+          {done.result ? 'Your site is live.' : 'Your site is ready for GitHub.'}
+        </h2>
+        {done.result && (
+          <p class="mt-3 text-ink-soft">
+            {done.result.files} files published
+            {done.result.framework ? ` from a ${done.result.framework} project` : ''}.
+          </p>
+        )}
+        <p class="mt-4 break-all font-mono text-sm">
+          <a href={done.url} target="_blank" rel="noopener" class="underline underline-offset-4">
+            {done.url}
+          </a>
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a href={done.claim} class="btn btn-solid w-full sm:w-auto">
+            Keep this site
+          </a>
+          {done.result && (
+            <a href={done.url} target="_blank" rel="noopener" class="btn btn-line w-full sm:w-auto">
+              Open it
+            </a>
+          )}
+        </div>
+        <p class="mt-4 max-w-[60ch] text-sm text-warn">
+          Without an owner the site is deleted after 48 hours. "Keep this site" signs you in and
+          adds it to your dashboard.
+        </p>
+        {done.result && done.result.notes.length + done.result.warnings.length > 0 && (
+          <ul class="mt-5 list-disc space-y-1 pl-5 text-sm text-ink-soft">
+            {done.result.notes.map((n) => (
+              <li>{n}</li>
+            ))}
+            {done.result.warnings.slice(0, 6).map((w) => (
+              <li class="break-words">
+                {w.path ? `${w.path}: ` : ''}
+                {w.message}
+              </li>
+            ))}
+          </ul>
+        )}
+        {done.workflow ? (
+          <div class="mt-8 grid gap-5">
+            <p class="max-w-[60ch]">
+              In your repository on GitHub: add a secret named <code>EOLIAN_TOKEN</code> (Settings,
+              Secrets and variables, Actions), then add the file
+              <code> .github/workflows/eolian.yml</code>. Every push to main publishes the site.
+            </p>
+            <CopyBlock label="Secret EOLIAN_TOKEN (shown once)" text={done.token} />
+            <CopyBlock label=".github/workflows/eolian.yml" text={done.workflow} />
+          </div>
+        ) : (
+          <div class="mt-8 grid gap-5">
+            <p class="max-w-[60ch]">
+              To change the site by talking to an agent, connect <code>{origin}/mcp</code> and give
+              it this message.
+            </p>
+            <CopyBlock
+              label="For your agent (key shown once)"
+              text={`Connect to the Eolian MCP server at ${origin}/mcp. My site's access token is ${done.token}. Show me its files, then ask what I want to change.`}
+            />
+          </div>
+        )}
+        <a href="/start" class="mt-6 inline-block underline underline-offset-4">
+          Publish another site
+        </a>
+      </section>
+    ) : (
+      <section class="mt-10 min-w-0 border border-ink bg-white p-5 md:p-8">
+        <h2 class="display text-[2rem]">I have a website</h2>
+        {!cms && <p class="mt-3 text-warn">Publishing is not switched on here yet.</p>}
+        {problem && (
+          <div role="alert" class="mt-5 min-w-0 border border-bad p-4 text-sm">
+            <p class="break-words font-medium text-bad">{problem.message}</p>
+            {problem.findings.length > 0 && (
+              <ul class="mt-2 list-disc space-y-1 pl-5">
+                {problem.findings.map((f) => (
+                  <li class="break-words">
+                    {f.path ? `${f.path}: ` : ''}
+                    {f.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {problem.canStripScripts && (
+              <p class="mt-2">Tick "Remove scripts from other sites" below and send it again.</p>
+            )}
+            {problem.build && (
+              <div class="mt-4 grid gap-4">
+                <p>
+                  Eolian does not run builds yet. Let your agent build and upload it (next card), or
+                  let GitHub do it on every push:
+                </p>
+                <form method="post">
+                  <input type="hidden" name="action" value="setup-github" />
+                  <input type="hidden" name="command" value={problem.build.command} />
+                  <input type="hidden" name="output" value={problem.build.output} />
+                  {cms?.turnstile && <Turnstile siteKey={cms.turnstile.siteKey} />}
+                  <button type="submit" class="btn btn-solid mt-3 w-full sm:w-auto">
+                    Set up publishing from GitHub
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
+        )}
+        <form method="post" enctype="multipart/form-data" class="mt-6" data-import-form>
+          <div class="grid gap-6 md:grid-cols-2">
+            <label class="block min-w-0">
+              <span class="eyebrow">Zip of the built site, up to 25 MB</span>
+              <input type="file" name="archive" accept=".zip,.tar,.gz,.tgz" class={field} />
+            </label>
+            <label class="block min-w-0">
+              <span class="eyebrow">Or a public GitHub / GitLab link</span>
+              <input
+                type="text"
+                name="git"
+                value={gitValue}
+                placeholder="https://github.com/you/your-site"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                class={field}
+              />
+            </label>
+          </div>
+          <details class="mt-5">
+            <summary class="cursor-pointer py-2 text-sm underline underline-offset-4">
+              Options
+            </summary>
+            <label class="mt-2 block max-w-sm">
+              <span class="eyebrow">Folder to publish</span>
+              <input
+                type="text"
+                name="folder"
+                placeholder="found automatically"
+                autocomplete="off"
+                autocapitalize="off"
+                class={field}
+              />
+            </label>
+            <label class="mt-4 flex items-start gap-3 text-sm">
+              <input type="checkbox" name="strip" class="mt-1 h-4 w-4 shrink-0" />
+              <span>Remove scripts from other sites (analytics, widgets)</span>
+            </label>
+          </details>
+          {cms?.turnstile && <Turnstile siteKey={cms.turnstile.siteKey} />}
+          <button type="submit" class="btn btn-solid mt-6 w-full sm:w-auto" disabled={!cms}>
+            Publish my site
+          </button>
+          <p class="mt-3 text-sm text-ink-soft">
+            Publishing means you accept the{' '}
+            <a href="/terms" class="underline">
+              terms
+            </a>
+            .
+          </p>
+        </form>
+      </section>
+    )}
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      <section class="min-w-0 border border-rule p-5 md:p-7">
+        <h2 class="display text-[1.75rem]">It is in Claude Code or Cursor</h2>
+        <p class="mt-3 text-ink-soft">
+          Paste this into the project. The agent builds and uploads it.
+        </p>
+        <div class="mt-4">
+          <CopyBlock label="Prompt" text={agentPrompt(origin)} />
+        </div>
+      </section>
+      <section class="min-w-0 border border-rule p-5 md:p-7">
+        <h2 class="display text-[1.75rem]">I have no website yet</h2>
+        <p class="mt-3 text-ink-soft">
+          Add <code class="break-all">{origin}/mcp</code> as a connector in Claude or ChatGPT, then
+          send:
+        </p>
+        <div class="mt-4">
+          <CopyBlock label="Prompt" text={chatPrompt(origin)} />
+        </div>
+      </section>
+    </div>
+
+    <section class="mt-6 border border-rule p-5 md:p-7">
+      <h2 class="display text-[1.75rem]">Where to get the files</h2>
+      <dl class="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <dt class="font-medium">Lovable and Bolt</dt>
+          <dd class="mt-1 text-sm text-ink-soft">
+            Connect the project to GitHub and paste the repository link. These projects need a
+            build, so we offer the GitHub setup right after.
+          </dd>
+        </div>
+        <div>
+          <dt class="font-medium">v0</dt>
+          <dd class="mt-1 text-sm text-ink-soft">
+            Next.js needs <code>output: "export"</code>. Pages that need a server will not work.
+          </dd>
+        </div>
+        <div>
+          <dt class="font-medium">Claude</dt>
+          <dd class="mt-1 text-sm text-ink-soft">
+            Download the HTML files, put them in one folder with index.html and zip it.
+          </dd>
+        </div>
+        <div>
+          <dt class="font-medium">Anything else</dt>
+          <dd class="mt-1 text-sm text-ink-soft">
+            Zip the folder that has index.html. HTML, CSS, JS, images and fonts.
+          </dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+  <Footer />
+</Base>
+
+<script>
+  // Say that something is happening: unpacking and publishing takes a few seconds.
+  document.querySelector('[data-import-form]')?.addEventListener('submit', (e) => {
+    const button = (e.target as HTMLFormElement).querySelector('button[type="submit"]');
+    if (button) {
+      button.textContent = 'Publishing…';
+      button.setAttribute('aria-busy', 'true');
+    }
+  });
+</script>

@@ -91,7 +91,7 @@ const attr = (tag: string, name: string): string | null => {
   return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null;
 };
 
-function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]) {
+function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[], spa: boolean) {
   const broken = new Set<string>();
   for (const m of html.matchAll(/<(a|link|script|img|source|video|audio|iframe)\b[^>]*>/gi)) {
     const tag = m[0];
@@ -128,7 +128,9 @@ function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]
       continue;
     }
     const target = resolveRef(path, ref);
-    if (target !== null && !refExists(target, paths)) broken.add(ref);
+    // A single-page app answers its own page links; missing files are still broken.
+    const appRoute = spa && name === 'a' && !/\.[^/]*$/.test(target ?? '');
+    if (target !== null && !appRoute && !refExists(target, paths)) broken.add(ref);
   }
   for (const ref of broken) {
     out.push({
@@ -191,6 +193,8 @@ function scanCss(path: string, css: string, paths: Set<string>, out: Finding[]) 
   }
 }
 
+const isMinified = (text: string) => text.split('\n').some((line) => line.length > 2000);
+
 export async function runChecks(
   files: CheckFile[],
   limits: Limits = DEFAULT_LIMITS,
@@ -218,9 +222,12 @@ export async function runChecks(
   }
 
   // C-009 site.json
+  let spa = false;
   const siteJson = files.find((f) => f.path === 'site.json');
   if (siteJson) {
-    const err = validateSiteJson(decoder.decode(await siteJson.bytes()));
+    const source = decoder.decode(await siteJson.bytes());
+    const err = validateSiteJson(source);
+    if (!err) spa = (JSON.parse(source) as { fallback?: unknown }).fallback === 'index.html';
     if (err) {
       out.push({
         code: 'C-009',
@@ -291,7 +298,7 @@ export async function runChecks(
         break;
       }
     }
-    if (isHtml(f.path)) scanHtml(f.path, text, paths, out);
+    if (isHtml(f.path)) scanHtml(f.path, text, paths, out, spa);
     else if (ext === 'css') scanCss(f.path, text, paths, out);
     if (
       !isHtml(f.path) &&
@@ -300,9 +307,11 @@ export async function runChecks(
       ext !== 'md' &&
       ext !== 'txt'
     ) {
+      // Libraries inside a bundle carry localhost defaults the owner cannot edit out, so a
+      // minified file only gets a warning.
       out.push({
         code: 'C-002',
-        level: 'block',
+        level: isMinified(text) ? 'warn' : 'block',
         path: f.path,
         message: 'Reference to localhost.',
         fix: 'Use relative paths or the production URL.',

@@ -111,6 +111,10 @@ export async function getCms(): Promise<CmsRuntime | null> {
   };
 }
 
+/** Public address of a published site. */
+export const siteUrl = (cms: Pick<CmsRuntime, 'origin' | 'sitesDomain'>, site: { slug: string }) =>
+  cms.sitesDomain ? `https://${site.slug}.${cms.sitesDomain}/` : `${cms.origin}/s/${site.slug}/`;
+
 /** Everything the sign-in and dashboard code needs, or null when the CMS bindings are missing. */
 export async function getAuthDeps(): Promise<AuthDeps | null> {
   const cms = await getCms();

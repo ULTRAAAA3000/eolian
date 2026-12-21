@@ -14,6 +14,8 @@ import { createPasswords } from './passwords';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
 import { validatePath, contentTypeOf } from './paths';
+import { isCollectionPath } from './collections';
+import type { PreparedSite } from './import';
 import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
@@ -169,7 +171,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
   const TOKEN_PREFIX = 'eol_';
 
   /** Mint a token for a site. The raw value is returned once and never stored. */
-  async function issueSiteToken(siteId: string, label = ''): Promise<string> {
+  async function issueSiteToken(siteId: string, label = '', ttlMs?: number): Promise<string> {
     await getSite(siteId);
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
@@ -181,7 +183,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         .replace(/=+$/, '');
     await db
       .prepare(
-        `INSERT INTO site_tokens (id, site_id, token_hash, label, created_at) VALUES (?,?,?,?,?)`,
+        `INSERT INTO site_tokens (id, site_id, token_hash, label, created_at, expires_at) VALUES (?,?,?,?,?,?)`,
       )
       .bind(
         rt.id('tok'),
@@ -189,6 +191,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         await sha256Hex(new TextEncoder().encode(token)),
         label.slice(0, 80),
         rt.now(),
+        ttlMs ? rt.now() + ttlMs : null,
       )
       .run();
     return token;
@@ -202,9 +205,10 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const row = await db
       .prepare(
         `SELECT s.* FROM site_tokens t JOIN sites s ON s.id = t.site_id
-         WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
+         WHERE t.token_hash = ? AND t.revoked_at IS NULL
+           AND (t.expires_at IS NULL OR t.expires_at > ?)`,
       )
-      .bind(hash)
+      .bind(hash, rt.now())
       .first<SiteRow>();
     if (!row || row.status === 'suspended') return null;
     // Anonymous sites stop working once expired (cleanup removes them later).
@@ -698,6 +702,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     return last.includes('.') ? [p] : [p, `${p}.html`, `${p}/index.html`];
   }
 
+  const isPageAddress = (path: string) => !path.slice(path.lastIndexOf('/') + 1).includes('.');
+
   async function serve(
     siteId: string,
     requestPath: string,
@@ -716,7 +722,11 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     };
     const cands = candidates(requestPath).filter((c) => validatePath(c) === null);
     const found = await lookup(siteId, ref, [...cands, '404.html']);
-    const hit = cands.map((c) => found.get(c)).find(Boolean);
+    let hit = cands.map((c) => found.get(c)).find(Boolean);
+    // A single-page app draws its own pages. A missing script or image stays a 404.
+    if (!hit && isPageAddress(requestPath) && (await hasFallback(siteId, ref))) {
+      hit = (await lookup(siteId, ref, ['index.html'])).get('index.html');
+    }
     if (hit) {
       const contentType = contentTypeOf(hit.path);
       // Extension scripts (cookie banner, ...) go into pages when they are served. The tag changes
@@ -781,7 +791,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
   async function importFiles(
     siteId: string,
     files: { path: string; content: Uint8Array }[],
-    input: { message: string; author?: Author },
+    input: {
+      message: string;
+      author?: Author;
+      /** Live files that stay when the upload does not bring its own version of them. */
+      keep?: (path: string) => boolean;
+    },
   ): Promise<{ commit: Commit; warnings: Finding[] }> {
     if (files.length === 0) throw new CoreError('invalid', 'The archive has no usable files.');
     if (files.length > limits.maxFiles)
@@ -798,7 +813,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const ops: DraftOp[] = files.map((f) => ({ path: f.path, content: f.content }));
     if (site.liveCommitId) {
       for (const e of await listFiles(siteId, 'live')) {
-        if (!keep.has(e.path)) ops.push({ path: e.path, delete: true });
+        if (!keep.has(e.path) && !input.keep?.(e.path)) ops.push({ path: e.path, delete: true });
       }
     }
     try {
@@ -809,6 +824,44 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     } catch (e) {
       await discardDraft(siteId);
       throw e;
+    }
+  }
+
+  /**
+   * Publishes an uploaded site (see import.ts) over the current one. Files come from the upload,
+   * but what was made on Eolian and is not in it stays: collections and site.json.
+   */
+  async function importSite(
+    siteId: string,
+    prepared: PreparedSite,
+    input: { message: string; author?: Author },
+  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+    let files = prepared.files;
+    const live = prepared.generatedSiteJson
+      ? (await lookup(siteId, 'live', ['site.json'])).get('site.json')
+      : undefined;
+    if (live) {
+      // A published site.json passed the checks, so it is a JSON object.
+      const json = JSON.parse(
+        new TextDecoder().decode(await readBlob(siteId, live.hash)),
+      ) as Record<string, unknown>;
+      if (prepared.spa) json.fallback = 'index.html';
+      else delete json.fallback;
+      const content = new TextEncoder().encode(`${JSON.stringify(json, null, 2)}\n`);
+      files = files.map((f) => (f.path === 'site.json' ? { path: f.path, content } : f));
+    }
+    return importFiles(siteId, files, { ...input, keep: isCollectionPath });
+  }
+
+  /** True when site.json asks for index.html at unknown page addresses (single-page apps). */
+  async function hasFallback(siteId: string, ref: Ref): Promise<boolean> {
+    const e = (await lookup(siteId, ref, ['site.json'])).get('site.json');
+    if (!e || e.size > 100_000) return false;
+    try {
+      const json = JSON.parse(new TextDecoder().decode(await readBlob(siteId, e.hash)));
+      return (json as { fallback?: unknown } | null)?.fallback === 'index.html';
+    } catch {
+      return false;
     }
   }
 
@@ -830,6 +883,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     },
     exportSite,
     importFiles,
+    importSite,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
     deleteSite: (accountId: string, siteId: string) =>
       deleteOwnedSite({ db, blobs }, accountId, siteId),

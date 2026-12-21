@@ -49,3 +49,6 @@ export type {
 export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';
 export type { ExtensionConnectionInfo } from './extensions';
 export type { HeadScript } from './head-scripts';
+export { readZip, isZip, inflate, type ArchiveEntry } from './zip';
+export { prepareSite, readArchive, NeedsBuildError, MAX_UPLOAD_BYTES } from './import';
+export type { NeedsBuild, PreparedSite, PrepareOptions } from './import';

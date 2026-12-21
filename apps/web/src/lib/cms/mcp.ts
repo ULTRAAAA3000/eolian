@@ -10,6 +10,8 @@ import {
 import type { McpExtension } from '../doctor/mcp';
 import { consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
+import { importProblem, importWebsite, problemText } from '../import/service';
+import { curlCommand, githubWorkflow } from '../import/snippets';
 
 /**
  * Mounts the core's agent tools on the MCP endpoint and adds authentication.
@@ -51,6 +53,44 @@ const SITE_ADD = {
   annotations: { idempotentHint: true },
 };
 
+const IMPORT_SITE = {
+  name: 'import_site',
+  title: 'Publish an existing website',
+  description:
+    'Publish a website that already exists, from a public GitHub or GitLab repository: plain HTML, or a project with its built output (dist, build, out) committed. Without "site" a new site is created; with it that site\'s files are replaced. Eolian does not run builds: a source project is answered with the steps. For a folder on your own computer, call upload_key and run the command it returns.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      git_url: { type: 'string', description: 'Like https://github.com/name/site' },
+      site: { type: 'string', description: 'Id or slug of a site to replace.' },
+      name: { type: 'string', description: 'Name of the new site.' },
+      folder: { type: 'string', description: 'Folder of the repository to publish.' },
+      strip_external_scripts: {
+        type: 'boolean',
+        description: 'Remove script tags from other hosts. Ask the owner first.',
+      },
+    },
+    required: ['git_url'],
+    additionalProperties: false,
+  },
+  annotations: { destructiveHint: true },
+};
+
+const UPLOAD_KEY = {
+  name: 'upload_key',
+  title: 'Upload a folder from your computer',
+  description:
+    'For agents that can run commands (Claude Code, Cursor): returns a command that zips a built website folder and publishes it into the site. The key in it works for one hour.',
+  inputSchema: {
+    type: 'object',
+    properties: { site: { type: 'string', description: 'Site id or slug.' } },
+    additionalProperties: false,
+  },
+  annotations: {},
+};
+
+const UPLOAD_KEY_TTL_MS = 60 * 60 * 1000;
+
 const TOKEN_PROP = {
   type: 'string',
   description: 'Access token returned by site_create (starts with "eol_"). Required.',
@@ -73,14 +113,18 @@ export interface CmsMcpDeps {
   createPolicy?: RateLimitPolicy;
   /** True on /mcp/account: tools are described for a signed-in agent. */
   accountMode?: boolean;
+  /** Used to download repositories; tests replace it. */
+  fetchImpl?: typeof fetch;
 }
 
 export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
   const policy = deps.createPolicy ?? CREATE_POLICY;
   const siteUrl = (s: Site) =>
     deps.sitesDomain ? `https://${s.slug}.${deps.sitesDomain}/` : `${deps.origin}/s/${s.slug}/`;
+  const claimUrl = (code: string) =>
+    `${deps.dashOrigin ?? deps.origin}/claim?c=${encodeURIComponent(code)}`;
 
-  const anonymousTools = toolList().map((t) => {
+  const anonymousTools = [...toolList(), IMPORT_SITE, UPLOAD_KEY].map((t) => {
     if (t.name === 'site_create') return t;
     const schema = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return {
@@ -95,15 +139,15 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
   // A signed-in agent works on the account's sites: no site tokens and nothing to claim, except
   // that it can bring in a site published earlier without an account.
   const tools = deps.accountMode
-    ? [...toolList().filter((t) => t.name !== 'site_claim_link'), SITE_ADD]
+    ? [...toolList().filter((t) => t.name !== 'site_claim_link'), SITE_ADD, IMPORT_SITE, UPLOAD_KEY]
     : anonymousTools;
 
   return {
     tools,
     ...(deps.accountMode ? { serverInfo: { name: 'eolian', title: 'Eolian' } } : {}),
     instructions: deps.accountMode
-      ? 'Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, then publish and give the user the live address. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add.'
-      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. Signed-in users can connect to /mcp/account instead and use their account.',
+      ? 'An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder). Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, then publish and give the user the live address. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add.'
+      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. Signed-in users can connect to /mcp/account instead and use their account. An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder).',
     async call(name, rawArgs, request, client) {
       const result = await handle(name, rawArgs, request, client);
       // Usage counter for the owner admin panel; must never affect the call itself.
@@ -160,7 +204,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     let authed: Site | null = null;
     if (access) {
       // resolved per call from the account's sites; nothing to do here
-    } else if (name !== 'site_create') {
+    } else if (name !== 'site_create' && !(name === IMPORT_SITE.name && !token && !args.site)) {
       if (!token) {
         return {
           content: [
@@ -185,6 +229,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         };
       }
     } else {
+      // site_create, or import_site making a new site.
       const rate = await consume(deps.store, client, policy);
       if (!rate.allowed) {
         return {
@@ -199,7 +244,8 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
       }
     }
 
-    if (access && (name === 'site_create' || name === SITE_ADD.name)) {
+    const creates = name === IMPORT_SITE.name && !rawArgs.site;
+    if (access && (name === 'site_create' || name === SITE_ADD.name || creates)) {
       if (access.siteId)
         return fail('This connection is limited to one site, so it cannot add others.');
       const rate = await consume(deps.store, access.accountId, ACCOUNT_CREATE_POLICY);
@@ -239,7 +285,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
       },
       urls: {
         live: siteUrl,
-        claim: (code) => `${deps.dashOrigin ?? deps.origin}/claim?c=${encodeURIComponent(code)}`,
+        claim: claimUrl,
         // Form posts go to the main origin (pages/f/[site]/[form].ts), whatever domain serves the site.
         form: (s, form) => `${deps.origin}/f/${s.slug}/${encodeURIComponent(form)}`,
       },
@@ -247,6 +293,86 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         ? undefined
         : (site) => deps.core.issueSiteToken(site.id, 'anonymous publish'),
     };
+    if (name === IMPORT_SITE.name) return importTool(ctx, args, access?.accountId, authed);
+    if (name === UPLOAD_KEY.name) {
+      const site = await ctx.resolveSite(typeof args.site === 'string' ? args.site : undefined);
+      if ('error' in site) return fail(site.error);
+      const key = await deps.core.issueSiteToken(site.id, 'upload key', UPLOAD_KEY_TTL_MS);
+      const command = curlCommand(deps.origin, key);
+      const message = `Build the site, then run this from the project folder (change "dist" to the folder that has index.html). It replaces the files of "${site.name}". The key works for one hour.\n\n${command}`;
+      return {
+        content: [{ type: 'text', text: message }],
+        structuredContent: { message, command },
+      };
+    }
     return callTool(ctx, name, args);
+  }
+
+  async function importTool(
+    ctx: ToolContext,
+    args: Record<string, unknown>,
+    accountId: string | undefined,
+    authed: Site | null,
+  ) {
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+    let site = authed ?? undefined;
+    if (accountId ? str(args.site) : authed) {
+      const found = await ctx.resolveSite(str(args.site));
+      if ('error' in found) return fail(found.error);
+      site = found;
+    }
+    try {
+      const r = await importWebsite({
+        core: deps.core,
+        source: { gitUrl: str(args.git_url) ?? '' },
+        site,
+        accountId,
+        name: str(args.name),
+        subdir: str(args.folder),
+        stripExternalScripts: args.strip_external_scripts === true,
+        author: 'agent',
+        fetchImpl: deps.fetchImpl,
+      });
+      const url = siteUrl(r.site);
+      const fresh = r.created && !accountId;
+      const siteToken = fresh ? await deps.core.issueSiteToken(r.site.id, 'import') : undefined;
+      const claim =
+        r.site.status === 'anonymous'
+          ? claimUrl(await deps.core.createClaimCode(r.site.id))
+          : undefined;
+      const message = [
+        `Published version ${r.version} with ${r.files} files.\nLive: ${url}`,
+        ...r.notes,
+        ...(claim
+          ? [
+              `This site has no owner yet and is deleted after 48 hours. Give the owner this link to keep it:\n${claim}`,
+            ]
+          : []),
+        ...(siteToken
+          ? [`Access token (pass as "site_token" for later changes): ${siteToken}`]
+          : []),
+      ].join('\n\n');
+      return {
+        content: [{ type: 'text', text: message }],
+        structuredContent: {
+          message,
+          url,
+          site: { id: r.site.id, slug: r.site.slug },
+          ...(claim ? { claimUrl: claim } : {}),
+          ...(siteToken ? { siteToken } : {}),
+          warnings: r.warnings,
+        },
+      };
+    } catch (e) {
+      const p = importProblem(e);
+      const message = p.build
+        ? `${problemText(p)}\n\nIf you can run commands: build it and upload the result (upload_key, or POST ${deps.origin}/api/deploy). Otherwise the owner can add this GitHub Actions workflow as .github/workflows/eolian.yml, with a site key from their dashboard saved as the secret EOLIAN_TOKEN:\n\n${githubWorkflow(deps.origin, p.build)}`
+        : problemText(p);
+      return {
+        content: [{ type: 'text', text: message }],
+        structuredContent: { message },
+        isError: true,
+      };
+    }
   }
 }

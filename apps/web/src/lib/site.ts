@@ -7,6 +7,7 @@ export interface PageEntry {
 }
 
 export const NAV = [
+  { href: '/start', label: 'Start' },
   { href: '/how-it-works', label: 'How it works' },
   { href: '/site-doctor', label: 'Site Doctor' },
   { href: '/docs', label: 'Docs' },
@@ -18,6 +19,7 @@ export const FOOTER_GROUPS = [
   {
     title: 'Product',
     links: [
+      { href: '/start', label: 'Put a site online' },
       { href: '/how-it-works', label: 'How it works' },
       { href: '/site-doctor', label: 'Site Doctor' },
       { href: '/doctor', label: 'Check a domain' },
@@ -44,6 +46,7 @@ export const FOOTER_GROUPS = [
 
 export const SITEMAP: PageEntry[] = [
   { path: '/', label: 'Home', priority: 1 },
+  { path: '/start', label: 'Put a site online', priority: 0.9 },
   { path: '/how-it-works', label: 'How it works', priority: 0.8 },
   { path: '/site-doctor', label: 'Site Doctor', priority: 0.8 },
   { path: '/doctor', label: 'Check a domain', priority: 0.8 },
