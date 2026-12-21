@@ -20,7 +20,7 @@ interface CmsEnv {
   SITE_URL?: string;
   /** Origin of the account area, e.g. https://dash.eolian.app. Unset: same as SITE_URL. */
   DASH_URL?: string;
-  /** Base domain for published sites, e.g. "eolian.site". Unset: sites are shown under /s/<slug>/. */
+  /** Base domain for published sites, e.g. "eolian.fyi". Unset: sites are shown under /s/<slug>/. */
   SITES_DOMAIN?: string;
   /** Google OAuth client (Cloud Console, "Web application"). The secret must be a Worker secret. */
   GOOGLE_CLIENT_ID?: string;

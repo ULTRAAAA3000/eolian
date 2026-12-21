@@ -7,7 +7,7 @@ import * as entrypoint from './src/index.ts' with { type: 'cf-worker' };
  * Sites domain: eolian.fyi (zone must be in the same Cloudflare account). To go live
  * (docs/SETUP.md, section 6):
  *  1. add the zone and a proxied wildcard DNS record `*` for it;
- *  2. set the SITES_DOMAIN variable (eolian.fyi) on this Worker and on `eolian`.
+ *  2. set the SITES_DOMAIN variable (eolian.fyi) on `eolian`; this Worker knows the domain itself.
  * The `*` route below sends every hostname of the zone here: `<slug>.eolian.fyi` and, through
  * Cloudflare for SaaS, customers' own domains. Unknown hosts get a plain 404.
  * The cron below (every minute) works without a domain: it cleans expired anonymous sites and

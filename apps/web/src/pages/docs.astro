@@ -27,7 +27,7 @@ const spec = `{
 const toc = [
   ['start', 'Getting started'],
   ['doctor-mcp', 'Site Doctor over MCP'],
-  ['cms-mcp', 'Eolian MCP (planned)'],
+  ['cms-mcp', 'Eolian MCP'],
   ['spec', 'Site Spec overview'],
   ['export', 'Git export (planned)'],
 ];
@@ -99,15 +99,23 @@ const toc = [
           connectors settings.
         </p>
 
-        <h2 id="cms-mcp">
-          Eolian MCP <span class="tag text-ink-soft">planned</span>
-        </h2>
+        <h2 id="cms-mcp">Eolian MCP</h2>
         <p>
-          The CMS will have its own MCP endpoint per site. Connecting will work the same way, with a
-          site-scoped token instead of a public URL. The tools are meant to be
-          <code>get_site_spec</code>, <code>get_page</code>, <code>edit_page</code>,
-          <code>list_history</code> and <code>rollback</code>. Names may change. See
-          <a href="/how-it-works">How it works</a>.
+          The same endpoint, <code>https://eolian.app/mcp</code>, also hosts sites. Ask your agent
+          to call <code>site_create</code>, then <code>draft_write</code>, <code>draft_check</code>{' '}
+          and
+          <code>publish</code>. <code>site_create</code> returns a site token; pass it as
+          <code>site_token</code> in later calls.
+        </p>
+        <p>
+          <strong>Public address.</strong> Both <code>site_create</code> and <code>publish</code>{' '}
+          return the real URL of the site (the “Live:” line and the structured <code>url</code>{' '}
+          field). Use that address as is and do not guess one. While no dedicated sites domain is
+          configured the address is <code>https://eolian.app/s/&lt;name&gt;/</code>; once it is, it
+          becomes
+          <code>https://&lt;name&gt;.eolian.fyi/</code> and the old address redirects there.
+          Unclaimed sites are deleted after 48 hours; <code>site_claim_link</code> gives the owner a
+          link to keep one.
         </p>
 
         <h2 id="spec">

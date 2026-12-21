@@ -68,11 +68,11 @@ describe('agent to dashboard journey', () => {
     expect(created.structuredContent.message).toContain('Site created');
     expect(created.structuredContent.rules).toContain('Eolian site rules');
     expect(created.structuredContent.site.expiresAt).toMatch(/^\d{4}-/);
-    expect(created.structuredContent.liveUrl).toBe(
+    expect(created.structuredContent.site.url).toBe(
       `${ORIGIN}/s/${created.structuredContent.site.slug}/`,
     );
     expect(pub.isError).toBeUndefined();
-    expect(pub.structuredContent.liveUrl).toBe(created.structuredContent.liveUrl);
+    expect(pub.structuredContent.url).toBe(created.structuredContent.site.url);
     expect(pub.structuredContent.claimUrl).toMatch(
       new RegExp(`^${DASH.replace(/\./g, '\\.')}/claim\\?c=clm_`),
     );

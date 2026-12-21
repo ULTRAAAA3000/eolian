@@ -137,8 +137,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
       content: [{ type: 'text', text: message }],
       structuredContent: {
         message,
-        site: { id: site.id, slug: site.slug, status: site.status },
-        liveUrl: siteUrl(site),
+        site: { id: site.id, slug: site.slug, status: site.status, url: siteUrl(site) },
       },
     };
   }

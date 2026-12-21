@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { slugify } from '../src/core';
 import type { CoreError } from '../src';
 import { PAGE, dec, enc, setup } from './helpers';
 
@@ -486,5 +487,14 @@ describe('oauth', () => {
     expect(await core.revokeGrant(me.id, g[0]!.id)).toBe(true);
     expect(await core.verifyAccess(t.accessToken)).toBeNull();
     expect(await core.listGrants(me.id)).toHaveLength(0);
+  });
+});
+
+describe('site addresses', () => {
+  it('transliterates Cyrillic names and keeps accents readable', () => {
+    expect(slugify('Кафе Ромашка')).toBe('kafe-romashka');
+    expect(slugify('Kavárna Růže')).toBe('kavarna-ruze');
+    expect(slugify('Йога')).toBe('yoga');
+    expect(slugify('東京')).toBe('site');
   });
 });

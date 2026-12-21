@@ -9,7 +9,7 @@ import {
   type SqlStatement,
 } from '@eolian/core';
 import { handleFetch, handleScheduled, type Env } from '../src';
-import { slugFromHost } from '../src/host';
+import { sitesDomainOf, slugFromHost } from '../src/host';
 
 function sqliteD1(): SqlDatabase {
   const sqlite = new DatabaseSync(':memory:');
@@ -173,4 +173,45 @@ describe('custom domains', () => {
       200,
     );
   }, 15_000);
+});
+
+describe('sites domain setting', () => {
+  it('works without the variable and forgives pasted forms', () => {
+    for (const v of [
+      undefined,
+      '',
+      'nonsense',
+      'eolian.fyi',
+      'https://eolian.fyi/',
+      '*.eolian.fyi',
+    ])
+      expect(sitesDomainOf(v)).toBe('eolian.fyi');
+    expect(sitesDomainOf('sites.test')).toBe('sites.test');
+  });
+
+  it('serves a published site when SITES_DOMAIN is missing, and says why when it cannot', async () => {
+    const db = sqliteD1();
+    await applyMigrations(db);
+    const blobs = new MemoryBlobStore();
+    const core = createCore({ db, blobs });
+    const env = { CMS_DB: db, CMS_FILES: fakeR2(blobs) } as Env;
+    const site = await core.createSite({ name: 'Кафе' });
+    const get = (host: string, scheme = 'https') =>
+      handleFetch(new Request(`${scheme}://${host}/`), env);
+    expect(await (await get('none-000000.eolian.fyi')).text()).toContain('no site at this address');
+    const draft = await core.createSite({ name: 'Draft' });
+    expect(await (await get(`${draft.slug}.eolian.fyi`)).text()).toContain('not been published');
+    const html =
+      '<html lang="en"><title>x</title><meta name="description" content="x"><h1>Hi</h1></html>';
+    await core.writeDraft(site.id, [
+      { path: 'index.html', content: new TextEncoder().encode(html) },
+    ]);
+    await core.publish(site.id, { message: 'v1' });
+    const ok = await get(`${site.slug}.eolian.fyi`);
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toContain('Hi');
+    const plain = await get(`${site.slug}.eolian.fyi`, 'http');
+    expect(plain.status).toBe(301);
+    expect(plain.headers.get('location')).toBe(`https://${site.slug}.eolian.fyi/`);
+  });
 });
