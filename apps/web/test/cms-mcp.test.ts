@@ -195,3 +195,17 @@ describe('security: rate limit cannot be bypassed with a JSON-RPC batch', () => 
     expect(created).toBe(2);
   });
 });
+
+describe('connector directory requirements', () => {
+  it('every tool has a title, a short name and all three safety hints', async () => {
+    const { rpc } = await harness();
+    const list = await rpc('tools/list', {});
+    for (const t of list.result.tools) {
+      expect(t.name.length, t.name).toBeLessThanOrEqual(64);
+      expect(t.title, t.name).toBeTruthy();
+      for (const hint of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) {
+        expect(typeof t.annotations[hint], `${t.name}.${hint}`).toBe('boolean');
+      }
+    }
+  });
+});

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "app.eolian/eolian",
+  "title": "Eolian",
+  "description": "Build, publish and roll back websites by asking. Includes a free domain checker.",
+  "version": "1.0.0",
+  "websiteUrl": "https://eolian.app",
+  "remotes": [{ "type": "streamable-http", "url": "https://eolian.app/mcp" }]
+}

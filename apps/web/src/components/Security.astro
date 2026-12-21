@@ -2,19 +2,19 @@
 const points = [
   [
     'Scoped access',
-    'An agent gets a token for one site, with the permissions you chose. It cannot see other sites or your account.',
+    'A site token reaches one site and nothing else. A signed-in connection asks you first and can be disconnected from the dashboard.',
   ],
   [
     'Checked before it ships',
-    'Edits are validated against the Site Spec. A malformed or out-of-bounds change is rejected instead of published.',
+    'Agents write to a draft. Publishing is blocked on broken links, leaked keys, unlisted scripts and other failed checks.',
   ],
   [
-    'Everything is a commit',
-    'There is no silent edit. The history shows what changed, when, and which token did it.',
+    'Every publish is a version',
+    'There is no silent overwrite. The history shows what was published and when, and any version can be restored.',
   ],
   [
     'Small data footprint',
-    'We collect an email for the waitlist and nothing else on this site. Site Doctor reads only public data and stores no personal data.',
+    'An account needs an email address. Your sites and their form messages are deleted with the account. Site Doctor reads only public data.',
   ],
   [
     'European company',
@@ -31,8 +31,7 @@ const points = [
         Give an agent the <em>least it needs.</em>
       </h2>
       <p class="mt-6 max-w-[34ch] leading-relaxed text-night-soft">
-        This is how Eolian is designed. The core is not built yet, so treat it as intent and hold us
-        to it at launch.
+        The limits an agent works within today, and how your data is handled.
       </p>
     </div>
     <dl class="grid gap-px border border-white/20 bg-white/20 sm:grid-cols-2 md:col-span-12">
