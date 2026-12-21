@@ -77,3 +77,13 @@ export {
   type AnalyticsReport,
   type PageView,
 } from './analytics';
+export {
+  applyRegionEdits,
+  markRegions,
+  pageMeta,
+  pageUrl,
+  pathForAddress,
+  regionsOf,
+  isPagePath,
+} from './pages';
+export type { PageInfo, Region, RegionEdit } from './pages';
