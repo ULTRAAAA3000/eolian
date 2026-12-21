@@ -87,3 +87,13 @@ export {
   toMarkdown,
   parseHtml,
 } from './geo';
+export {
+  applyRegionEdits,
+  markRegions,
+  pageMeta,
+  pageUrl,
+  pathForAddress,
+  regionsOf,
+  isPagePath,
+} from './pages';
+export type { PageInfo, Region, RegionEdit } from './pages';

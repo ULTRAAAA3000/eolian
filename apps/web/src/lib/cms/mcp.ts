@@ -52,7 +52,12 @@ const SITE_ADD = {
     },
     additionalProperties: false,
   },
-  annotations: { idempotentHint: true },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+    idempotentHint: true,
+  },
 };
 
 const TOKEN_PROP = {
