@@ -36,7 +36,10 @@ export const clearCookie = (name: string, o: Omit<CookieOptions, 'maxAgeSeconds'
 /** Mutating requests must come from our own pages (defence in depth next to SameSite=Lax). */
 export function isSameOrigin(request: Request, origin: string): boolean {
   const o = request.headers.get('origin');
-  if (o) return o === origin;
+  // Firefox sends "Origin: null" on same-site form posts when the page's referrer policy is
+  // no-referrer. That says nothing about the sender, so fall through to Fetch Metadata, which
+  // the browser sets and a page cannot forge.
+  if (o && o !== 'null') return o === origin;
   const site = request.headers.get('sec-fetch-site');
   return site === 'same-origin' || site === 'none';
 }

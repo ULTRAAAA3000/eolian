@@ -1,7 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import { adminFromRequest, handleLogin } from './lib/admin/auth';
 import { getAdminDeps } from './lib/admin/runtime';
-import { redirectForHost } from './lib/hosts';
+import { isDashHome, redirectForHost } from './lib/hosts';
 import { hostConfig } from './lib/cms/runtime';
 import { withBaseline } from './lib/security-headers';
 
@@ -30,7 +30,7 @@ function harden(res: Response): Response {
   h.set('x-robots-tag', 'noindex, nofollow, noarchive');
   h.set('content-security-policy', CSP);
   h.set('x-frame-options', 'DENY');
-  h.set('referrer-policy', 'no-referrer');
+  h.set('referrer-policy', 'same-origin');
   h.set('x-content-type-options', 'nosniff');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
@@ -39,6 +39,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Host split (lib/hosts.ts): account pages live on the dash origin, the rest on the main one.
   const wrongHost = redirectForHost(context.url, hostConfig());
   if (wrongHost) return context.redirect(wrongHost.to, wrongHost.status);
+  // The account origin has no marketing front page: its root is the dashboard, at a clean URL.
+  if (isDashHome(context.url, hostConfig())) {
+    return withBaseline(
+      await context.rewrite('/dashboard'),
+      '/dashboard',
+      context.url.protocol === 'https:',
+    );
+  }
 
   const path = context.url.pathname.replace(/\/+$/, '') || '/';
   if (path !== '/admin' && !path.startsWith('/admin/')) {
