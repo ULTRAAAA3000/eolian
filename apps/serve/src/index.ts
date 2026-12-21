@@ -79,6 +79,8 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
 
   const res = await core.serve(site.id, url.pathname, {
     ifNoneMatch: request.headers.get('if-none-match'),
+    accept: request.headers.get('accept'),
+    baseUrl: `https://${url.host}/`,
   });
   return new Response(request.method === 'HEAD' ? null : (res.body as BodyInit | null), {
     status: res.status,

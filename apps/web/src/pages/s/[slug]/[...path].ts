@@ -36,6 +36,8 @@ export const GET: APIRoute = async ({ params, request }) => {
   }
   const res = await cms.core.serve(site.id, `/${params.path ?? ''}`, {
     ifNoneMatch: request.headers.get('if-none-match'),
+    accept: request.headers.get('accept'),
+    baseUrl: `${url.origin}/s/${site.slug}/`,
   });
   return new Response(res.body as BodyInit | null, {
     status: res.status,
