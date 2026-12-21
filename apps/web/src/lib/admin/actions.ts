@@ -1,4 +1,5 @@
 import { CoreError } from '@eolian/core';
+import { APPEAL_EMAIL, renderTakedownNotice } from '../moderation/email';
 import { audit, readAdminForm, type AdminContext, type AdminDeps } from './auth';
 
 /**
@@ -8,6 +9,29 @@ import { audit, readAdminForm, type AdminContext, type AdminDeps } from './auth'
 export interface ActionResult {
   ok: boolean;
   message: string;
+}
+
+/** Best effort: the takedown stands whether or not the message goes out. */
+async function notifyTakedown(
+  d: AdminDeps,
+  siteId: string,
+  to: string,
+  reason: string,
+): Promise<boolean> {
+  if (!d.mailer) return false;
+  try {
+    const site = await d.core.getSite(siteId);
+    const mail = renderTakedownNotice({ siteName: site.name, reason, siteUrl: d.origin });
+    const sent = await d.mailer.send({
+      ...mail,
+      to,
+      replyTo: APPEAL_EMAIL,
+      idempotencyKey: `takedown-${siteId}-${Date.now()}`,
+    });
+    return sent.status === 'sent';
+  } catch {
+    return false;
+  }
 }
 
 const str = (form: FormData, k: string, max = 300) => {
@@ -53,15 +77,29 @@ export async function runAdminAction(
       case 'site.suspend': {
         const reason = str(form, 'reason');
         if (reason.length < 3) return fail('Give a reason (at least 3 characters).');
-        await core.admin.setSiteSuspended(id, true);
-        await core.revokeSiteTokens(id);
-        return done('Site suspended. It is no longer served and its tokens were revoked.', {
+        const { ownerEmail } = await core.moderation.takeDown(id, reason);
+        const notified = ownerEmail ? await notifyTakedown(d, id, ownerEmail, reason) : false;
+        const note = !ownerEmail
+          ? ''
+          : notified
+            ? ' The owner was emailed.'
+            : ' The owner could not be emailed.';
+        return done(`Site suspended. It is no longer served and its tokens were revoked.${note}`, {
           reason,
+          notified,
         });
       }
       case 'site.unsuspend':
-        await core.admin.setSiteSuspended(id, false);
+        await core.moderation.restore(id);
         return done('Site restored. Agents need new tokens (the old ones stay revoked).');
+      case 'report.dismiss':
+        return (await core.moderation.dismissReport(id))
+          ? done('Report dismissed.')
+          : fail('No such open report.');
+      case 'flag.clear':
+        return (await core.moderation.clearFlag(id))
+          ? done('Marked as fine. It returns only if something new turns up.')
+          : fail('No such open flag.');
       case 'site.rollback': {
         const to = str(form, 'commit', 80);
         const c = await core.rollback(id, {

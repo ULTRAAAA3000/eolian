@@ -26,6 +26,16 @@ export {
 } from './maintenance';
 export type { LiveResponse, VerifyDeps, VerifyResult } from './maintenance';
 export { resolveRef } from './checks';
+export { analyzeAbuse, REVIEW_SCORE } from './checks/abuse';
+export type { AbuseSignal } from './checks/abuse';
+export {
+  parseSiteAddress,
+  scanLive,
+  REPORT_CATEGORIES,
+  type AbuseFlagRow,
+  type AbuseReportRow,
+  type ReportCategory,
+} from './moderation';
 export type { Account, SiteTokenInfo } from './accounts';
 export { validRedirectUri } from './oauth';
 export type { AccessInfo, Grant, OAuthClient, TokenSet } from './oauth';
