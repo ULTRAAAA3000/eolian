@@ -1,6 +1,6 @@
 ---
-import Dash from '../../../../../../layouts/Dash.astro';
-import GladnodNav from '../../../../../../components/GladnodNav.astro';
+import GladnodShell from '../../../../../../components/GladnodShell.astro';
+import Note from '../../../../../../components/app/Note.astro';
 import {
   forbidPost,
   openGladnod,
@@ -71,124 +71,125 @@ const notice =
         : null;
 const c = status?.connection;
 const week = status?.week.cur;
-const input = 'btn btn-line';
 ---
 
-<Dash
-  title="Gladnod"
-  eyebrow={p.account.email}
-  heading="Gladnod cookie banners."
-  signedIn
-  tab="extensions"
->
-  <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
-    <GladnodNav siteId={site.id} name={site.name} current="overview" />
-    {notice && (
-      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-        {notice}
-      </p>
-    )}
+<GladnodShell title="Gladnod" email={p.account.email} site={site} current="overview">
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    {notice && <Note tone="ok">{notice}</Note>}
     {problem && (
-      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+      <Note tone="warn" reconnect={problem.reconnect ? p.connectPath : undefined}>
         {problem.text}
-        {problem.reconnect && (
-          <a class="underline" href={p.connectPath}>
-            {' '}
-            Open the connection.
-          </a>
-        )}
-      </p>
+      </Note>
     )}
 
     {!banner && !problem && (
-      <div class="mt-10 max-w-[60ch]">
-        <h3 class="display text-3xl">No banner yet</h3>
-        {hosts.primary ? (
-          <>
-            <p class="mt-4 text-ink-soft">
-              Gladnod will create a banner for{' '}
-              <span class="break-all font-mono">{hosts.primary}</span>
-              in your account. Eolian adds the script to every page, nothing to copy.
-            </p>
-            <form method="post" class="mt-6">
-              <input type="hidden" name="action" value="add" />
-              <button type="submit" class="btn btn-solid">
-                Add the banner <span class="arrow">→</span>
-              </button>
-            </form>
-          </>
-        ) : (
-          <p class="mt-4 text-ink-soft">
-            This server has no sites domain yet, so sites cannot have their own banner.
-          </p>
-        )}
+      <div class="card p-6 md:p-8">
+        <div class="empty border-0 p-0">
+          <span class="empty-icon" aria-hidden="true">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 3a9 9 0 109 9 5 5 0 01-5-5 4 4 0 01-4-4z" />
+              <circle cx="9" cy="12" r=".6" />
+              <circle cx="14" cy="15" r=".6" />
+            </svg>
+          </span>
+          <h3>No banner yet</h3>
+          {hosts.primary ? (
+            <>
+              <p>
+                Gladnod will create a banner for{' '}
+                <span class="break-all font-mono">{hosts.primary}</span>
+                in your account. Eolian adds the script to every page, nothing to copy.
+              </p>
+              <form method="post" class="mt-3">
+                <input type="hidden" name="action" value="add" />
+                <button type="submit" class="btn btn-solid">
+                  Add the banner <span class="arrow">→</span>
+                </button>
+              </form>
+            </>
+          ) : (
+            <p>This server has no sites domain yet, so sites cannot have their own banner.</p>
+          )}
+        </div>
       </div>
     )}
 
     {banner && status && c && (
-      <div class="mt-10 grid gap-12 md:grid-cols-2">
-        <div class="max-w-[52ch]">
-          <h3 class="display text-3xl">Status</h3>
-          <p
-            class:list={[
-              'mt-4 border px-4 py-3 text-sm',
-              c.state === 'working'
-                ? 'border-ok text-ok'
+      <div class="grid items-start gap-6 md:grid-cols-2">
+        <section class="card p-5 md:p-6">
+          <h2 class="display">
+            Status
+            <span
+              class:list={[
+                'chip ml-2',
+                c.state === 'working' && 'ok',
+                (c.state === 'blocked' || c.state === 'broken') && 'bad',
+              ]}
+            >
+              <span class="dot" aria-hidden="true" />
+              {c.state === 'working'
+                ? 'Working'
                 : c.state === 'blocked' || c.state === 'broken'
-                  ? 'border-warn text-warn'
-                  : 'border-rule text-ink-soft',
-            ]}
-          >
-            {c.summary}
-          </p>
-          {c.fix && <p class="mt-3 text-sm text-ink-soft">{c.fix}</p>}
-          <dl class="mt-6 grid grid-cols-3 gap-4 text-center">
-            <div class="border border-rule p-3">
-              <dt class="eyebrow">Accepted</dt>
-              <dd class="display text-3xl">{week?.all ?? 0}</dd>
+                  ? 'Needs a look'
+                  : 'Not live yet'}
+            </span>
+          </h2>
+          <p class="mt-3">{c.summary}</p>
+          {c.fix && <p class="mt-2 text-ink-soft">{c.fix}</p>}
+          <dl class="mt-5 grid grid-cols-3 gap-3">
+            <div class="stat !min-w-0">
+              <dt>Accepted</dt>
+              <dd>{week?.all ?? 0}</dd>
             </div>
-            <div class="border border-rule p-3">
-              <dt class="eyebrow">Chose some</dt>
-              <dd class="display text-3xl">{week?.custom ?? 0}</dd>
+            <div class="stat !min-w-0">
+              <dt>Chose some</dt>
+              <dd>{week?.custom ?? 0}</dd>
             </div>
-            <div class="border border-rule p-3">
-              <dt class="eyebrow">Rejected</dt>
-              <dd class="display text-3xl">{week?.none ?? 0}</dd>
+            <div class="stat !min-w-0">
+              <dt>Rejected</dt>
+              <dd>{week?.none ?? 0}</dd>
             </div>
           </dl>
-          <p class="mt-2 text-xs text-ink-soft">Answers from visitors in the last 7 days.</p>
-        </div>
-        <div class="max-w-[52ch]">
-          <h3 class="display text-3xl">On your pages</h3>
-          <p class="mt-4 text-ink-soft">
-            Eolian adds <span class="break-all font-mono text-sm">{banner.scriptUrl}</span> first in
-            the head of every page of this site. It follows the site through edits and rollbacks,
-            and goes away if you remove the banner or disconnect Gladnod.
+          <p class="sub mt-2">Answers from visitors in the last 7 days.</p>
+        </section>
+        <section class="card p-5 md:p-6">
+          <h2 class="display">On your pages</h2>
+          <p class="mt-3 text-ink-soft">
+            Eolian adds <span class="break-all font-mono text-xs">{banner.scriptUrl}</span> first in
+            the head of every page. It follows the site through edits and rollbacks, and goes away
+            if you remove the banner or disconnect Gladnod. Which visitors see it, and where, you
+            decide in Gladnod.
           </p>
-          <p class="mt-4 text-ink-soft">
-            Which visitors see it, and on which pages, you decide in Gladnod.
-          </p>
-          <div class="mt-6 flex flex-wrap gap-3">
-            <a class="btn btn-solid" href={banner.settingsUrl} target="_blank" rel="noopener">
-              Placement in Gladnod <span class="arrow">↗</span>
-            </a>
-            <a class={input} href={`${here}/banner`}>
+          <div class="mt-5 flex flex-wrap gap-2">
+            <a class="btn btn-solid" href={`${here}/banner`}>
               Design the banner
             </a>
-            <a class={input} href={`${here}/cookies`}>
+            <a class="btn" href={`${here}/cookies`}>
               Cookies
             </a>
+            <a class="btn" href={banner.settingsUrl} target="_blank" rel="noopener">
+              Placement in Gladnod ↗
+            </a>
           </div>
-          <form method="post" class="mt-10 flex flex-wrap gap-3">
-            <button type="submit" name="action" value="reconsent" class="btn btn-line">
+          <form method="post" class="mt-6 flex flex-wrap gap-4 border-t border-rule pt-4">
+            <button type="submit" name="action" value="reconsent" class="linkbtn">
               Ask visitors again
             </button>
-            <button type="submit" name="action" value="remove" class="btn btn-line text-bad">
+            <button type="submit" name="action" value="remove" class="linkbtn bad">
               Remove the banner
             </button>
           </form>
-        </div>
+        </section>
       </div>
     )}
   </section>
-</Dash>
+</GladnodShell>

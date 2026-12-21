@@ -1,4 +1,5 @@
 ---
+import Note from '../../../../components/app/Note.astro';
 import VaneShell from '../../../../components/vane/VaneShell.astro';
 import { isSameOrigin } from '../../../../lib/auth/cookies';
 import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
@@ -90,176 +91,192 @@ const notice =
 const upcomingGroups = groupPosts(upcoming);
 const historyGroups = groupPosts(history).slice(0, 15);
 const input = 'mt-1.5';
-const statusClass = (s: string) =>
-  s === 'sent'
-    ? 'text-ok'
-    : s === 'failed'
-      ? 'text-bad'
-      : s === 'cancelled'
-        ? 'text-ink-soft'
-        : 'text-ink';
 ---
 
-<VaneShell title="Post" email={account.email} active="post">
-  <section class="wrap py-10 md:py-14">
-    {notice && (
-      <p role="status" class="mb-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-        {notice}
-      </p>
-    )}
+<VaneShell title="Post" email={account.email} active="post" mode={me?.mode ?? null}>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    {notice && <Note tone="ok">{notice}</Note>}
     {error && (
-      <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+      <Note tone="warn" reconnect={reconnect ? '/dashboard/extensions/vane' : undefined}>
         {error}
-        {reconnect && (
-          <>
-            {' '}
-            <a class="underline" href="/dashboard/extensions/vane">
-              Connect again
-            </a>
-            .
-          </>
-        )}
-      </p>
+      </Note>
     )}
     {me?.mode === 'test' && (
-      <p class="mb-8 max-w-[60ch] border border-rule px-4 py-3 text-sm text-ink-soft">
-        <b class="text-ink">Test mode.</b> Your Vane plan has no API access yet, so posts are only
-        checked and nothing is sent. Add the API Add-on in Vane and connect again to post for real.
-      </p>
+      <Note tone="info">
+        <b>Test mode.</b> Your Vane plan has no API access yet, so posts are only checked and
+        nothing is sent. Add the API Add-on in Vane and connect again to post for real.
+      </Note>
     )}
 
-    <div class="grid gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <div>
-        <h2 class="display text-3xl md:text-4xl">New post</h2>
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section class="card p-5 md:p-6">
+        <h2 class="display">New post</h2>
         {me && active.length === 0 ? (
-          <p class="mt-4 max-w-[48ch] text-ink-soft">
-            You have no channels in Vane yet. Add Telegram, Bluesky, Mastodon or another network in
-            Vane first, then come back.
-            <a class="underline" href="https://vaneapp.dev/login" rel="noopener">
-              Open Vane
+          <div class="empty mt-4">
+            <span class="empty-icon" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M4 12h16M12 4v16" />
+              </svg>
+            </span>
+            <h3>No channels yet</h3>
+            <p>
+              Add Telegram, Bluesky, Mastodon or another network in Vane first, then come back to
+              post from here.
+            </p>
+            <a
+              class="btn btn-solid mt-2"
+              href="https://vaneapp.dev/login"
+              target="_blank"
+              rel="noopener"
+            >
+              Open Vane <span class="arrow">↗</span>
             </a>
-          </p>
+          </div>
         ) : (
-          <form method="post" class="mt-6 max-w-[56ch]">
+          <form method="post" class="mt-4">
             <input type="hidden" name="action" value="create" />
             <input type="hidden" name="tz" id="tz" value="0" />
             <label class="block">
-              <span class="eyebrow">Text</span>
+              <span class="field-label">Text</span>
               <textarea
                 name="content"
                 required
                 rows="6"
                 maxlength="10000"
-                class="mt-2 min-h-36 w-full min-w-0 resize-y border border-ink bg-transparent p-3 text-lg outline-none"
+                placeholder="What do you want to say?"
+                class="mt-1.5 min-h-36 resize-y"
               >{values.content}</textarea>
             </label>
-            <fieldset class="mt-6">
-              <legend class="eyebrow">Channels</legend>
-              <div class="mt-2 grid gap-2 sm:grid-cols-2">
+            <fieldset class="mt-5">
+              <legend class="field-label">Channels</legend>
+              <div class="mt-1.5 grid gap-2 sm:grid-cols-2">
                 {active.map((c) => (
-                  <label class="flex min-h-12 cursor-pointer items-center gap-3 border border-rule px-3 has-[:checked]:border-ink has-[:checked]:bg-paper-deep/60">
+                  <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border border-line px-3 transition-colors has-[:checked]:border-[#00a6ff] has-[:checked]:bg-[color-mix(in_srgb,#00a6ff_8%,transparent)]">
                     <input
                       type="checkbox"
                       name="channel"
                       value={c.id}
                       checked={values.channels.has(c.id)}
-                      class="size-4 accent-[var(--color-ink)]"
+                      class="size-4 accent-[#0071b3]"
                     />
                     <span class="min-w-0">
-                      <span class="block truncate">{c.name}</span>
-                      <span class="block font-mono text-[0.7rem] uppercase tracking-[0.12em] text-ink-soft">
-                        {networkLabel(c.platform)}
-                      </span>
+                      <span class="block truncate font-medium">{c.name}</span>
+                      <span class="sub block">{networkLabel(c.platform)}</span>
                     </span>
                   </label>
                 ))}
               </div>
             </fieldset>
-            <label class="mt-6 block">
-              <span class="eyebrow">
-                When <span id="tzname" class="normal-case tracking-normal"></span>
-              </span>
-              <input
-                name="when"
-                id="when"
-                type="datetime-local"
-                required
-                value={values.when}
-                class={input}
-              />
-            </label>
-            <label class="mt-6 block">
-              <span class="eyebrow">Picture or video link (optional)</span>
-              <input
-                name="mediaUrl"
-                type="url"
-                placeholder="https://…"
-                value={values.mediaUrl}
-                class={input}
-              />
-            </label>
-            <button type="submit" class="btn btn-solid mt-8">
-              Schedule post <span class="arrow">→</span>
-            </button>
-            <p class="mt-3 text-sm text-ink-soft">
-              Posts go out through your Vane channels. The time is in your own time zone.
-            </p>
+            <div class="mt-5 grid gap-5 sm:grid-cols-2">
+              <label class="block">
+                <span class="field-label">
+                  When <span id="tzname" class="sub"></span>
+                </span>
+                <input
+                  name="when"
+                  id="when"
+                  type="datetime-local"
+                  required
+                  value={values.when}
+                  class={input}
+                />
+              </label>
+              <label class="block">
+                <span class="field-label">
+                  Picture or video link <span class="sub">(optional)</span>
+                </span>
+                <input
+                  name="mediaUrl"
+                  type="url"
+                  placeholder="https://…"
+                  value={values.mediaUrl}
+                  class={input}
+                />
+              </label>
+            </div>
+            <div class="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button type="submit" class="btn btn-solid">
+                Schedule post <span class="arrow">→</span>
+              </button>
+              <p class="sub">Goes out through your Vane channels, in your own time zone.</p>
+            </div>
           </form>
         )}
-      </div>
+      </section>
 
-      <div class="min-w-0">
-        <h2 class="display text-3xl md:text-4xl">Coming up</h2>
-        {upcomingGroups.length === 0 ? (
-          <p class="mt-4 text-ink-soft">Nothing scheduled.</p>
-        ) : (
-          <ul class="mt-4 card overflow-hidden px-5">
-            {upcomingGroups.map((g) => (
-              <li class="border-b border-rule py-4">
-                <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
+      <div class="min-w-0 space-y-6">
+        <section class="card overflow-hidden">
+          <h2 class="display px-5 py-4">
+            Coming up
+            {upcomingGroups.length > 0 && <span class="chip ml-2">{upcomingGroups.length}</span>}
+          </h2>
+          {upcomingGroups.length === 0 ? (
+            <p class="item text-ink-soft">
+              Nothing scheduled. Posts you schedule wait here until they go out.
+            </p>
+          ) : (
+            upcomingGroups.map((g) => (
+              <div class="item">
+                <p class="sub">
                   <time datetime={new Date(g.scheduledAt * 1000).toISOString()} data-local>
                     {new Date(g.scheduledAt * 1000).toISOString().replace('T', ' ').slice(0, 16)}{' '}
                     UTC
                   </time>
                   · {g.channels.map((c) => c.name).join(', ')}
                 </p>
-                <p class="mt-2 line-clamp-4 whitespace-pre-line break-words">{g.content}</p>
-                <form method="post" class="mt-3">
+                <p class="mt-1.5 line-clamp-4 whitespace-pre-line break-words">{g.content}</p>
+                <form method="post" class="mt-2">
                   <input type="hidden" name="action" value="cancel" />
                   <input
                     type="hidden"
                     name="ids"
                     value={g.channels.map((c) => c.postId).join(',')}
                   />
-                  <button
-                    type="submit"
-                    class="font-mono text-xs uppercase tracking-[0.12em] text-bad underline"
-                  >
+                  <button type="submit" class="linkbtn bad">
                     Cancel
                   </button>
                 </form>
-              </li>
-            ))}
-          </ul>
-        )}
+              </div>
+            ))
+          )}
+        </section>
 
-        <h2 class="display mt-14 text-3xl md:text-4xl">Recent</h2>
-        {historyGroups.length === 0 ? (
-          <p class="mt-4 text-ink-soft">No posts yet.</p>
-        ) : (
-          <ul class="mt-4 card overflow-hidden px-5">
-            {historyGroups.map((g) => (
-              <li class="border-b border-rule py-4">
-                <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
+        <section class="card overflow-hidden">
+          <h2 class="display px-5 py-4">Recent</h2>
+          {historyGroups.length === 0 ? (
+            <p class="item text-ink-soft">
+              No posts yet. Sent posts and their results show up here.
+            </p>
+          ) : (
+            historyGroups.map((g) => (
+              <div class="item">
+                <p class="sub">
                   <time datetime={new Date(g.scheduledAt * 1000).toISOString()} data-local>
                     {new Date(g.scheduledAt * 1000).toISOString().replace('T', ' ').slice(0, 16)}{' '}
                     UTC
                   </time>
                 </p>
-                <p class="mt-2 line-clamp-3 whitespace-pre-line break-words">{g.content}</p>
-                <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <p class="mt-1.5 line-clamp-3 whitespace-pre-line break-words">{g.content}</p>
+                <ul class="mt-2 flex flex-wrap gap-1.5">
                   {g.channels.map((c) => (
-                    <li class={statusClass(c.status)} title={c.error ?? undefined}>
+                    <li
+                      class:list={[
+                        'chip',
+                        c.status === 'sent' && 'ok',
+                        c.status === 'failed' && 'bad',
+                      ]}
+                      title={c.error ?? undefined}
+                    >
+                      <span class="dot" aria-hidden="true" />
                       {c.url ? (
                         <a class="underline" href={c.url} rel="noopener noreferrer">
                           {c.name}
@@ -267,17 +284,14 @@ const statusClass = (s: string) =>
                       ) : (
                         c.name
                       )}
-                      <span class="font-mono text-[0.7rem] uppercase tracking-[0.12em]">
-                        {' '}
-                        {c.status}
-                      </span>
+                      <span class="opacity-70">{c.status}</span>
                     </li>
                   ))}
                 </ul>
-              </li>
-            ))}
-          </ul>
-        )}
+              </div>
+            ))
+          )}
+        </section>
       </div>
     </div>
   </section>

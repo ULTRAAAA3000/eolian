@@ -1,0 +1,21 @@
+---
+// Status or error message. `reconnect` adds a link back to the extension's connection page.
+interface Props {
+  tone: 'ok' | 'warn' | 'info';
+  reconnect?: string;
+  class?: string;
+}
+const { tone, reconnect, class: cls } = Astro.props;
+---
+
+<p role={tone === 'warn' ? 'alert' : 'status'} class:list={['note max-w-[64ch]', tone, cls]}>
+  <span>
+    <slot />
+    {reconnect && (
+      <Fragment>
+        {' '}
+        <a href={reconnect}>Connect again</a>.
+      </Fragment>
+    )}
+  </span>
+</p>

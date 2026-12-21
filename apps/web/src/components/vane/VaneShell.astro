@@ -5,38 +5,46 @@ interface Props {
   title: string;
   email: string;
   active: 'post' | 'analytics' | 'inbox';
+  /** Live or Test, when known. */
+  mode?: 'live' | 'test' | null;
 }
-const { title, email, active } = Astro.props;
+const { title, email, active, mode } = Astro.props;
 const sections = [
   { id: 'post', label: 'Post', href: '/dashboard/extensions/vane/post' },
   { id: 'analytics', label: 'Analytics', href: '/dashboard/extensions/vane/analytics' },
   { id: 'inbox', label: 'Inbox', href: '/dashboard/extensions/vane/inbox' },
+  { id: 'connection', label: 'Connection', href: '/dashboard/extensions/vane' },
 ];
 ---
 
-<Dash title={`Vane · ${title}`} eyebrow={email} heading="Vane." signedIn tab="extensions">
-  <nav aria-label="Vane" class="border-b border-rule bg-paper-deep/40">
-    <div class="wrap flex items-center gap-6 overflow-x-auto">
+<Dash
+  title={`Vane · ${title}`}
+  eyebrow={email}
+  heading="Vane"
+  intro={
+    title === 'Post'
+      ? 'Write and schedule posts across your channels.'
+      : title === 'Analytics'
+        ? 'How your posts are doing.'
+        : 'Replies and mentions in one place.'
+  }
+  signedIn
+  tab="extensions"
+  ext={{ id: 'vane', name: 'Vane' }}
+>
+  {mode && (
+    <span slot="hero" class:list={['chip', mode === 'live' && 'ok']}>
+      <span class="dot" aria-hidden="true" />
+      {mode === 'live' ? 'Live' : 'Test mode'}
+    </span>
+  )}
+  <nav slot="subnav" aria-label="Vane" class="subbar">
+    <div class="subbar-inner">
       {sections.map((s) => (
-        <a
-          href={s.href}
-          aria-current={s.id === active ? 'page' : undefined}
-          class:list={[
-            'inline-flex min-h-11 items-center border-b-2 font-mono text-xs uppercase tracking-[0.14em]',
-            s.id === active
-              ? 'border-brand-deep text-ink'
-              : 'border-transparent text-ink-soft hover:text-ink',
-          ]}
-        >
+        <a href={s.href} aria-current={s.id === active ? 'page' : undefined}>
           {s.label}
         </a>
       ))}
-      <a
-        href="/dashboard/extensions/vane"
-        class="ml-auto inline-flex min-h-11 items-center font-mono text-xs uppercase tracking-[0.14em] text-ink-soft hover:text-ink"
-      >
-        Connection
-      </a>
     </div>
   </nav>
   <slot />
