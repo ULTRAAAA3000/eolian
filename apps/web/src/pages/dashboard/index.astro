@@ -1,12 +1,9 @@
 ---
 import Dash from '../../layouts/Dash.astro';
 import { getAuthDeps, getCms } from '../../lib/cms/runtime';
-import { deleteHostname } from '../../lib/cms/cloudflare';
-import { signOut } from '../../lib/auth/flow';
-import { renderResetEmail } from '../../lib/auth/password-emails';
-import { AUTH_MESSAGES } from '../../lib/auth/messages';
+import Screen from '../../components/app/Screen.astro';
+import Sheet from '../../components/app/Sheet.astro';
 import { isSameOrigin } from '../../lib/auth/cookies';
-import { CoreError } from '@eolian/core';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
 
 export const prerender = false;
@@ -23,73 +20,17 @@ if (Astro.request.method === 'POST') {
   if (form.get('action') === 'claim') {
     return claimForSignedIn(Astro.request, deps, String(form.get('link') ?? ''));
   }
-  if (form.get('action') === 'delete-account') {
-    if (
-      String(form.get('confirm') ?? '')
-        .trim()
-        .toLowerCase() !== 'delete my account'
-    ) {
-      return Astro.redirect('/dashboard?delete=confirm', 303);
-    }
-    const cms = await getCms();
-    const gone = await deps.core.deleteAccount(account.id);
-    if (cms?.saas) {
-      for (const d of gone.domains) {
-        if (d.providerId) await deleteHostname(cms.saas, d.providerId).catch(() => {});
-      }
-    }
-    return signOut(Astro.request, deps);
-  }
-  if (form.get('action') === 'set-password-link' && deps.password) {
-    try {
-      const r = await deps.core.beginReset({
-        email: account.email,
-        ip: Astro.request.headers.get('cf-connecting-ip'),
-      });
-      if (r) {
-        const mail = renderResetEmail({
-          url: `${deps.dash ?? deps.origin}/reset?token=${encodeURIComponent(r.token)}`,
-          siteUrl: deps.origin,
-        });
-        await deps.password.mailer.send({
-          ...mail,
-          to: r.email,
-          idempotencyKey: `reset-${r.token.slice(4, 24)}`,
-        });
-      }
-    } catch (e) {
-      if (!(e instanceof CoreError)) throw e;
-      return Astro.redirect('/dashboard?pw=limit', 303);
-    }
-    return Astro.redirect('/dashboard?pw=linksent', 303);
-  }
-  if (form.get('action') === 'revoke-grant') {
-    await deps.core.revokeGrant(account.id, String(form.get('grant') ?? ''));
-  }
-  return Astro.redirect('/dashboard?revoked=1', 303);
+  return Astro.redirect('/dashboard', 303);
 }
+const cms = await getCms();
 const sites = await deps.core.listSitesForAccount(account.id);
 const suspended = await deps.core.suspendedSitesOf(account.id);
-const notice = Astro.url.searchParams.get('revoked')
-  ? 'Access revoked. That agent can no longer open your sites.'
-  : Astro.url.searchParams.get('deleted')
-    ? 'The site was deleted.'
-    : null;
-const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const grants = await deps.core.listGrants(account.id);
-const siteName = (id: string | null) =>
-  id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
-const deleteConfirm = Astro.url.searchParams.get('delete') === 'confirm';
-const hasPassword = await deps.core.hasPassword(account.id);
-const pw = Astro.url.searchParams.get('pw');
-const pwNotice =
-  pw === 'changed'
-    ? 'Password changed. Other devices were signed out.'
-    : pw === 'linksent'
-      ? 'We sent a link to your email.'
-      : null;
-const pwError = pw && !pwNotice ? (AUTH_MESSAGES[pw] ?? AUTH_MESSAGES.failed) : null;
+const deleted = Astro.url.searchParams.get('deleted');
+const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
+const address = (slug: string) =>
+  cms?.sitesDomain ? `https://${slug}.${cms.sitesDomain}/` : `${deps.origin}/s/${slug}/`;
 const activity = (
   await Promise.all(
     sites.map(async (s) =>
@@ -99,276 +40,169 @@ const activity = (
 )
   .flat()
   .sort((a, b) => b.createdAt - a.createdAt)
-  .slice(0, 5);
-const live = sites.filter((s) => s.liveCommitId).length;
-const intro = sites.length
-  ? `${sites.length} ${sites.length === 1 ? 'site' : 'sites'}, ${live} published.`
-  : account.email;
+  .slice(0, 6);
+const mcp = `${deps.origin}/mcp/account`;
 const fmt = (ms: number) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 ---
 
-<Dash
-  title="Dashboard"
-  eyebrow={account.email}
-  heading="Your sites"
-  intro={intro}
-  signedIn
-  tab="sites"
->
-  <dl slot="hero" class="stat-row">
-    <div class="stat">
-      <dt>Sites</dt>
-      <dd>{sites.length}</dd>
+<Dash title="Dashboard" eyebrow={account.email} heading="Your sites" signedIn tab="sites" bare>
+  <div class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-6 md:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="display">Your sites</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="/dashboard/account" class="chip">
+          <span class="dot" aria-hidden="true" />
+          {grants.length === 0
+            ? 'No agent connected'
+            : `${grants.length} ${grants.length === 1 ? 'agent' : 'agents'} connected`}
+        </a>
+        <button type="button" class="btn btn-blue" data-sheet="new-site">
+          New site
+        </button>
+      </div>
     </div>
-    <div class="stat">
-      <dt>Published</dt>
-      <dd>{live}</dd>
-    </div>
-    <div class="stat">
-      <dt>Agents</dt>
-      <dd>{grants.length}</dd>
-    </div>
-  </dl>
-  <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem] lg:grid-rows-[auto_1fr]">
-    <div class="min-w-0 space-y-6">
-      {notice && (
-        <p role="status" class="border border-ok px-4 py-3 text-ok">
-          {notice}
-        </p>
-      )}
-      {siteMissing && (
-        <p role="alert" class="border border-warn px-4 py-3 text-warn">
-          That site is not in this account. It may have been deleted, or it belongs to another
-          account.
-        </p>
-      )}
-      {suspended.length > 0 && (
-        <p role="alert" class="border border-warn px-4 py-3 text-warn">
-          Switched off by Eolian and not visible to visitors:{' '}
-          {suspended.map((s) => (s.reason ? `${s.name} (${s.reason})` : s.name)).join(', ')}. Write
-          to hello@eolian.app if you think this is a mistake.
-        </p>
-      )}
-      {claimFailed && (
-        <p role="alert" class="border border-warn px-4 py-3 text-warn">
-          That claim link did not work: it was already used, the site was deleted, or the link is
-          incomplete. Ask your agent for a new one.
-        </p>
-      )}
-      {sites.length === 0 ? (
-        <div class="card p-6">
-          <h2 class="display">No sites yet</h2>
-          <p class="mt-2 max-w-[62ch] text-ink-soft">
-            Sites show up here in two ways. Connect your agent to{' '}
-            <code class="hash inline-block max-w-full break-words">{deps.origin}/mcp/account</code>{' '}
-            and every site it builds is yours from the start. Or, if an agent already published a
-            site without signing in, it gave you a claim link: open it, or paste it below.
+    {deleted && (
+      <p role="status" class="border border-ok px-4 py-3 text-ok">
+        The site was deleted.
+      </p>
+    )}
+    {siteMissing && (
+      <p role="alert" class="border border-warn px-4 py-3 text-warn">
+        That site is not in this account. It may have been deleted, or it belongs to another
+        account.
+      </p>
+    )}
+    {suspended.length > 0 && (
+      <p role="alert" class="border border-warn px-4 py-3 text-warn">
+        Switched off by Eolian and not visible to visitors:{' '}
+        {suspended.map((s) => (s.reason ? `${s.name} (${s.reason})` : s.name)).join(', ')}. Write to
+        hello@eolian.app if you think this is a mistake.
+      </p>
+    )}
+    {claimFailed && (
+      <p role="alert" class="border border-warn px-4 py-3 text-warn">
+        That claim link did not work: it was already used, the site was deleted, or the link is
+        incomplete. Ask your agent for a new one.
+      </p>
+    )}
+
+    {sites.length === 0 ? (
+      <section class="start on-dark">
+        <div>
+          <h2 class="display">Your first site starts with a sentence</h2>
+          <p class="mt-3 max-w-[48ch] text-[#a9b4c9]">
+            No page builder. Connect your agent once, tell it what you want, then adjust the result
+            right on the page.
           </p>
-          <p class="mt-2 max-w-[62ch] text-sm text-ink-soft">
-            No link? Ask the agent that built the site: "Give me the Eolian claim link". Sites
-            nobody claims are deleted 48 hours after they were created.
-          </p>
+          <code class="start-code">{mcp}</code>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button type="button" class="btn btn-blue" data-copy={mcp}>
+              Copy address
+            </button>
+            <button type="button" class="btn" data-sheet="new-site">
+              I have a claim link
+            </button>
+          </div>
         </div>
-      ) : (
-        <ul class="grid gap-5 sm:grid-cols-2">
-          {sites.map((s) => (
-            <li>
-              <a href={`/dashboard/${s.id}`} class="card site-card block overflow-hidden">
-                <span class="site-thumb" aria-hidden="true">
-                  <svg class="site-thumb-mark" viewBox="0 0 64 64" fill="none">
-                    <path d="M6 24C8 12 26 7 58 5C52 15 36 21 16 24C11 25 8 25 6 24Z" />
-                    <path d="M14 31H42C30 36 22 38 16 44C12 48 14 54 20 58C10 55 6 46 10 40C12 36 14 33 14 31Z" />
-                    <path d="M60 44C58 54 46 61 32 61C28 61 24 60 20 58C36 58 52 54 60 44Z" />
-                  </svg>
-                  <span class="site-thumb-initial">
-                    {s.name.trim().charAt(0).toUpperCase() || 'E'}
-                  </span>
-                </span>
-                <span class="block p-4">
-                  <span class="flex items-center justify-between gap-3">
-                    <span class="min-w-0 truncate font-semibold">{s.name}</span>
-                    <span class:list={['chip', s.liveCommitId && 'ok']}>
-                      <span class="dot" aria-hidden="true" />
-                      {s.liveCommitId ? 'Live' : 'Draft'}
-                    </span>
-                  </span>
-                  <span class="mt-1 block truncate text-xs text-ink-soft">
-                    {s.slug} · created {fmt(s.createdAt)}
-                  </span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <section class="card p-6">
-        <h2 class="display">Add a site with a claim link</h2>
-        <form method="post" class="mt-4 flex flex-wrap items-end gap-3">
-          <input type="hidden" name="action" value="claim" />
-          <label class="min-w-0 flex-1 basis-64">
-            <span class="eyebrow">Claim link from your agent</span>
-            <input
-              name="link"
-              required
-              autocomplete="off"
-              spellcheck="false"
-              placeholder={`${deps.dash ?? deps.origin}/claim?c=clm_...`}
-              class="mt-1.5"
-            />
-          </label>
-          <button type="submit" class="btn btn-solid min-h-12">
-            Add site
-          </button>
-        </form>
-      </section>
-    </div>
-
-    <aside class="min-w-0 space-y-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-      <section class="connect-card on-dark">
-        <h2 class="display">Connect an agent</h2>
-        <p class="mt-2 text-[#a9b4c9]">
-          Paste this address into Claude, ChatGPT or Cursor and ask it to build or edit a site.
-        </p>
-        <code class="mt-4 block break-all rounded-[10px] border border-[#2c3857] bg-[#16213a] px-3 py-3 font-mono text-xs text-[#7fd0ff]">
-          {deps.origin}/mcp/account
-        </code>
-        <ol class="mt-4 space-y-1.5 text-[0.8125rem] text-[#a9b4c9]">
+        <ol class="start-steps">
           <li>
-            <span class="step">1</span>Add it as a connector
+            <span class="step">1</span>
+            <span>
+              <strong>Connect</strong> Add the address as a connector in Claude, ChatGPT or Cursor.
+            </span>
           </li>
           <li>
-            <span class="step">2</span>Approve access here
+            <span class="step">2</span>
+            <span>
+              <strong>Ask</strong> "Build a site for my coffee shop with a menu and opening hours."
+            </span>
           </li>
           <li>
-            <span class="step">3</span>Ask for your site
+            <span class="step">3</span>
+            <span>
+              <strong>Touch it up</strong> It appears here. Click through it, change it, take it
+              live.
+            </span>
           </li>
         </ol>
       </section>
+    ) : (
+      <ul class="site-grid">
+        {sites.map((s) => (
+          <li>
+            <a href={`/dashboard/${s.id}`} class="card tile">
+              {s.liveCommitId ? (
+                <Screen src={address(s.slug)} title={`Preview of ${s.name}`} class="tile-screen" />
+              ) : (
+                <span class="tile-screen tile-empty">Nothing published yet</span>
+              )}
+              <span class="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
+                <span class="min-w-0 truncate text-base font-semibold">{s.name}</span>
+                <span class:list={['chip', s.liveCommitId && 'ok']}>
+                  <span class="dot" aria-hidden="true" />
+                  {s.liveCommitId ? 'Live' : 'Draft'}
+                </span>
+              </span>
+              <span class="block truncate px-4 pb-4 text-xs text-ink-soft">
+                {address(s.slug).replace(/^https:\/\/|\/$/g, '')}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
 
+    {activity.length > 0 && (
       <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Recent activity</h2>
+        <h2 class="display px-5 py-4">Recent changes</h2>
         {activity.map((c) => (
           <a href={`/dashboard/${c.site.id}`} class="row row-link">
-            <span class="min-w-0">
+            <span class="min-w-0 flex-1 basis-48">
               <span class="block break-words font-medium">{c.message}</span>
               <span class="text-xs text-ink-soft">
-                {c.site.name}, {fmt(c.createdAt)}
+                {c.site.name} · {c.author === 'agent' ? 'your agent' : 'you'}, {fmt(c.createdAt)}
               </span>
             </span>
             <span class="hash">#{c.seq}</span>
           </a>
         ))}
-        {activity.length === 0 && <p class="row text-ink-soft">Nothing yet.</p>}
       </section>
-
-      <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Connected agents</h2>
-        {grants.map((g) => (
-          <div class="row">
-            <div class="min-w-0">
-              <p class="break-words font-medium">{g.clientName}</p>
-              <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
-            </div>
-            <form method="post">
-              <input type="hidden" name="action" value="revoke-grant" />
-              <input type="hidden" name="grant" value={g.id} />
-              <button type="submit" class="btn">
-                Revoke
-              </button>
-            </form>
-          </div>
-        ))}
-        {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
-      </section>
-    </aside>
-
-    <div class="min-w-0 space-y-6 lg:col-start-1">
-      <section id="account" class="card scroll-mt-4 p-6">
-        <h2 class="display">Password</h2>
-        {pwNotice && (
-          <p role="status" class="mt-4 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-            {pwNotice}
-          </p>
-        )}
-        {pwError && (
-          <p role="alert" class="mt-4 max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
-            {pwError}
-          </p>
-        )}
-        {!deps.password ? (
-          <p class="mt-4 max-w-[60ch] text-ink-soft">
-            Sign-in with email and password is not switched on yet. You sign in with Google.
-          </p>
-        ) : hasPassword ? (
-          <form method="post" action="/api/auth/password/change" class="mt-6 max-w-[26rem]">
-            <label class="block">
-              <span class="eyebrow">Current password</span>
-              <input
-                name="current"
-                type="password"
-                required
-                autocomplete="current-password"
-                maxlength="1000"
-                class="mt-1.5"
-              />
-            </label>
-            <label class="mt-6 block">
-              <span class="eyebrow">New password</span>
-              <input
-                name="next"
-                type="password"
-                required
-                minlength="10"
-                maxlength="128"
-                autocomplete="new-password"
-                class="mt-1.5"
-              />
-            </label>
-            <button type="submit" class="btn btn-solid mt-6">
-              Change password
-            </button>
-            <p class="mt-3 text-sm text-ink-soft">
-              Other devices are signed out when you change it.
-            </p>
-          </form>
-        ) : (
-          <form method="post" class="mt-4 max-w-[60ch]">
-            <p class="text-ink-soft">
-              You sign in with Google. You can also add a password: we email a link to{' '}
-              {account.email}.
-            </p>
-            <input type="hidden" name="action" value="set-password-link" />
-            <button type="submit" class="btn btn-line mt-4">
-              Email me a link to set a password
-            </button>
-          </form>
-        )}
-      </section>
-      <details class="card danger-zone p-6" open={deleteConfirm}>
-        <summary class="display cursor-pointer select-none">Delete account</summary>
-        <p class="mt-4 max-w-[60ch] text-ink-soft">
-          This permanently deletes your account, all your sites with every version, form messages,
-          domains and agent access. It cannot be undone. Download your sites first if you want a
-          copy (open a site, then "Download .tar").
-        </p>
-        {deleteConfirm && (
-          <p role="alert" class="mt-4 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
-            Type the phrase exactly to confirm.
-          </p>
-        )}
-        <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
-          <input type="hidden" name="action" value="delete-account" />
-          <label class="min-w-0 flex-1 basis-56">
-            <span class="eyebrow">Type: delete my account</span>
-            <input name="confirm" required autocomplete="off" class="mt-1.5" />
-          </label>
-          <button type="submit" class="btn btn-line min-h-12 text-bad">
-            Delete everything
-          </button>
-        </form>
-      </details>
-    </div>
+    )}
   </div>
+
+  <Sheet id="new-site" title="New site">
+    <section>
+      <h3 class="font-semibold">Ask your agent</h3>
+      <p class="mt-1 text-ink-soft">
+        Connect it to this address, then ask for a site. It shows up here by itself.
+      </p>
+      <code class="hash mt-3 block break-all p-3">{mcp}</code>
+      <button type="button" class="btn mt-2" data-copy={mcp}>
+        Copy address
+      </button>
+    </section>
+    <section>
+      <h3 class="font-semibold">Already built one without signing in?</h3>
+      <p class="mt-1 text-ink-soft">
+        Paste the claim link your agent gave you. Unclaimed sites are deleted after 48 hours.
+      </p>
+      <form method="post" class="mt-3 flex flex-wrap gap-2">
+        <input type="hidden" name="action" value="claim" />
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="sr-only">Claim link from your agent</span>
+          <input
+            name="link"
+            required
+            autocomplete="off"
+            spellcheck="false"
+            placeholder={`${deps.dash ?? deps.origin}/claim?c=clm_...`}
+          />
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Add site
+        </button>
+      </form>
+    </section>
+  </Sheet>
 </Dash>

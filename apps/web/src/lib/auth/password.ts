@@ -215,7 +215,7 @@ export async function changePassword(request: Request, d: AuthDeps): Promise<Res
   const account = await d.core.accountForSession(token);
   if (!account) return redirect('/signin');
   const form = await request.formData().catch(() => null);
-  if (!form) return redirect('/dashboard?pw=failed');
+  if (!form) return redirect('/dashboard/account?pw=failed');
   try {
     await d.core.changePassword({
       accountId: account.id,
@@ -224,7 +224,7 @@ export async function changePassword(request: Request, d: AuthDeps): Promise<Res
       keepSessionToken: token,
     });
   } catch (e) {
-    return redirect(`/dashboard?pw=${errorCode(e)}`);
+    return redirect(`/dashboard/account?pw=${errorCode(e)}`);
   }
-  return redirect('/dashboard?pw=changed');
+  return redirect('/dashboard/account?pw=changed');
 }
