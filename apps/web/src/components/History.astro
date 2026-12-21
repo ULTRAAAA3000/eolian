@@ -1,9 +1,9 @@
 ---
 const log = [
-  ['4be07a2', 'Update weekday hours, add Sunday note', 'agent', 'today 14:02'],
-  ['c20a8de', 'Replace hero photo', 'agent', 'today 11:40'],
-  ['7f19b36', 'Add “Wedding cakes” page', 'agent', 'yesterday'],
-  ['0d3e4a1', 'Initial site from template', 'you', '3 days ago'],
+  ['v12', 'Update weekday hours, add Sunday note', 'agent', 'today 14:02'],
+  ['v11', 'Replace hero photo', 'agent', 'today 11:40'],
+  ['v10', 'Add “Wedding cakes” page', 'agent', 'yesterday'],
+  ['v1', 'First publish', 'agent', '3 days ago'],
 ];
 ---
 
@@ -16,22 +16,22 @@ const log = [
       </h2>
       <div class="mt-6 max-w-[42ch] space-y-4 leading-relaxed text-ink-soft">
         <p>
-          Content, pages and settings live as files in a git repository. An edit adds a commit
-          instead of replacing the old file, so the old version is still there.
+          A site is plain files. Publishing saves a new version instead of replacing the old one, so
+          the old version is still there.
         </p>
         <p>
           Rolling back means asking for it: “undo the last change” or “put the hero back how it was
-          on Monday”. The rollback is a commit too, so even an undo can be undone.
+          on Monday”. The rollback is a new version too, so even an undo can be undone.
         </p>
       </div>
     </div>
     <figure data-reveal style="--i:1" class="min-w-0 md:col-span-7">
       <div class="relative overflow-x-auto border border-ink bg-white">
         <table class="w-full sm:min-w-[36rem] text-left text-sm">
-          <caption class="sr-only">Example commit history</caption>
+          <caption class="sr-only">Example version history</caption>
           <thead class="border-b border-ink font-mono text-[0.7rem] uppercase tracking-wider text-ink-soft">
             <tr>
-              <th class="px-4 py-3 font-normal">Commit</th>
+              <th class="px-4 py-3 font-normal">Version</th>
               <th class="px-4 py-3 font-normal">Message</th>
               <th class="hidden px-4 py-3 font-normal sm:table-cell">By</th>
               <th class="hidden px-4 py-3 font-normal sm:table-cell">When</th>
@@ -64,7 +64,7 @@ const log = [
         </table>
       </div>
       <figcaption class="eyebrow mt-3">
-        Example history, not a real site. Try “Restore”: it adds a commit, nothing is deleted.
+        Example history, not a real site. Try “Restore”: it adds a version, nothing is deleted.
       </figcaption>
     </figure>
   </div>
@@ -74,7 +74,7 @@ const log = [
   const body = document.querySelector<HTMLElement>('#hist-body');
   if (body) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const rand = () => Math.random().toString(16).slice(2, 9);
+    let next = 13;
     body.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-restore]');
       if (!btn) return;
@@ -82,7 +82,7 @@ const log = [
       const msg = row.children[1].textContent ?? '';
       const tr = document.createElement('tr');
       tr.innerHTML = `<td class="px-4 py-3.5 font-mono text-brand-deep"></td><td class="px-4 py-3.5"></td><td class="hidden px-4 py-3.5 text-ink-soft sm:table-cell">you</td><td class="hidden whitespace-nowrap px-4 py-3.5 text-ink-soft sm:table-cell">just now</td><td></td>`;
-      tr.children[0].textContent = rand();
+      tr.children[0].textContent = `v${next++}`;
       tr.children[1].textContent = `Restore: ${msg}`;
       tr.className = 'bg-brand/10';
       if (!reduce)
