@@ -30,7 +30,7 @@ const TOOLS = [
     name: 'doctor_check',
     title: 'Check a domain',
     description:
-      'Diagnose why a website or domain is not working or not reachable: registration status, nameservers, DNS records, redirects, HTTPS, email DNS and indexing. Returns a 0-100 score and per-check results. Read-only, no account needed.',
+      'Diagnose why a website or domain is not working or not reachable: registration status, nameservers, DNS records, redirects, HTTPS, email DNS, indexing, and whether AI assistants can read the site (robots.txt, llms.txt, structured data, Markdown). Returns a 0-100 score and per-check results. Read-only, no account needed.',
     inputSchema: domainSchema,
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
