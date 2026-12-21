@@ -17,7 +17,7 @@ import { slugFromHost } from './host';
 export interface Env {
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
-  /** Base domain of user sites, e.g. "eolian.site". Without it nothing is served. */
+  /** Base domain of user sites, e.g. "eolian.fyi". Without it nothing is served. */
   SITES_DOMAIN?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;

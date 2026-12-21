@@ -109,7 +109,7 @@ const TOOLS: ToolDef[] = [
     name: 'site_create',
     title: 'Create a site',
     description:
-      'Create a new empty Eolian site. Returns its id and the rules for writing site files. Next: draft_write, draft_check, publish.',
+      'Create a new empty Eolian site. Returns its id, its public URL (live after the first publish) and the rules for writing site files. Next: draft_write, draft_check, publish.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -128,10 +128,14 @@ const TOOLS: ToolDef[] = [
       const access = token
         ? `\nAccess token (shown once, keep it for this site): ${token}\nPass it as "site_token" in every later tool call for this site.\nThe site is deleted after 48 hours unless the owner claims it: after publishing, call site_claim_link and give the owner the link.\n`
         : '';
-      return text(`Site created: ${site.name} (id ${site.id}).${access}\n${AGENT_RULES}`, {
-        site: { id: site.id, slug: site.slug, status: site.status },
-        ...(token ? { siteToken: token } : {}),
-      });
+      const url = ctx.urls.live(site);
+      return text(
+        `Site created: ${site.name} (id ${site.id}).\nPublic URL (works after the first publish): ${url}${access}\n${AGENT_RULES}`,
+        {
+          site: { id: site.id, slug: site.slug, status: site.status, url },
+          ...(token ? { siteToken: token } : {}),
+        },
+      );
     },
   },
   {
@@ -372,7 +376,7 @@ const TOOLS: ToolDef[] = [
     name: 'publish',
     title: 'Publish the draft',
     description:
-      'Publish the draft as a new version. Blocked while any check fails; checks cannot be skipped. The message is shown in history, so write it in plain words.',
+      'Publish the draft as a new version. The reply contains the real public URL of the site (text "Live: ..." and structured field "url"): use exactly that address and never guess one. Blocked while any check fails; checks cannot be skipped. The message is shown in history, so write it in plain words.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -391,7 +395,7 @@ const TOOLS: ToolDef[] = [
         });
         return text(
           `Published version ${commit.seq}: ${commit.message}\nLive: ${ctx.urls.live(site)}${warnings.length ? `\n\nWarnings:\n${summarizeFindings(warnings)}` : ''}`,
-          { commit: { id: commit.id, seq: commit.seq }, warnings },
+          { commit: { id: commit.id, seq: commit.seq }, url: ctx.urls.live(site), warnings },
         );
       }),
   },
@@ -650,7 +654,7 @@ const TOOLS: ToolDef[] = [
         const c = await ctx.core.rollback(site.id, { toCommitId: target.id, author: 'agent' });
         return text(
           `Restored version ${target.seq} as new version ${c.seq}. Live: ${ctx.urls.live(site)}`,
-          { commit: { id: c.id, seq: c.seq } },
+          { commit: { id: c.id, seq: c.seq }, url: ctx.urls.live(site) },
         );
       }),
   },
