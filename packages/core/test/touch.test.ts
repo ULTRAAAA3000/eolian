@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyStyles, askModels, cleanRules, type AskInput, type Model } from '../src';
+import { applyStyles, askModels, cleanRules, moveElement, type AskInput, type Model } from '../src';
 
 const page =
   '<!doctype html><html><head><title>A</title></head><body><a id="cta">Go</a></body></html>';
@@ -81,5 +81,23 @@ describe('Ask for this', () => {
   it('says so when nobody answers', async () => {
     const r = await askModels([], input);
     expect(r).toMatchObject({ ok: false, reason: 'unavailable' });
+  });
+});
+
+describe('Moving blocks', () => {
+  const src = '<body>\n  <h1>A</h1>\n  <p id="x">B</p>\n  <script>1</script>\n  <p>C</p>\n</body>';
+
+  it('swaps with the visible neighbour and leaves the rest untouched', () => {
+    expect(moveElement(src, '#x', 'up')).toBe(
+      src.replace('<h1>A</h1>\n  <p id="x">B</p>', '<p id="x">B</p>\n  <h1>A</h1>'),
+    );
+    expect(moveElement(src, 'body > p:nth-of-type(2)', 'up')).toContain(
+      '<p>C</p>\n  <script>1</script>\n  <p id="x">B</p>',
+    );
+  });
+
+  it('refuses what is not in the source', () => {
+    expect(() => moveElement(src, 'body > div:nth-of-type(1)', 'up')).toThrow('script');
+    expect(() => moveElement(src, 'body > h1:nth-of-type(1)', 'up')).toThrow('nowhere');
   });
 });

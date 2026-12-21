@@ -16,6 +16,9 @@ describe('Touch providers', () => {
       'groq/openai/gpt-oss-120b',
       'claude-haiku-5-5',
     ]);
+    // Without an Anthropic key the last resort is on Cloudflare too.
+    const noKey = touchModels({ AI: { run: async () => ({}) } }).map((m) => m.id);
+    expect(noKey.at(-1)).toBe('@cf/zai-org/glm-5.3-flash');
   });
 
   it('reads both Workers AI answer shapes and fails on Groq quota', async () => {

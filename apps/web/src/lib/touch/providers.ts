@@ -4,7 +4,8 @@
  *
  *  1. Cloudflare Workers AI: free daily allowance, billed by Cloudflare above it (Workers Paid).
  *  2. Groq free tier: no card, small daily quota.
- *  3. Claude Haiku: paid, the fallback when the free ones are out or cannot do it.
+ *  3. Claude Haiku: paid, the fallback when the free ones are out or cannot do it. Without an
+ *     Anthropic key, GLM Flash on Workers AI takes its place (paid through Cloudflare).
  *
  * The person's own agent over MCP is the other free route and needs nothing here.
  */
@@ -22,6 +23,7 @@ export interface TouchEnv {
 const WORKERS_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const GROQ_MODEL = 'openai/gpt-oss-120b';
 const HAIKU_MODEL = 'claude-haiku-5-5';
+const GLM_MODEL = '@cf/zai-org/glm-5.3-flash';
 const TIMEOUT_MS = 20_000;
 /** Room for the answer and for models that think first. */
 const MAX_TOKENS = 4000;
@@ -51,16 +53,14 @@ export function touchModels(env: TouchEnv, fetcher: typeof fetch = fetch): Model
   ];
 
   const ai = env.AI;
-  if (ai) {
-    const id = env.TOUCH_WORKERS_MODEL || WORKERS_MODEL;
-    models.push({
-      id,
-      complete: async ({ system, user }) =>
-        answerText(
-          await withTimeout(ai.run(id, { messages: chat(system, user), max_tokens: MAX_TOKENS })),
-        ),
-    });
-  }
+  const workers = (id: string): Model => ({
+    id,
+    complete: async ({ system, user }) =>
+      answerText(
+        await withTimeout(ai!.run(id, { messages: chat(system, user), max_tokens: MAX_TOKENS })),
+      ),
+  });
+  if (ai) models.push(workers(env.TOUCH_WORKERS_MODEL || WORKERS_MODEL));
 
   if (env.GROQ_API_KEY) {
     const key = env.GROQ_API_KEY;
@@ -104,6 +104,8 @@ export function touchModels(env: TouchEnv, fetcher: typeof fetch = fetch): Model
         return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
       },
     });
+  } else if (ai) {
+    models.push(workers(GLM_MODEL));
   }
 
   return models;

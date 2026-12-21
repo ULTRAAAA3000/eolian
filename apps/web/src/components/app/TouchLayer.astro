@@ -1,0 +1,348 @@
+---
+/**
+ * Eolian Touch in Design mode: the `layer` goes inside the canvas (over the page), the `dock`
+ * under it. Behaviour in scripts/touch.ts.
+ */
+interface Props {
+  part: 'layer' | 'dock';
+}
+const { part } = Astro.props;
+---
+
+{part === 'layer' && (
+  <div class="touch" data-touch hidden>
+    <div class="touch-box" data-touch-box hidden>
+      <span class="touch-name" data-touch-name></span>
+      <button
+        type="button"
+        class="touch-grip g-size"
+        data-grip="size"
+        aria-label="Drag to resize text"
+      ></button>
+      <button
+        type="button"
+        class="touch-grip g-width"
+        data-grip="width"
+        aria-label="Drag to change width"
+      ></button>
+      <button
+        type="button"
+        class="touch-grip g-space"
+        data-grip="space"
+        aria-label="Drag to change spacing"
+      ></button>
+    </div>
+    <p class="touch-hint" data-touch-hint>
+      Tap anything to shape it
+    </p>
+    <p class="touch-note" data-touch-note role="status" hidden></p>
+  </div>
+)}
+
+{part === 'dock' && (
+  <div class="touch-dock" data-touch-dock hidden>
+    <div class="touch-row touch-top">
+      <div class="touch-crumbs" data-touch-crumbs></div>
+      <button type="button" class="touch-pill" data-touch-scope hidden></button>
+      <button type="button" class="touch-pill" data-touch-undo disabled>
+        Undo
+      </button>
+    </div>
+    <div class="touch-row">
+      <span class="touch-group">
+        <button type="button" data-do="size-down" aria-label="Smaller text">
+          A−
+        </button>
+        <button type="button" data-do="size-up" aria-label="Bigger text">
+          A+
+        </button>
+      </span>
+      <span class="touch-group">
+        <button type="button" data-do="space-down" aria-label="Less space">
+          Tighter
+        </button>
+        <button type="button" data-do="space-up" aria-label="More space">
+          Airier
+        </button>
+      </span>
+      <span class="touch-group">
+        <button type="button" data-do="align">
+          Align
+        </button>
+        <button type="button" data-do="round">
+          Corners
+        </button>
+      </span>
+      <span class="touch-group">
+        <button type="button" data-paint="color" aria-pressed="false">
+          Ink
+        </button>
+        <button type="button" data-paint="background-color" aria-pressed="false">
+          Fill
+        </button>
+      </span>
+      <span class="touch-group">
+        <button type="button" data-do="up" aria-label="Move up">
+          ↑
+        </button>
+        <button type="button" data-do="down" aria-label="Move down">
+          ↓
+        </button>
+      </span>
+    </div>
+    <div class="touch-row touch-swatches" data-touch-swatches hidden></div>
+    <form class="touch-ask" data-touch-ask>
+      <input
+        maxlength="500"
+        placeholder="Or just say it: “make this feel calmer”"
+        aria-label="Ask for a change"
+      />
+      <button aria-label="Send">Ask</button>
+    </form>
+  </div>
+)}
+
+<style is:global>
+  .app .touch {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 2;
+  }
+  .app .touch[hidden],
+  .app .touch [hidden],
+  .app .touch-dock[hidden],
+  .app .touch-dock [hidden] {
+    display: none;
+  }
+  .app .touch-box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 2px solid #00a6ff;
+    border-radius: 6px;
+    box-shadow:
+      0 0 0 4px rgb(0 166 255 / 0.18),
+      0 0 32px rgb(0 166 255 / 0.35);
+    transition:
+      transform 0.18s cubic-bezier(0.2, 0.9, 0.2, 1),
+      width 0.18s cubic-bezier(0.2, 0.9, 0.2, 1),
+      height 0.18s cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  .app .touch[data-busy] .touch-box {
+    animation: touch-breathe 1s ease-in-out infinite;
+  }
+  @keyframes touch-breathe {
+    50% {
+      box-shadow:
+        0 0 0 10px rgb(124 92 255 / 0.22),
+        0 0 60px rgb(124 92 255 / 0.55);
+      border-color: #7c5cff;
+    }
+  }
+  .app .touch-name {
+    position: absolute;
+    left: -2px;
+    bottom: calc(100% + 6px);
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    background: #0b1224;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .app .touch-grip {
+    position: absolute;
+    pointer-events: auto;
+    touch-action: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    display: grid;
+    place-items: center;
+    background: none;
+    border: 0;
+  }
+  .app .touch-grip::after {
+    content: '';
+    width: 1rem;
+    height: 1rem;
+    border-radius: 999px;
+    background: #fff;
+    border: 3px solid #00a6ff;
+    box-shadow: 0 2px 8px rgb(11 18 36 / 0.35);
+  }
+  .app .g-size {
+    right: -1.375rem;
+    bottom: -1.375rem;
+    cursor: nwse-resize;
+  }
+  .app .g-width {
+    right: -1.375rem;
+    top: calc(50% - 1.375rem);
+    cursor: ew-resize;
+  }
+  .app .g-width::after {
+    width: 0.75rem;
+    height: 1.75rem;
+  }
+  .app .g-space {
+    bottom: -1.375rem;
+    left: calc(50% - 1.375rem);
+    cursor: ns-resize;
+  }
+  .app .g-space::after {
+    width: 1.75rem;
+    height: 0.75rem;
+  }
+  .app .touch-hint,
+  .app .touch-note {
+    position: absolute;
+    left: 50%;
+    top: 0.75rem;
+    translate: -50% 0;
+    padding: 0.45rem 0.9rem;
+    border-radius: 999px;
+    background: rgb(11 18 36 / 0.9);
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    max-width: 92%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app .touch-note {
+    top: auto;
+    bottom: 0.75rem;
+  }
+  .app .touch-note[data-tone='bad'] {
+    background: #a4332a;
+  }
+
+  /* The dock: dark glass, one thumb away. */
+  .app .touch-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-self: center;
+    width: min(100%, 46rem);
+    padding: 0.625rem;
+    border-radius: 22px;
+    background: #0b1224;
+    color: #fff;
+    box-shadow:
+      0 24px 60px rgb(11 18 36 / 0.35),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
+    animation: touch-rise 0.28s cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  @keyframes touch-rise {
+    from {
+      opacity: 0;
+      translate: 0 12px;
+    }
+  }
+  .app .touch-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.375rem;
+  }
+  .app .touch-top {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .app .touch-crumbs {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+  }
+  .app .touch-crumbs button {
+    min-height: 2rem;
+    padding: 0 0.5rem;
+    color: #8b97b3;
+    white-space: nowrap;
+  }
+  .app .touch-crumbs button + button::before {
+    content: '›';
+    margin-right: 0.75rem;
+    opacity: 0.6;
+  }
+  .app .touch-crumbs button[aria-current='true'] {
+    color: #fff;
+    font-weight: 600;
+  }
+  .app .touch-group {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.07);
+  }
+  .app .touch-group button,
+  .app .touch-pill {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0 0.75rem;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.8125rem;
+    color: #fff;
+  }
+  .app .touch-pill {
+    min-height: 2rem;
+    background: rgb(255 255 255 / 0.1);
+    white-space: nowrap;
+  }
+  .app .touch-group button:hover:not(:disabled),
+  .app .touch-group button[aria-pressed='true'] {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .app .touch-dock button:active:not(:disabled) {
+    scale: 0.94;
+  }
+  .app .touch-dock button:disabled {
+    opacity: 0.35;
+  }
+  .app .touch-swatches button {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 999px;
+    border: 2px solid rgb(255 255 255 / 0.35);
+  }
+  .app .touch-ask {
+    display: flex;
+    gap: 0.375rem;
+    padding: 2px;
+    border-radius: 16px;
+    background: linear-gradient(100deg, #00a6ff, #7c5cff);
+  }
+  .app .touch-ask input {
+    flex: 1;
+    min-width: 0;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 14px;
+    background: #0b1224;
+    color: #fff;
+    padding: 0 0.875rem;
+    /* 16px keeps iPad Safari from zooming into the field. */
+    font-size: 1rem;
+  }
+  .app .touch-ask button {
+    padding: 0 1rem;
+    color: #fff;
+    font-weight: 700;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .app .touch-box,
+    .app .touch-dock,
+    .app .touch[data-busy] .touch-box {
+      animation: none;
+      transition: none;
+    }
+  }
+</style>
