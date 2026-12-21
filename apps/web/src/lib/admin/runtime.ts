@@ -9,5 +9,5 @@ export async function getAdminDeps(): Promise<AdminDeps | null> {
   if (!config) return null;
   const cms = await getCms();
   if (!cms) return null;
-  return { core: cms.core, config, origin: cms.origin };
+  return { core: cms.core, config, origin: cms.origin, mailer: cms.mailer };
 }

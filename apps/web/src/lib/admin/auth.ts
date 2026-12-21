@@ -1,3 +1,4 @@
+import type { Mailer } from '../waitlist/mailer';
 import type { AdminSession, Core } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from '../auth/cookies';
 import { safeEqual } from '../waitlist/tokens';
@@ -15,6 +16,8 @@ export interface AdminDeps {
   config: AdminConfig;
   /** Public origin, e.g. https://eolian.app. */
   origin: string;
+  /** Used to tell an owner that their site was switched off. Unset: no notice is sent. */
+  mailer?: Mailer;
   fetch?: typeof fetch;
   now?: () => number;
 }

@@ -74,14 +74,14 @@ describe('admin directory', () => {
     const claimed = await publishedSite(core, a.id);
     const anon = await core.createSite({ name: 'Anon' });
     for (const s of [claimed, anon]) {
-      await core.admin.setSiteSuspended(s.id, true);
+      await core.moderation.takeDown(s.id, 'test reason');
       expect((await core.getSite(s.id)).status).toBe('suspended');
-      await expect(core.admin.setSiteSuspended(s.id, true)).rejects.toThrow();
+      await expect(core.moderation.takeDown(s.id, 'test reason')).rejects.toThrow();
     }
     const token = await core.issueSiteToken(claimed.id);
     expect(await core.siteForToken(token)).toBeNull();
-    await core.admin.setSiteSuspended(claimed.id, false);
-    await core.admin.setSiteSuspended(anon.id, false);
+    await core.moderation.restore(claimed.id);
+    await core.moderation.restore(anon.id);
     expect((await core.getSite(claimed.id)).status).toBe('claimed');
     expect((await core.getSite(anon.id)).status).toBe('anonymous');
   });
