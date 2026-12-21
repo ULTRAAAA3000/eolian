@@ -349,7 +349,43 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    id: 14,
+    id: 13,
+    name: 'moderation',
+    statements: [
+      // Reports from the public (docs/moderation.md). No foreign key: a report outlives its site.
+      `CREATE TABLE abuse_reports (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        site_slug TEXT NOT NULL,
+        category TEXT NOT NULL,
+        details TEXT NOT NULL,
+        reporter_email TEXT,
+        page_url TEXT,
+        ip_hash TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','actioned','dismissed')),
+        resolved_at INTEGER
+      )`,
+      `CREATE INDEX abuse_reports_status ON abuse_reports (status, created_at)`,
+      `CREATE INDEX abuse_reports_site ON abuse_reports (site_id)`,
+      // Automatic review queue: at most one entry per site, about its live version.
+      `CREATE TABLE abuse_flags (
+        site_id TEXT PRIMARY KEY,
+        commit_id TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        signals TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','cleared','actioned')),
+        reviewed_at INTEGER
+      )`,
+      `ALTER TABLE commits ADD COLUMN abuse_scanned_at INTEGER`,
+      `CREATE INDEX commits_abuse_unscanned ON commits (created_at) WHERE abuse_scanned_at IS NULL`,
+      `ALTER TABLE sites ADD COLUMN suspended_reason TEXT`,
+      `ALTER TABLE sites ADD COLUMN suspended_at INTEGER`,
+    ],
+  },
+  {
+    id: 15,
     name: 'site_token_expiry',
     // Upload keys handed to agents work for an hour; NULL = no expiry, as before.
     statements: [`ALTER TABLE site_tokens ADD COLUMN expires_at INTEGER`],

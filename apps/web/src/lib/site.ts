@@ -40,6 +40,7 @@ export const FOOTER_GROUPS = [
     links: [
       { href: '/privacy', label: 'Privacy' },
       { href: '/terms', label: 'Terms' },
+      { href: '/report', label: 'Report abuse' },
     ],
   },
 ] as const;

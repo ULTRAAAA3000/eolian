@@ -1,5 +1,6 @@
 import {
   CoreError,
+  DEFAULT_LIMITS,
   MAX_UPLOAD_BYTES,
   NeedsBuildError,
   hasBlockers,
@@ -81,6 +82,8 @@ export async function importWebsite(input: ImportInput): Promise<Imported> {
         size: f.content.length,
         bytes: async () => f.content,
       })),
+      DEFAULT_LIMITS,
+      { anonymous: !input.accountId },
     );
     if (hasBlockers(findings)) {
       throw new CoreError('blocked', 'The site did not pass the publish checks.', findings);

@@ -218,14 +218,16 @@ export function createAccounts(
   }
 
   /** Names of the account's sites that were switched off by moderation (hidden everywhere else). */
-  async function suspendedSitesOf(accountId: string): Promise<{ id: string; name: string }[]> {
+  async function suspendedSitesOf(
+    accountId: string,
+  ): Promise<{ id: string; name: string; reason: string | null }[]> {
     return (
       await db
         .prepare(
-          `SELECT id, name FROM sites WHERE account_id = ? AND status = 'suspended' ORDER BY name LIMIT 50`,
+          `SELECT id, name, suspended_reason AS reason FROM sites WHERE account_id = ? AND status = 'suspended' ORDER BY name LIMIT 50`,
         )
         .bind(accountId)
-        .all<{ id: string; name: string }>()
+        .all<{ id: string; name: string; reason: string | null }>()
     ).results;
   }
 

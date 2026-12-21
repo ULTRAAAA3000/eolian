@@ -1,5 +1,6 @@
 import { isCollectionPath, validateCollection } from '../collections';
 import { extensionOf } from '../paths';
+import { analyzeAbuse, type AbuseContext } from './abuse';
 
 /** Publish checks (TZ section 8.2). Deterministic, no network, no AI. */
 
@@ -198,6 +199,7 @@ const isMinified = (text: string) => text.split('\n').some((line) => line.length
 export async function runChecks(
   files: CheckFile[],
   limits: Limits = DEFAULT_LIMITS,
+  abuse: AbuseContext = {},
 ): Promise<Finding[]> {
   const out: Finding[] = [];
   const paths = new Set(files.map((f) => f.path));
@@ -317,6 +319,23 @@ export async function runChecks(
         fix: 'Use relative paths or the production URL.',
       });
     }
+  }
+
+  // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
+  const { blockers } = await analyzeAbuse(files, abuse);
+  for (const b of blockers) {
+    const claimFirst = b.code === 'password_field' || b.code === 'card_field';
+    out.push({
+      code: 'C-011',
+      level: 'block',
+      path: b.path,
+      message: claimFirst
+        ? `${b.detail} Unclaimed sites cannot ask visitors for passwords or card data.`
+        : b.detail,
+      fix: claimFirst
+        ? 'Remove the field, or have the owner claim the site first (site_claim_link).'
+        : 'Remove it. Sites must not collect secrets or imitate another company.',
+    });
   }
   return out;
 }

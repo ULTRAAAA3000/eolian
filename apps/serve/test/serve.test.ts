@@ -138,6 +138,7 @@ describe('serve worker', () => {
     expect(r.purged).toBe(0);
     const jobs = await core.admin.listJobs();
     expect(jobs.map((j) => j.job).sort()).toEqual([
+      'abuse_scan',
       'collect_orphan_blobs',
       'live_check',
       'purge_auth_data',

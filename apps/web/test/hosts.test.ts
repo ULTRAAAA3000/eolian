@@ -93,6 +93,8 @@ describe('host split', () => {
     expect(internalDashPath('/sites/abc/export.tar')).toBe('/dashboard/abc/export.tar');
     expect(internalDashPath('/extensions')).toBe('/dashboard/extensions');
     expect(internalDashPath('/signin')).toBeNull();
+    expect(internalDashPath('/account')).toBe('/dashboard/account');
+    expect(publicDashPath('/dashboard/account?pw=changed')).toBe('/account?pw=changed');
     expect(publicDashPath('/dashboard?revoked=1')).toBe('/?revoked=1');
     expect(publicDashPath('/dashboard#account')).toBe('/#account');
     expect(publicDashPath('/dashboardx')).toBe('/dashboardx');
