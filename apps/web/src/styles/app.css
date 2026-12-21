@@ -284,3 +284,109 @@ body:has(> .app) {
     transform: none;
   }
 }
+
+/* Dashboard overview: hero band, stats, richer cards. */
+.app .dash-hero {
+  border-bottom: 1px solid var(--color-rule);
+  background:
+    radial-gradient(
+      60rem 18rem at 100% 0%,
+      color-mix(in srgb, #00a6ff 11%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(var(--color-paper-deep), var(--color-paper));
+}
+.app .stat-row {
+  display: flex;
+  gap: 0.75rem;
+}
+.app .stat {
+  min-width: 5.5rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-card) 80%, transparent);
+}
+.app .stat dt {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.app .stat dd {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.app .site-thumb {
+  position: relative;
+  overflow: hidden;
+}
+.app .site-thumb-mark {
+  position: absolute;
+  right: -0.75rem;
+  bottom: -1.5rem;
+  width: 7.5rem;
+  fill: #00a6ff;
+  opacity: 0.16;
+  transform: rotate(-8deg);
+}
+.app .site-thumb-initial {
+  position: relative;
+}
+.app .chip .dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--color-ink-soft);
+}
+.app .chip.ok .dot {
+  background: #1f9d62;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #1f9d62 25%, transparent);
+}
+.app .connect-card {
+  position: relative;
+  overflow: hidden;
+  padding: 1.25rem;
+  border-radius: 16px;
+  background: radial-gradient(circle at 100% 0%, #0a2a45, #0d1424 60%);
+  color: #e8ecf5;
+}
+.app .connect-card .step {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.625rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, #00a6ff 25%, transparent);
+  color: #7fd0ff;
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.app .row-link {
+  transition: background 0.15s;
+}
+.app .row-link:hover {
+  background: var(--color-paper-deep);
+}
+.app .danger-zone > summary {
+  list-style: none;
+}
+.app .danger-zone > summary::after {
+  content: '+';
+  float: right;
+  color: var(--color-ink-soft);
+}
+.app .danger-zone[open] > summary::after {
+  content: '–';
+}
+@media (max-width: 480px) {
+  .app .stat-row {
+    width: 100%;
+  }
+  .app .stat {
+    flex: 1;
+    min-width: 0;
+  }
+}
