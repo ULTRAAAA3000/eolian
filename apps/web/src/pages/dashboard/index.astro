@@ -106,6 +106,20 @@ const fmt = (ms: number) =>
   signedIn
   tab="sites"
 >
+  <dl slot="hero" class="stat-row">
+    <div class="stat">
+      <dt>Sites</dt>
+      <dd>{sites.length}</dd>
+    </div>
+    <div class="stat">
+      <dt>Published</dt>
+      <dd>{live}</dd>
+    </div>
+    <div class="stat">
+      <dt>Agents</dt>
+      <dd>{grants.length}</dd>
+    </div>
+  </dl>
   <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
     <div class="min-w-0 space-y-6">
       {claimFailed && (
@@ -125,16 +139,27 @@ const fmt = (ms: number) =>
         <ul class="grid gap-5 sm:grid-cols-2">
           {sites.map((s) => (
             <li>
-              <a href={`/dashboard/${s.id}`} class="card block overflow-hidden">
+              <a href={`/dashboard/${s.id}`} class="card site-card block overflow-hidden">
                 <span class="site-thumb" aria-hidden="true">
+                  <svg class="site-thumb-mark" viewBox="0 0 64 64" fill="none">
+                    <path d="M6 24C8 12 26 7 58 5C52 15 36 21 16 24C11 25 8 25 6 24Z" />
+                    <path d="M14 31H42C30 36 22 38 16 44C12 48 14 54 20 58C10 55 6 46 10 40C12 36 14 33 14 31Z" />
+                    <path d="M60 44C58 54 46 61 32 61C28 61 24 60 20 58C36 58 52 54 60 44Z" />
+                  </svg>
                   <span class="site-thumb-initial">
                     {s.name.trim().charAt(0).toUpperCase() || 'E'}
                   </span>
                 </span>
-                <span class="flex items-center justify-between gap-3 p-4">
-                  <span class="min-w-0 truncate font-semibold">{s.name}</span>
-                  <span class:list={['chip', s.liveCommitId && 'ok']}>
-                    {s.liveCommitId ? 'Live' : 'Draft'}
+                <span class="block p-4">
+                  <span class="flex items-center justify-between gap-3">
+                    <span class="min-w-0 truncate font-semibold">{s.name}</span>
+                    <span class:list={['chip', s.liveCommitId && 'ok']}>
+                      <span class="dot" aria-hidden="true" />
+                      {s.liveCommitId ? 'Live' : 'Draft'}
+                    </span>
+                  </span>
+                  <span class="mt-1 block truncate text-xs text-ink-soft">
+                    {s.slug} · created {fmt(s.createdAt)}
                   </span>
                 </span>
               </a>
@@ -204,8 +229,8 @@ const fmt = (ms: number) =>
           </form>
         )}
       </section>
-      <section class="card p-6">
-        <h2 class="display">Delete account</h2>
+      <details class="card danger-zone p-6" open={deleteConfirm}>
+        <summary class="display cursor-pointer select-none">Delete account</summary>
         <p class="mt-4 max-w-[60ch] text-ink-soft">
           This permanently deletes your account, all your sites with every version, form messages,
           domains and agent access. It cannot be undone. Download your sites first if you want a
@@ -226,24 +251,35 @@ const fmt = (ms: number) =>
             Delete everything
           </button>
         </form>
-      </section>
+      </details>
     </div>
 
     <aside class="min-w-0 space-y-5">
-      <section class="rounded-2xl bg-[#0d1424] p-5 text-[#e8ecf5]">
+      <section class="connect-card on-dark">
         <h2 class="display">Connect an agent</h2>
         <p class="mt-2 text-[#a9b4c9]">
-          Paste this address into Claude, ChatGPT or Cursor to let it work on your sites.
+          Paste this address into Claude, ChatGPT or Cursor and ask it to build or edit a site.
         </p>
         <code class="mt-4 block break-all rounded-[10px] border border-[#2c3857] bg-[#16213a] px-3 py-3 font-mono text-xs text-[#7fd0ff]">
           {deps.origin}/mcp/account
         </code>
+        <ol class="mt-4 space-y-1.5 text-[0.8125rem] text-[#a9b4c9]">
+          <li>
+            <span class="step">1</span>Add it as a connector
+          </li>
+          <li>
+            <span class="step">2</span>Approve access here
+          </li>
+          <li>
+            <span class="step">3</span>Ask for your site
+          </li>
+        </ol>
       </section>
 
       <section class="card overflow-hidden">
         <h2 class="display px-5 py-4">Recent activity</h2>
         {activity.map((c) => (
-          <a href={`/dashboard/${c.site.id}`} class="row">
+          <a href={`/dashboard/${c.site.id}`} class="row row-link">
             <span class="min-w-0">
               <span class="block break-words font-medium">{c.message}</span>
               <span class="text-xs text-ink-soft">
