@@ -12,10 +12,7 @@ const rows = await deps.core.admin.listAllDomains(
 ---
 
 <Admin title="Domains" active="domains" csrf={ctx.csrf}>
-  <p class="eyebrow">Customers' own domains</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Do<em>mains.</em>
-  </h1>
+  <h1 class="display">Domains.</h1>
   <nav class="mt-6 flex gap-2 text-sm" aria-label="Filter">
     {['', 'pending', 'active', 'failed'].map((s) => (
       <a

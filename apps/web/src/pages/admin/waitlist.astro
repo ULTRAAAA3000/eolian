@@ -52,10 +52,7 @@ const state = (r: { status: string; confirmSentAt: number | null }) =>
 ---
 
 <Admin title="Waitlist" active="waitlist" csrf={ctx.csrf}>
-  <p class="eyebrow">Early-access signups</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Wait<em>list.</em>
-  </h1>
+  <h1 class="display">Waitlist.</h1>
 
   {!wl || !overview || !list ? (
     <p class="mt-6 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
@@ -95,7 +92,7 @@ const state = (r: { status: string; confirmSentAt: number | null }) =>
 
       <section class="mt-6 grid gap-3 md:grid-cols-2" aria-label="Activity">
         <Bars label="Signups" data={overview.perDay} />
-        <div class="border border-rule bg-white/40 p-4">
+        <div class="border border-rule bg-card p-4">
           <p class="eyebrow">Where signups come from</p>
           <ul class="mt-3 space-y-1 font-mono text-xs">
             {overview.bySource.length === 0 && <li class="text-ink-soft">No signups yet.</li>}
@@ -110,13 +107,8 @@ const state = (r: { status: string; confirmSentAt: number | null }) =>
       </section>
 
       <form method="get" class="mt-8 flex max-w-xl flex-wrap gap-2">
-        <input
-          name="q"
-          value={q}
-          placeholder="Search email"
-          class="min-w-0 flex-1 border border-ink bg-white/60 px-3 py-2 text-sm"
-        />
-        <select name="status" class="border border-ink bg-white/60 px-3 py-2 text-sm">
+        <input name="q" value={q} placeholder="Search email" class="min-w-0 flex-1 flex-1" />
+        <select name="status" class="flex-1">
           <option value="">Any status</option>
           {['confirmed', 'pending', 'unsubscribed'].map((s) => (
             <option value={s} selected={s === status}>

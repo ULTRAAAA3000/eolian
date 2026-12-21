@@ -14,19 +14,16 @@ const page = (o: number) =>
 ---
 
 <Admin title="Sites" active="sites" csrf={ctx.csrf}>
-  <p class="eyebrow">Everything published or in progress</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Si<em>tes.</em>
-  </h1>
+  <h1 class="display">Sites.</h1>
 
   <form method="get" class="mt-6 flex max-w-xl flex-wrap gap-2">
     <input
       name="q"
       value={q}
       placeholder="Name, slug, owner email or site id"
-      class="min-w-0 flex-1 border border-ink bg-white/60 px-3 py-2 text-sm"
+      class="min-w-0 flex-1 flex-1"
     />
-    <select name="status" class="border border-ink bg-white/60 px-3 py-2 text-sm">
+    <select name="status" class="flex-1">
       <option value="">Any status</option>
       {['claimed', 'anonymous', 'suspended'].map((s) => (
         <option value={s} selected={s === status}>

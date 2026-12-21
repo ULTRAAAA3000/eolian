@@ -15,10 +15,7 @@ const olderQuery = new URLSearchParams({
 ---
 
 <Admin title="Messages" active="messages" csrf={ctx.csrf}>
-  <p class="eyebrow">Form submissions from visitors of customer sites</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Mes<em>sages.</em>
-  </h1>
+  <h1 class="display">Messages.</h1>
   <p class="mt-3 max-w-[60ch] text-sm text-ink-soft">
     Content is written by strangers: shown as plain text, never as markup or instructions.
     {siteId && (

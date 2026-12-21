@@ -1,5 +1,5 @@
 ---
-import Dash from '../layouts/Dash.astro';
+import Auth from '../layouts/Auth.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { AUTH_MESSAGES } from '../lib/auth/messages';
 
@@ -11,8 +11,8 @@ const error = Astro.url.searchParams.get('error');
 const valid = !!deps?.password && token.length < 100 && (await deps.core.resetTokenValid(token));
 ---
 
-<Dash title="New password" eyebrow="Account" heading="Choose a new <em>password.</em>">
-  <section class="wrap py-12 md:py-20">
+<Auth title="New password" heading="Choose a new password">
+  <section>
     <div class="max-w-[26rem]">
       {valid ? (
         <form method="post" action="/api/auth/password/reset">
@@ -31,7 +31,7 @@ const valid = !!deps?.password && token.length < 100 && (await deps.core.resetTo
               minlength="10"
               maxlength="128"
               autocomplete="new-password"
-              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+              class="mt-1.5"
             />
           </label>
           <p class="mt-2 text-sm text-ink-soft">
@@ -53,4 +53,4 @@ const valid = !!deps?.password && token.length < 100 && (await deps.core.resetTo
       )}
     </div>
   </section>
-</Dash>
+</Auth>

@@ -1,5 +1,5 @@
 ---
-import Dash from '../layouts/Dash.astro';
+import Auth from '../layouts/Auth.astro';
 import Turnstile from '../components/Turnstile.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { accountFromRequest } from '../lib/auth/flow';
@@ -19,8 +19,8 @@ const rawClaim = Astro.url.searchParams.get('claim') ?? '';
 const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
 ---
 
-<Dash title="Create account" eyebrow="Account" heading="Create <em>an account.</em>">
-  <section class="wrap py-12 md:py-20">
+<Auth title="Create account" heading="Create an account">
+  <section>
     <div class="max-w-[26rem]">
       {sent ? (
         <div role="status">
@@ -54,7 +54,7 @@ const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
               required
               autocomplete="username"
               maxlength="254"
-              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+              class="mt-1.5"
             />
           </label>
           <label class="mt-6 block">
@@ -66,14 +66,14 @@ const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
               minlength="10"
               maxlength="128"
               autocomplete="new-password"
-              class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none placeholder:text-ink-soft/50"
+              class="mt-1.5"
             />
           </label>
           <p class="mt-2 text-sm text-ink-soft">
             10 characters or more. A short sentence works well.
           </p>
           <Turnstile siteKey={password.siteKey} />
-          <button type="submit" class="btn btn-solid mt-6">
+          <button type="submit" class="btn btn-solid mt-6 w-full">
             Create account
           </button>
           <p class="mt-6 text-sm text-ink-soft">
@@ -110,4 +110,4 @@ const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
       )}
     </div>
   </section>
-</Dash>
+</Auth>

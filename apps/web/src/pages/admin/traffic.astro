@@ -30,10 +30,7 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 ---
 
 <Admin title="Traffic & SEO" active="traffic" csrf={ctx.csrf}>
-  <p class="eyebrow">Google Search Console and Cloudflare, read only</p>
-  <h1 class="display mt-3 text-5xl md:text-6xl">
-    Traffic <em>&amp; SEO.</em>
-  </h1>
+  <h1 class="display">Traffic &amp; SEO.</h1>
 
   <nav class="mt-6 flex flex-wrap gap-2" aria-label="Range">
     {[7, 14, 28, 90].map((d) => (
@@ -175,7 +172,7 @@ const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
       </section>
       <section class="mt-4 grid gap-3 md:grid-cols-2">
         <Bars label="Requests per day" data={c.data!.perDay} />
-        <div class="border border-rule bg-white/40 p-4">
+        <div class="border border-rule bg-card p-4">
           <p class="eyebrow">Top countries</p>
           <ul class="mt-3 space-y-1 font-mono text-xs">
             {c.data!.countries.map((x) => (

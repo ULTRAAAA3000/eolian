@@ -49,18 +49,17 @@ const notice = Astro.url.searchParams.get('connected')
   : Astro.url.searchParams.get('disconnected')
     ? `${def.name} is disconnected. The key was deleted from Eolian.`
     : null;
-const input =
-  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none';
+const input = 'mt-1.5';
 ---
 
 <Dash
   title={def.name}
   eyebrow={account.email}
-  heading={`<em>${def.name}</em> extension.`}
+  heading={`${def.name} extension.`}
   signedIn
   tab="extensions"
 >
-  <section class="wrap py-10 md:py-16">
+  <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
     <a href="/dashboard/extensions" class="eyebrow hover:text-ink">
       ← All extensions
     </a>

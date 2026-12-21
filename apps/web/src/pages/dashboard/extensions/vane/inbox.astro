@@ -125,7 +125,7 @@ const link = 'font-mono text-xs uppercase tracking-[0.12em] underline';
       </p>
     )}
 
-    <ul class="mt-6 border-t border-ink">
+    <ul class="mt-6 card overflow-hidden px-5">
       {items.map((it) => (
         <li class="border-b border-rule py-5">
           <p class="font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
@@ -167,13 +167,7 @@ const link = 'font-mono text-xs uppercase tracking-[0.12em] underline';
               <input type="hidden" name="action" value="reply" />
               <label class="min-w-0 flex-1 basis-60">
                 <span class="eyebrow">Reply</span>
-                <input
-                  name="text"
-                  required
-                  maxlength="500"
-                  autocomplete="off"
-                  class="mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-lg outline-none"
-                />
+                <input name="text" required maxlength="500" autocomplete="off" class="mt-1.5" />
               </label>
               <button type="submit" class="btn btn-solid min-h-12">
                 Send

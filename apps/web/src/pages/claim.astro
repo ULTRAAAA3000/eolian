@@ -1,5 +1,5 @@
 ---
-import Dash from '../layouts/Dash.astro';
+import Auth from '../layouts/Auth.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 
 export const prerender = false;
@@ -12,12 +12,8 @@ const left = site?.expiresAt
   : null;
 ---
 
-<Dash
-  title="Claim your site"
-  eyebrow="Claim"
-  heading={site ? 'Make this site <em>yours.</em>' : 'This link <em>did not work.</em>'}
->
-  <section class="wrap py-12 md:py-20">
+<Auth title="Claim your site" heading={site ? 'Make this site yours' : 'This link did not work'}>
+  <section>
     {site ? (
       <div class="max-w-[56ch]">
         <p class="text-lg leading-snug">
@@ -41,7 +37,7 @@ const left = site?.expiresAt
           </a>
           <a
             href={`/signin?claim=${encodeURIComponent(code)}`}
-            class="ml-4 text-sm underline underline-offset-2"
+            class="mt-4 block text-sm underline underline-offset-2"
           >
             or use email and password
           </a>
@@ -63,4 +59,4 @@ const left = site?.expiresAt
       </div>
     )}
   </section>
-</Dash>
+</Auth>

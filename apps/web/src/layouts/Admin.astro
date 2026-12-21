@@ -1,5 +1,7 @@
 ---
 import Base from './Base.astro';
+import Logo from '../components/app/Logo.astro';
+import ThemeToggle from '../components/app/ThemeToggle.astro';
 
 interface Props {
   title: string;
@@ -10,64 +12,81 @@ interface Props {
 const { title, active = '', csrf } = Astro.props;
 const ok = Astro.url.searchParams.get('ok');
 const err = Astro.url.searchParams.get('err');
-const nav = [
-  { id: 'overview', href: '/admin', label: 'Overview' },
-  { id: 'metrics', href: '/admin/metrics', label: 'Metrics' },
-  { id: 'traffic', href: '/admin/traffic', label: 'Traffic & SEO' },
-  { id: 'users', href: '/admin/users', label: 'Users' },
-  { id: 'sites', href: '/admin/sites', label: 'Sites' },
-  { id: 'messages', href: '/admin/messages', label: 'Messages' },
-  { id: 'domains', href: '/admin/domains', label: 'Domains' },
-  { id: 'waitlist', href: '/admin/waitlist', label: 'Waitlist' },
-  { id: 'doctor', href: '/admin/doctor', label: 'Site Doctor' },
-  { id: 'agents', href: '/admin/agents', label: 'Agents (MCP)' },
-  { id: 'system', href: '/admin/system', label: 'System' },
-  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
-  { id: 'security', href: '/admin/security', label: 'Security' },
+const groups = [
+  {
+    title: 'Overview',
+    items: [
+      { id: 'overview', href: '/admin', label: 'Overview' },
+      { id: 'metrics', href: '/admin/metrics', label: 'Metrics' },
+      { id: 'traffic', href: '/admin/traffic', label: 'Traffic & SEO' },
+    ],
+  },
+  {
+    title: 'People',
+    items: [
+      { id: 'users', href: '/admin/users', label: 'Users' },
+      { id: 'sites', href: '/admin/sites', label: 'Sites' },
+      { id: 'messages', href: '/admin/messages', label: 'Messages' },
+      { id: 'waitlist', href: '/admin/waitlist', label: 'Waitlist' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { id: 'domains', href: '/admin/domains', label: 'Domains' },
+      { id: 'doctor', href: '/admin/doctor', label: 'Site Doctor' },
+      { id: 'agents', href: '/admin/agents', label: 'Agents (MCP)' },
+      { id: 'system', href: '/admin/system', label: 'System' },
+    ],
+  },
+  {
+    title: 'Safety',
+    items: [
+      { id: 'audit', href: '/admin/audit', label: 'Audit log' },
+      { id: 'security', href: '/admin/security', label: 'Security' },
+    ],
+  },
 ];
 ---
 
 <Base title={`${title} — Eolian admin`} description="Eolian owner admin" noindex>
-  <div class="min-h-screen bg-paper md:grid md:grid-cols-[14rem_1fr]">
+  <div class:list={['app', csrf !== undefined && 'md:grid md:grid-cols-[15.5rem_1fr]']}>
     {csrf !== undefined && (
-      <aside class="on-dark bg-night text-paper md:sticky md:top-0 md:h-screen">
-        <div class="flex items-center justify-between gap-4 px-5 py-4 md:flex-col md:items-start md:gap-8 md:py-6">
-          <a href="/admin" class="flex items-center gap-2.5">
-            <img src="/logo-mark.svg" alt="" width="28" height="28" />
-            <span class="whitespace-nowrap font-mono text-xs uppercase tracking-[0.18em]">
-              Eolian · admin
-            </span>
-          </a>
-          <nav
-            aria-label="Admin"
-            class="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:w-full md:flex-col"
-          >
-            {nav.map((n) => (
-              <a
-                href={n.href}
-                aria-current={active === n.id ? 'page' : undefined}
-                class:list={[
-                  'whitespace-nowrap px-3 py-2 text-sm transition-colors hover:bg-white/10 md:w-full',
-                  active === n.id ? 'bg-white/10 text-brand' : 'text-night-soft',
-                ]}
-              >
-                {n.label}
-              </a>
-            ))}
-          </nav>
-          <form method="post" action="/admin/logout" class="hidden md:mt-auto md:block md:w-full">
-            <input type="hidden" name="_csrf" value={csrf} />
-            <button
-              type="submit"
-              class="btn w-full border-white/30 text-paper hover:bg-paper hover:text-night"
-            >
-              Sign out
-            </button>
-          </form>
-        </div>
+      <aside class="flex flex-col border-b border-rule bg-card px-3.5 py-5 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r">
+        <a href="/admin" class="px-2.5">
+          <Logo />
+          <span class="mt-1 block text-xs text-ink-soft">Owner admin</span>
+        </a>
+        <nav aria-label="Admin" class="mt-4 flex gap-1 overflow-x-auto md:block">
+          {groups.map((g) => (
+            <div class="flex gap-1 md:block">
+              <p class="hidden px-3 pb-1 pt-3 text-xs font-semibold text-ink-soft md:block">
+                {g.title}
+              </p>
+              {g.items.map((n) => (
+                <a
+                  href={n.href}
+                  class="nav-link md:flex"
+                  aria-current={active === n.id ? 'page' : undefined}
+                >
+                  {n.label}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <form method="post" action="/admin/logout" class="mt-auto hidden pt-4 md:block">
+          <input type="hidden" name="_csrf" value={csrf} />
+          <button type="submit" class="btn w-full">
+            Sign out
+          </button>
+        </form>
       </aside>
     )}
-    <main class="min-w-0 px-5 py-8 md:px-10 md:py-12">
+    <main class="min-w-0 px-5 py-8 md:px-10">
+      <div class="flex justify-end">
+        <ThemeToggle />
+      </div>
       {(ok || err) && (
         <p
           role={err ? 'alert' : 'status'}

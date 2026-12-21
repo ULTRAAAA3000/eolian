@@ -65,9 +65,9 @@ if (req && account && Astro.request.method === 'POST') {
 <Dash
   title="Connect an agent"
   eyebrow={account ? account.email : 'Connect'}
-  heading={fatal ? 'This request <em>cannot be used.</em>' : 'Allow <em>access?</em>'}
+  heading={fatal ? 'This request cannot be used.' : 'Allow access?'}
 >
-  <section class="wrap py-10 md:py-16">
+  <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
     {fatal || !req ? (
       <p role="alert" class="max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
         {fatal}

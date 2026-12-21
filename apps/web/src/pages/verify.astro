@@ -1,5 +1,5 @@
 ---
-import Dash from '../layouts/Dash.astro';
+import Auth from '../layouts/Auth.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { AUTH_MESSAGES } from '../lib/auth/messages';
 
@@ -12,8 +12,8 @@ const token = Astro.url.searchParams.get('token') ?? '';
 const error = Astro.url.searchParams.get('error');
 ---
 
-<Dash title="Confirm email" eyebrow="Account" heading="Confirm your <em>email.</em>">
-  <section class="wrap py-12 md:py-20">
+<Auth title="Confirm email" heading="Confirm your email">
+  <section>
     <div class="max-w-[26rem]">
       {error && (
         <p role="alert" class="mb-8 border border-warn px-4 py-3 text-sm text-warn">
@@ -37,4 +37,4 @@ const error = Astro.url.searchParams.get('error');
       )}
     </div>
   </section>
-</Dash>
+</Auth>

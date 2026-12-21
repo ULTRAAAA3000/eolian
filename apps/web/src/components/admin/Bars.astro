@@ -8,7 +8,7 @@ const max = Math.max(1, ...data.map((d) => d.count));
 const total = data.reduce((a, d) => a + d.count, 0);
 ---
 
-<figure class="border border-rule bg-white/40 p-4">
+<figure class="card p-5">
   <figcaption class="flex items-baseline justify-between gap-3">
     <span class="eyebrow">{label}</span>
     <span class="font-mono text-xs text-ink-soft">
@@ -22,7 +22,7 @@ const total = data.reduce((a, d) => a + d.count, 0);
   >
     {data.map((d) => (
       <div
-        class="min-h-px flex-1 bg-brand"
+        class="min-h-px flex-1 rounded-t bg-brand"
         style={`height:${Math.max(2, (d.count / max) * 100)}%;opacity:${d.count ? 1 : 0.25}`}
         title={`${d.day}: ${d.count}`}
       />

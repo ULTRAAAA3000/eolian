@@ -1,85 +1,65 @@
 ---
 import Base from './Base.astro';
-import Header from '../components/Header.astro';
-import Footer from '../components/Footer.astro';
-import { hostConfig } from '../lib/cms/runtime';
+import Logo from '../components/app/Logo.astro';
+import ThemeToggle from '../components/app/ThemeToggle.astro';
 
 interface Props {
   title: string;
   eyebrow: string;
   heading: string;
-  /** Show the sign-out button (signed-in pages). */
+  /** Show the account controls (signed-in pages). */
   signedIn?: boolean;
   /** Which dashboard tab is open (shown only when signed in). */
   tab?: 'sites' | 'extensions';
+  /** Line under the heading. */
+  intro?: string;
 }
-const { title, eyebrow, heading, signedIn, tab } = Astro.props;
+const { title, eyebrow, heading, signedIn, tab, intro } = Astro.props;
 const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
   { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
 ];
-// On the account origin the marketing links must point back to the main site.
-const cfg = hostConfig();
-const base = cfg.main !== cfg.dash && Astro.url.host === new URL(cfg.dash).host ? cfg.main : '';
 ---
 
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
-  <Header base={base} />
-  <main>
-    <section class="on-dark relative isolate overflow-hidden bg-night text-paper">
-      <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
-        <div class="absolute -right-32 -top-40 h-[28rem] w-[28rem] rounded-full bg-brand/20 blur-[110px]"></div>
-        <div class="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.045)_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"></div>
-        <img
-          src="/logo-mark.svg"
-          alt=""
-          width="512"
-          height="512"
-          class="hero-mark absolute -bottom-20 -right-12 w-[16rem] opacity-[0.13] md:right-10 md:w-[26rem]"
-        />
-      </div>
-      <div class="wrap flex flex-wrap items-end justify-between gap-6 pb-10 pt-10 md:pb-16 md:pt-16">
-        <div class="min-w-0">
-          <p class="eyebrow anim-rise !text-night-soft break-all">{eyebrow}</p>
-          <h1
-            class="display anim-rise mt-4 break-words text-[2.75rem] sm:text-[4rem] md:text-[5.5rem]"
-            style="--i:1"
-            set:html={heading}
-          />
-        </div>
+  <div class="app">
+    <header class="border-b border-rule bg-card">
+      <div class="mx-auto flex min-h-17 max-w-[77.5rem] flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3 md:px-8">
+        <a href={signedIn ? '/dashboard' : '/signin'} aria-label="Eolian home">
+          <Logo />
+        </a>
         {signedIn && (
-          <form method="post" action="/api/auth/signout">
-            <button
-              type="submit"
-              class="btn border-white/40 text-paper hover:bg-paper hover:text-night"
-            >
-              Sign out
-            </button>
-          </form>
+          <nav aria-label="Dashboard" class="flex gap-1">
+            {tabs.map((t) => (
+              <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
+                {t.label}
+              </a>
+            ))}
+          </nav>
         )}
-      </div>
-    </section>
-    {signedIn && tab && (
-      <nav aria-label="Dashboard" class="border-b border-rule bg-paper">
-        <div class="wrap flex gap-6 overflow-x-auto">
-          {tabs.map((t) => (
-            <a
-              href={t.href}
-              aria-current={t.id === tab ? 'page' : undefined}
-              class:list={[
-                'inline-flex min-h-12 items-center border-b-2 font-mono text-xs uppercase tracking-[0.14em]',
-                t.id === tab
-                  ? 'border-ink text-ink'
-                  : 'border-transparent text-ink-soft hover:text-ink',
-              ]}
-            >
-              {t.label}
-            </a>
-          ))}
+        <div class="ml-auto flex items-center gap-3">
+          <ThemeToggle />
+          {signedIn && (
+            <Fragment>
+              <a href="/dashboard#account" class="btn">
+                Account
+              </a>
+              <form method="post" action="/api/auth/signout">
+                <button type="submit" class="btn">
+                  Sign out
+                </button>
+              </form>
+            </Fragment>
+          )}
         </div>
-      </nav>
-    )}
-    <slot />
-  </main>
-  <Footer base={base} />
+      </div>
+    </header>
+    <main>
+      <div class="mx-auto max-w-[77.5rem] px-5 pt-9 md:px-8">
+        <h1 class="display break-words" set:html={heading} />
+        <p class="mt-1 break-words text-[0.9375rem] text-ink-soft">{intro ?? eyebrow}</p>
+      </div>
+      <slot />
+    </main>
+  </div>
 </Base>
