@@ -1,0 +1,48 @@
+# Copy to apps/web/.dev.vars for local work (that file is git-ignored).
+# In production the same names go to the Worker `eolian`: "Secret" entries as secrets,
+# "Variable" entries as plain variables (docs/SETUP.md section 5). Empty lines stay unset.
+
+# ---- Extensions (Vane, Gladnod): docs/SETUP.md 2.2 ----
+# Secret. 24+ random characters. Generate: node scripts/extensions-setup.mjs
+# Losing or replacing it disconnects every connected extension.
+EXTENSIONS_SECRET=
+# Variable. Base domain of published sites; Gladnod binds the banner to name.<domain>.
+SITES_DOMAIN=eolian.fyi
+
+# ---- Accounts and dashboard: 1.4 ----
+# Variable. Origin of the dashboard.
+DASH_URL=https://dash.eolian.app
+# Variable / Secret. Google Cloud, OAuth client (Web application).
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# ---- Email: 1.5 ----
+# Secret. Resend, API Keys (starts with re_).
+RESEND_API_KEY=
+# Variable, optional. Default: Eolian <hello@eolian.app>
+WAITLIST_FROM=
+WAITLIST_REPLY_TO=
+# Secret. Random string: node scripts/extensions-setup.mjs --all
+WAITLIST_ADMIN_TOKEN=
+
+# ---- Bot check (password sign-in and /admin): 1.6 ----
+# Variable / Secret. Cloudflare Turnstile widget keys.
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
+# ---- Owner admin /admin: 2.1 (values from: node scripts/admin-setup.mjs --totp) ----
+ADMIN_USERNAME=
+ADMIN_PASSWORD_HASH=
+ADMIN_SESSION_SECRET=
+ADMIN_TOTP_SECRET=
+
+# ---- Optional: 4.x ----
+# SITE_URL=https://eolian.app
+# GSC_SERVICE_ACCOUNT_JSON=
+# GSC_SITE_URL=sc-domain:eolian.app
+# CF_ANALYTICS_TOKEN=
+# CF_ANALYTICS_ZONE_ID=
+# Custom customer domains (leave off until the TXT check exists, SETUP 4.6):
+# CF_API_TOKEN=
+# CF_SAAS_ZONE_ID=
+# CUSTOM_DOMAIN_TARGET=
