@@ -5,6 +5,7 @@ import {
   purgeAuthData,
   purgeExpiredSites,
   r2BlobStore,
+  scanLive,
   verifyLive,
   pagePath,
   purgeAnalytics,
@@ -21,6 +22,8 @@ export interface Env {
   CMS_FILES: R2BucketLike;
   /** Overrides the built-in base domain of published sites (host.ts). Optional. */
   SITES_DOMAIN?: string;
+  /** Origin of the main site, where the report page lives. Optional. */
+  SITE_URL?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;
 }
@@ -109,6 +112,10 @@ export async function handleFetch(
     ifNoneMatch: request.headers.get('if-none-match'),
     accept: request.headers.get('accept'),
     baseUrl: `https://${url.host}/`,
+    reportUrl:
+      site.accountId === null
+        ? `${(env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '')}/report?site=${site.slug}`
+        : undefined,
   });
   // The page served when nothing matched is a 404, so only real pages are listed.
   if (isPageVisit(request, res.status, res.headers['content-type'])) {
@@ -177,6 +184,13 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     'collect_orphan_blobs',
     async () => (await collectOrphanBlobs({ db: env.CMS_DB, blobs })) ?? {},
     (r) => Object.values(r as Record<string, unknown>).some((v) => typeof v === 'number' && v > 0),
+    { rethrow: false },
+  );
+  await tracked(
+    core,
+    'abuse_scan',
+    () => scanLive({ db: env.CMS_DB, blobs }),
+    (r) => r.flagged > 0,
     { rethrow: false },
   );
   await tracked(

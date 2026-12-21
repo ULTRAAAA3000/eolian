@@ -2,43 +2,60 @@
 import Page from '../layouts/Page.astro';
 import Cta from '../components/Cta.astro';
 
-const claudeCode = 'claude mcp add --transport http eolian-doctor https://eolian.app/mcp';
+const claudeCode = `claude mcp add --transport http eolian https://eolian.app/mcp
+# or, signed in to your account:
+claude mcp add --transport http eolian https://eolian.app/mcp/account`;
 const cursor = `{
   "mcpServers": {
-    "eolian-doctor": {
-      "url": "https://eolian.app/mcp"
+    "eolian": {
+      "url": "https://eolian.app/mcp/account"
     }
   }
 }`;
-const spec = `{
-  "version": 1,
-  "site": { "name": "Corner Bakery", "locale": "en" },
-  "pages": [
-    {
-      "id": "contact",
-      "path": "/contact",
-      "fields": {
-        "hours": { "type": "string", "max": 120 },
-        "phone": { "type": "string", "pattern": "^\\\\+?[0-9 ]+$" }
-      }
-    }
-  ]
-}`;
+const tools = [
+  ['site_create', 'Make a new site and get its address.'],
+  ['site_add', 'Signed in only: bring a site published without an account into your account.'],
+  ['site_claim_link', 'No account only: a link the owner opens to keep the site.'],
+  [
+    'site_brief_set, site_rules',
+    'Save what the business is about, and read it back with the rules.',
+  ],
+  ['files_list, file_read', 'Look at the files of the draft or the live site.'],
+  ['draft_write, draft_check', 'Change files in the draft and run the publish checks.'],
+  ['draft_rebase, draft_discard', 'Move the draft onto a newer live version, or throw it away.'],
+  ['publish', 'Put the draft live. Blocked while any check fails.'],
+  ['history, rollback', 'List versions and make an earlier one live again.'],
+  [
+    'collection_list, collection_get, collection_upsert, collection_remove',
+    'Menus, products and similar lists.',
+  ],
+  ['form_snippet, forms_inbox', 'Contact forms and what visitors sent.'],
+  [
+    'doctor_check, doctor_fix_plan, doctor_recheck',
+    'Diagnose a domain, plan the fix, check again.',
+  ],
+];
+const examples = [
+  'Make a one-page site for my bakery in Brno with opening hours and a price list, and publish it.',
+  'Change the Sunday hours to closed and publish.',
+  'Undo the last publish.',
+];
 const toc = [
   ['start', 'Getting started'],
-  ['doctor-mcp', 'Site Doctor over MCP'],
-  ['cms-mcp', 'Eolian MCP'],
-  ['spec', 'Site Spec overview'],
-  ['export', 'Git export (planned)'],
+  ['publish', 'Your first site'],
+  ['tools', 'Tools'],
+  ['checks', 'Checks and limits'],
+  ['account', 'Accounts and the dashboard'],
+  ['support', 'Help and removal'],
 ];
 ---
 
 <Page
   title="Docs"
-  description="Eolian docs: getting started, connecting Claude or Cursor over MCP, the Site Spec format and git export."
-  eyebrow="Docs · early"
+  description="Eolian docs: connect Claude or Cursor over MCP, publish a website, tools, checks, limits and accounts."
+  eyebrow="Docs · open beta"
   heading="How to <em>connect and use</em> Eolian."
-  lede="These docs describe what exists today and mark what does not. The CMS is not open yet, so the live part is Site Doctor."
+  lede="Connect your AI agent, ask for a website, and it is live. These docs describe what exists today."
 >
   <section class="py-14 md:py-24">
     <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
@@ -61,80 +78,93 @@ const toc = [
         </h2>
         <p>
           Eolian is a cloud CMS with no admin panel. You connect an AI agent over the Model Context
-          Protocol and manage the site by asking. Today you can do two things:
+          Protocol (MCP) and manage the site by asking. There are two addresses:
         </p>
-        <ol>
+        <ul>
           <li>
-            Check any domain on the <a href="/doctor">Site Doctor page</a>, no account needed.
+            <code>https://eolian.app/mcp</code> needs no account. Sites are kept for 48 hours unless
+            the owner claims them.
           </li>
-          <li>Connect Site Doctor to your agent, below.</li>
-        </ol>
-        <p>
-          The CMS itself is not open. <a href="/#waitlist">Join the waitlist</a> to hear when it is.
-        </p>
-
-        <h2 id="doctor-mcp">Site Doctor over MCP</h2>
-        <p>
-          The endpoint is <code>https://eolian.app/mcp</code> (Streamable HTTP, no authentication).
-          It provides three tools: <code>doctor_check</code> runs a diagnosis,
-          <code>doctor_fix_plan</code> returns ordered steps to repair what it found, and
-          <code>doctor_recheck</code> runs it again after you have made changes.
-        </p>
+          <li>
+            <code>https://eolian.app/mcp/account</code> signs you in (OAuth). Your client opens a
+            page where you allow access.
+          </li>
+        </ul>
         <h3>Claude</h3>
         <p>
           In Claude on the web or desktop, open <strong>Settings → Connectors</strong>, add a custom
-          connector and paste the URL above. In Claude Code, run:
+          connector and paste one of the addresses. In Claude Code, run one of:
         </p>
         <pre><code>{claudeCode}</code></pre>
         <h3>Cursor</h3>
         <p>
           Add this to <code>.cursor/mcp.json</code> in a project, or to{' '}
-          <code>~/.cursor/mcp.json</code>
-          for all projects:
+          <code>~/.cursor/mcp.json</code> for all projects:
         </p>
         <pre><code>{cursor}</code></pre>
         <p>
-          Then ask something like “Run Site Doctor on example.com and fix what you can”. Menus move
-          around between versions of these apps, so if a label differs, look for the MCP or
-          connectors settings.
+          Menus move around between versions of these apps, so if a label differs, look for the MCP
+          or connectors settings.
         </p>
 
-        <h2 id="cms-mcp">Eolian MCP</h2>
+        <h2 id="publish">Your first site</h2>
+        <p>Ask in your own words. For example:</p>
+        <ul>
+          {examples.map((e) => (
+            <li>“{e}”</li>
+          ))}
+        </ul>
         <p>
-          The same endpoint, <code>https://eolian.app/mcp</code>, also hosts sites. Ask your agent
-          to call <code>site_create</code>, then <code>draft_write</code>, <code>draft_check</code>{' '}
-          and
-          <code>publish</code>. <code>site_create</code> returns a site token; pass it as
-          <code>site_token</code> in later calls.
+          The agent creates the site, writes files to a draft, runs the checks and publishes. The
+          reply contains the real address, usually <code>https://&lt;name&gt;.eolian.fyi/</code>.
+          Without an account it also contains a claim link: open it, sign in, and the site moves to
+          your dashboard.
         </p>
         <p>
-          <strong>Public address.</strong> Both <code>site_create</code> and <code>publish</code>{' '}
-          return the real URL of the site (the “Live:” line and the structured <code>url</code>{' '}
-          field). Use that address as is and do not guess one. While no dedicated sites domain is
-          configured the address is <code>https://eolian.app/s/&lt;name&gt;/</code>; once it is, it
-          becomes
-          <code>https://&lt;name&gt;.eolian.fyi/</code> and the old address redirects there.
-          Unclaimed sites are deleted after 48 hours; <code>site_claim_link</code> gives the owner a
-          link to keep one.
+          Sites are static: HTML, CSS, JavaScript, images and fonts. There is no server code and no
+          database. Eolian also adds <code>llms.txt</code>, a sitemap, <code>robots.txt</code>,
+          structured data and a Markdown copy of each page, so AI assistants can read the site. Your
+          own files always win.
         </p>
 
-        <h2 id="spec">
-          Site Spec overview <span class="tag text-ink-soft">draft</span>
-        </h2>
-        <p>
-          The Site Spec is a JSON file at the root of the site. It lists pages and the fields each
-          page has, with types and limits. Edits that do not match it are rejected, which is what
-          keeps an agent inside the lines. This is a sketch of the idea, not a final format:
-        </p>
-        <pre><code>{spec}</code></pre>
-        <p>Content itself lives next to the spec as plain JSON and Markdown files, one per page.</p>
+        <h2 id="tools">Tools</h2>
+        <ul>
+          {tools.map(([n, d]) => (
+            <li>
+              <code>{n}</code> {d}
+            </li>
+          ))}
+        </ul>
 
-        <h2 id="export">
-          Git export <span class="tag text-ink-soft">planned</span>
-        </h2>
+        <h2 id="checks">Checks and limits</h2>
+        <p>Publishing is blocked when the checks find problems such as:</p>
+        <ul>
+          <li>broken internal links or local addresses,</li>
+          <li>keys, tokens or passwords in a file,</li>
+          <li>signs of phishing, and password or card fields on a site nobody has claimed yet,</li>
+          <li>
+            pages without a title, or an invalid <code>site.json</code>,
+          </li>
+          <li>external scripts that are not allow-listed,</li>
+          <li>more than 500 files, or a file over 5 MB.</li>
+        </ul>
         <p>
-          You will be able to clone the site, with its full history, as an ordinary git repository.
-          Export will be free and available at any time.
+          The checks cannot be skipped. Creating sites and Site Doctor requests are rate limited.
+        </p>
+
+        <h2 id="account">Accounts and the dashboard</h2>
+        <p>
+          <a href="/signup">Create an account</a> to keep sites. In the dashboard you can restore an
+          earlier version, read form messages, download the live site as a <code>.tar</code>{' '}
+          archive, disconnect an agent, and delete a site or the whole account. Custom domains and
+          git export are planned.
+        </p>
+
+        <h2 id="support">Help and removal</h2>
+        <p>
+          For help or questions about your data, write to <code>hello@eolian.app</code>. Anyone can{' '}
+          <a href="/report">report a site</a>. See also the <a href="/privacy">privacy policy</a>{' '}
+          and <a href="/terms">terms</a>.
         </p>
       </div>
     </div>

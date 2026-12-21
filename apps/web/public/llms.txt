@@ -2,7 +2,9 @@
 
 Eolian hosts websites that AI agents build and edit over MCP, and ships Site Doctor, a free domain and website checker.
 
-- MCP endpoint (Site Doctor and sites): https://eolian.app/mcp
+- Open beta, free.
+- MCP endpoint, no account needed: https://eolian.app/mcp
+- MCP endpoint with sign-in (OAuth): https://eolian.app/mcp/account
 - Docs: https://eolian.app/docs
 
 ## Publishing a site

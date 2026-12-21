@@ -8,6 +8,7 @@ export const prerender = false;
 
 const { deps, ctx } = Astro.locals.admin!;
 const o = await deps.core.admin.overview();
+const queue = await deps.core.moderation.queueCounts();
 const domains = Object.entries(o.domains);
 const failed = await deps.core.admin.listFailedChecks(10);
 ---
@@ -33,6 +34,14 @@ const failed = await deps.core.admin.listFailedChecks(10);
       value={o.sites.suspended}
       tone={o.sites.suspended ? 'warn' : undefined}
     />
+    <a href="/admin/moderation" class="contents">
+      <Stat
+        label="To moderate"
+        value={queue.reports + queue.flags}
+        note={`${queue.reports} reports · ${queue.flags} flags`}
+        tone={queue.reports ? 'bad' : queue.flags ? 'warn' : undefined}
+      />
+    </a>
     <Stat label="Commits" value={o.commits.total} note={`${o.commits.last24h} in 24h`} />
     <Stat
       label="Failed live checks"

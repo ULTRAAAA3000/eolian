@@ -6,10 +6,23 @@ interface Props {
   label: string;
   /** Ask for a reason (stored in the audit log). */
   reason?: boolean;
+  /** Overrides the hint in the reason field. */
+  reasonHint?: string;
+  reasonValue?: string;
   fields?: Record<string, string>;
   tone?: 'danger' | 'line';
 }
-const { csrf, action, id, label, reason, fields = {}, tone = 'line' } = Astro.props;
+const {
+  csrf,
+  action,
+  id,
+  label,
+  reason,
+  reasonHint = 'Reason (kept in the audit log)',
+  reasonValue,
+  fields = {},
+  tone = 'line',
+} = Astro.props;
 ---
 
 <form method="post" class="flex flex-wrap items-center gap-2">
@@ -25,7 +38,8 @@ const { csrf, action, id, label, reason, fields = {}, tone = 'line' } = Astro.pr
       required
       minlength="3"
       maxlength="300"
-      placeholder="Reason (kept in the audit log)"
+      placeholder={reasonHint}
+      value={reasonValue}
       class="min-w-0 flex-1 flex-1"
     />
   )}
