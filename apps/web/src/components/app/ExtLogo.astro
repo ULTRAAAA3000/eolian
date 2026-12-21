@@ -1,0 +1,18 @@
+---
+// Real mark of an extension (Vane, Gladnod); falls back to the first letter for others.
+interface Props {
+  id: string;
+  name: string;
+  size?: 'md' | 'lg';
+}
+const { id, name, size = 'md' } = Astro.props;
+const marks = ['vane', 'gladnod'];
+---
+
+<span class:list={['ext-logo', size === 'lg' && 'lg']} aria-hidden="true">
+  {marks.includes(id) ? (
+    <img src={`/ext/${id}.svg`} alt="" width="56" height="56" loading="lazy" />
+  ) : (
+    name.charAt(0).toUpperCase()
+  )}
+</span>

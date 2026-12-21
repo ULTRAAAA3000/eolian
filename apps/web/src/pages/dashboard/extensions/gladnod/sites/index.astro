@@ -1,5 +1,6 @@
 ---
-import Dash from '../../../../../layouts/Dash.astro';
+import GladnodShell from '../../../../../components/GladnodShell.astro';
+import Note from '../../../../../components/app/Note.astro';
 import { openGladnod, problemText } from '../../../../../lib/extensions/gladnod/page';
 import { bannerOf, hostsOf } from '../../../../../lib/extensions/gladnod/sites';
 import type { AccountInfo } from '../../../../../lib/extensions/gladnod/client';
@@ -25,85 +26,91 @@ const rows = await Promise.all(
 );
 const label: Record<string, string> = {
   draft: 'Not published',
-  waiting: 'Waiting for the first visitor',
+  waiting: 'Waiting for a visitor',
   working: 'Working',
   silent: 'Quiet lately',
   blocked: 'Needs a look',
   broken: 'Needs a look',
 };
-const tone = (state?: string) =>
-  state === 'working'
-    ? 'text-ok'
-    : state === 'blocked' || state === 'broken'
-      ? 'text-warn'
-      : 'text-ink-soft';
 ---
 
-<Dash
-  title="Gladnod"
-  eyebrow={p.account.email}
-  heading="Gladnod cookie banners."
-  signedIn
-  tab="extensions"
->
-  <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
-    <a href="/dashboard/extensions/gladnod" class="eyebrow hover:text-ink">
-      ← Gladnod
-    </a>
-    <p class="mt-6 max-w-[60ch] text-lg leading-snug text-ink-soft">
-      Add a banner to a site and Eolian puts the script on every page for you. You choose how it
-      looks and which cookies it lists; where it shows is set in Gladnod.
-    </p>
+<GladnodShell title="Sites" email={p.account.email} current="sites">
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
     {problem && (
-      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+      <Note tone="warn" reconnect={problem.reconnect ? p.connectPath : undefined}>
         {problem.text}
-        {problem.reconnect && (
-          <a class="underline" href={p.connectPath}>
-            {' '}
-            Open the connection.
+      </Note>
+    )}
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <p class="max-w-[60ch] text-ink-soft">
+        Add a banner to a site and Eolian puts the script on every page for you. You choose how it
+        looks and which cookies it lists; where it shows is set in Gladnod.
+      </p>
+      {info && (
+        <p class="sub">
+          {info.account.email} · {info.account.plan} plan ·
+          <a class="linkbtn" href={info.manageUrl} target="_blank" rel="noopener">
+            Open Gladnod ↗
           </a>
-        )}
-      </p>
-    )}
-    {info && (
-      <p class="mt-4 text-sm text-ink-soft">
-        Gladnod account {info.account.email}, plan {info.account.plan}.
-        <a class="underline" href={info.manageUrl} target="_blank" rel="noopener">
-          Open Gladnod
-        </a>
-      </p>
-    )}
+        </p>
+      )}
+    </div>
     {sites.length === 0 ? (
-      <p class="mt-10 max-w-[60ch] text-ink-soft">
-        You have no sites yet. Ask your agent to build one, then come back to add its banner.
-      </p>
+      <div class="empty">
+        <span class="empty-icon" aria-hidden="true">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
+          </svg>
+        </span>
+        <h3>No sites yet</h3>
+        <p>Ask your agent to build a site, then come back here to add its cookie banner.</p>
+        <a class="btn btn-solid mt-2" href="/dashboard">
+          Go to your sites <span class="arrow">→</span>
+        </a>
+      </div>
     ) : (
-      <ul class="mt-10 grid gap-px border border-ink bg-ink">
-        {rows.map(({ s, hosts, banner }) => (
-          <li class="bg-paper">
-            <a
-              href={`/dashboard/extensions/gladnod/sites/${s.id}`}
-              class="flex flex-wrap items-center justify-between gap-4 p-5 hover:bg-paper-deep/50"
-            >
-              <span class="min-w-0">
-                <span class="display block break-words text-2xl">{s.name}</span>
-                <span class="block break-all font-mono text-xs text-ink-soft">
-                  {hosts.primary ?? 'No sites domain on this server'}
+      <ul class="grid gap-5 sm:grid-cols-2">
+        {rows.map(({ s, hosts, banner }) => {
+          const st = banner?.connection?.state;
+          return (
+            <li>
+              <a href={`/dashboard/extensions/gladnod/sites/${s.id}`} class="card block p-5">
+                <span class="flex items-start justify-between gap-3">
+                  <span class="min-w-0">
+                    <span class="block break-words font-semibold">{s.name}</span>
+                    <span class="sub block break-all">
+                      {hosts.primary ?? 'No sites domain on this server'}
+                    </span>
+                  </span>
+                  <span
+                    class:list={[
+                      'chip shrink-0',
+                      st === 'working' && 'ok',
+                      (st === 'blocked' || st === 'broken') && 'bad',
+                    ]}
+                  >
+                    <span class="dot" aria-hidden="true" />
+                    {banner ? (label[st ?? 'draft'] ?? 'Added') : 'No banner'}
+                  </span>
                 </span>
-              </span>
-              <span
-                class:list={[
-                  'font-mono text-xs uppercase tracking-[0.14em]',
-                  tone(banner?.connection?.state),
-                ]}
-              >
-                {banner ? (label[banner.connection?.state ?? 'draft'] ?? 'Added') : 'No banner yet'}
-                <span aria-hidden="true"> →</span>
-              </span>
-            </a>
-          </li>
-        ))}
+                <span class="linkbtn mt-4 block">
+                  {banner ? 'Manage banner' : 'Add a banner'} →
+                </span>
+              </a>
+            </li>
+          );
+        })}
       </ul>
     )}
   </section>
-</Dash>
+</GladnodShell>

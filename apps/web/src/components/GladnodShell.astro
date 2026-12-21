@@ -1,0 +1,45 @@
+---
+import Dash from '../layouts/Dash.astro';
+
+interface Props {
+  title: string;
+  email: string;
+  /** Set on the pages of one site. */
+  site?: { id: string; name: string };
+  current?: 'sites' | 'overview' | 'banner' | 'cookies';
+}
+const { title, email, site, current = 'sites' } = Astro.props;
+const base = site ? `/dashboard/extensions/gladnod/sites/${site.id}` : '';
+const tabs = [
+  { id: 'sites', label: 'All sites', href: '/dashboard/extensions/gladnod/sites' },
+  ...(site
+    ? [
+        { id: 'overview', label: 'Overview', href: base },
+        { id: 'banner', label: 'Banner', href: `${base}/banner` },
+        { id: 'cookies', label: 'Cookies', href: `${base}/cookies` },
+      ]
+    : []),
+  { id: 'connection', label: 'Connection', href: '/dashboard/extensions/gladnod' },
+];
+---
+
+<Dash
+  title={`Gladnod · ${title}`}
+  eyebrow={email}
+  heading="Gladnod"
+  intro={site ? `Cookie banner for ${site.name}` : 'Cookie banners for your sites.'}
+  signedIn
+  tab="extensions"
+  ext={{ id: 'gladnod', name: 'Gladnod' }}
+>
+  <nav slot="subnav" aria-label="Gladnod" class="subbar">
+    <div class="subbar-inner">
+      {tabs.map((t) => (
+        <a href={t.href} aria-current={t.id === current ? 'page' : undefined}>
+          {t.label}
+        </a>
+      ))}
+    </div>
+  </nav>
+  <slot />
+</Dash>
