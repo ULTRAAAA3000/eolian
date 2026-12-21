@@ -23,13 +23,13 @@ const tabs = [
 
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
   <div class="app">
-    <header class="border-b border-rule bg-card">
-      <div class="mx-auto flex min-h-17 max-w-[77.5rem] flex-wrap items-center gap-x-8 gap-y-2 px-5 py-3 md:px-8">
+    <header class="sticky top-0 z-30 border-b border-rule bg-card/90 backdrop-blur">
+      <div class="mx-auto flex min-h-16 max-w-[77.5rem] flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-8 px-5 py-2.5 md:px-8">
         <a href={signedIn ? '/dashboard' : '/signin'} aria-label="Eolian home">
           <Logo />
         </a>
         {signedIn && (
-          <nav aria-label="Dashboard" class="flex gap-1">
+          <nav aria-label="Dashboard" class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto">
             {tabs.map((t) => (
               <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
                 {t.label}
@@ -37,15 +37,15 @@ const tabs = [
             ))}
           </nav>
         )}
-        <div class="ml-auto flex items-center gap-3">
+        <div class="ml-auto flex items-center gap-2">
           <ThemeToggle />
           {signedIn && (
             <Fragment>
-              <a href="/dashboard#account" class="btn">
+              <a href="/dashboard#account" class="btn btn-sm">
                 Account
               </a>
               <form method="post" action="/api/auth/signout">
-                <button type="submit" class="btn">
+                <button type="submit" class="btn btn-sm">
                   Sign out
                 </button>
               </form>

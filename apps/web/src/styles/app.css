@@ -202,3 +202,81 @@ body:has(> .app) {
     display: flex;
   }
 }
+
+/* Logo: dark ribbon turns light on the dark theme so the E stays readable. */
+.app .ribbon-dark {
+  fill: #1b2433;
+}
+.app .ribbon-blue {
+  fill: #00a6ff;
+}
+:root[data-theme='dark'] .app .ribbon-dark,
+.app .on-dark .ribbon-dark {
+  fill: #dfe7f5;
+}
+
+/* Polish: compact header actions, tab underline, site cards. */
+.app .btn-sm {
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  font-size: 0.8125rem;
+}
+.app header .btn {
+  min-height: 2.25rem;
+}
+.app .nav-link {
+  position: relative;
+}
+.app header .nav-link {
+  border-radius: 8px;
+}
+.app header .nav-link[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  right: 0.875rem;
+  bottom: 0;
+  left: 0.875rem;
+  height: 2px;
+  border-radius: 2px;
+  background: #00a6ff;
+}
+.app header .nav-link[aria-current='page'] {
+  background: transparent;
+}
+.app a.card {
+  transition:
+    border-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.app a.card:hover {
+  border-color: color-mix(in srgb, #00a6ff 45%, var(--color-rule));
+  transform: translateY(-2px);
+}
+.app .site-thumb {
+  display: flex;
+  height: 8.5rem;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--color-rule);
+  background:
+    radial-gradient(circle at 85% 0%, color-mix(in srgb, #00a6ff 14%, transparent), transparent 60%),
+    var(--color-paper-deep);
+}
+.app .site-thumb-initial {
+  font-size: 2.75rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: color-mix(in srgb, var(--color-ink) 55%, transparent);
+}
+.app main .card h2.display + * {
+  margin-top: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app a.card {
+    transition: none;
+  }
+  .app a.card:hover {
+    transform: none;
+  }
+}

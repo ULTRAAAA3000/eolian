@@ -126,8 +126,8 @@ const fmt = (ms: number) =>
           {sites.map((s) => (
             <li>
               <a href={`/dashboard/${s.id}`} class="card block overflow-hidden">
-                <span class="flex h-36 items-center justify-center border-b border-rule bg-paper-deep px-4 text-center text-xl font-bold tracking-tight">
-                  {s.name}
+                <span class="site-thumb" aria-hidden="true">
+                  <span class="site-thumb-initial">{s.name.trim().charAt(0).toUpperCase() || 'E'}</span>
                 </span>
                 <span class="flex items-center justify-between gap-3 p-4">
                   <span class="min-w-0 truncate font-semibold">{s.name}</span>
