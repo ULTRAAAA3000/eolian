@@ -51,9 +51,14 @@ interface ToolDef {
   run(ctx: ToolContext, args: Record<string, unknown>): Promise<ToolResult>;
 }
 
+/**
+ * Many MCP clients (Claude among them) show the agent only `structuredContent` when it is
+ * present, so the human-readable text is repeated there as `message`. Without it the agent
+ * never sees the live address, the claim link or the rules.
+ */
 const text = (t: string, structured?: Record<string, unknown>): ToolResult => ({
   content: [{ type: 'text', text: t }],
-  ...(structured ? { structuredContent: structured } : {}),
+  ...(structured ? { structuredContent: { message: t, ...structured } } : {}),
 });
 const fail = (t: string, structured?: Record<string, unknown>): ToolResult => ({
   ...text(t, structured),
@@ -94,6 +99,18 @@ function summarizeFindings(fs: Finding[]): string {
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/**
+ * Claim link for an anonymous site, or null when the site has an owner or the host has no
+ * claim page. Used by site_claim_link and after every anonymous publish, so the owner always
+ * gets the link without the agent having to remember a separate call.
+ */
+async function claimLink(ctx: ToolContext, site: Site): Promise<string | null> {
+  if (!ctx.urls.claim || site.status !== 'anonymous') return null;
+  return ctx.urls.claim(await ctx.core.createClaimCode(site.id));
+}
+
 async function withSite(
   ctx: ToolContext,
   args: Record<string, unknown>,
@@ -125,15 +142,25 @@ const TOOLS: ToolDef[] = [
         accountId: ctx.accountId,
       });
       const token = ctx.issueToken ? await ctx.issueToken(site) : undefined;
+      const expiry = site.expiresAt
+        ? `\nThis site has no owner yet and is deleted on ${iso(site.expiresAt)} unless the owner claims it. Publishing returns a claim link: give it to the owner, who signs in and finds the site in the dashboard.`
+        : '\nThe site belongs to your account and appears in the dashboard.';
       const access = token
-        ? `\nAccess token (shown once, keep it for this site): ${token}\nPass it as "site_token" in every later tool call for this site.\nThe site is deleted after 48 hours unless the owner claims it: after publishing, call site_claim_link and give the owner the link.\n`
+        ? `\nAccess token (shown once, keep it for this site): ${token}\nPass it as "site_token" in every later tool call for this site.`
         : '';
       const url = ctx.urls.live(site);
       return text(
-        `Site created: ${site.name} (id ${site.id}).\nPublic URL (works after the first publish): ${url}${access}\n${AGENT_RULES}`,
+        `Site created: ${site.name} (id ${site.id}).\nPublic URL (works after the first publish): ${url}${access}${expiry}\nNext: draft_write, draft_check, publish.\n\n${AGENT_RULES}`,
         {
-          site: { id: site.id, slug: site.slug, status: site.status, url },
+          site: {
+            id: site.id,
+            slug: site.slug,
+            status: site.status,
+            url,
+            expiresAt: site.expiresAt ? iso(site.expiresAt) : null,
+          },
           ...(token ? { siteToken: token } : {}),
+          rules: AGENT_RULES,
         },
       );
     },
@@ -142,22 +169,23 @@ const TOOLS: ToolDef[] = [
     name: 'site_claim_link',
     title: 'Get a link to claim the site',
     description:
-      'Create a one-hour link the owner opens to sign in with Google and take over this site. Unclaimed sites are deleted after 48 hours, so give the link to the owner as soon as the site is published.',
+      'Create a link the owner opens to sign in and take over this site, so it appears in their dashboard and is not deleted. Unclaimed sites are deleted 48 hours after creation; publish already returns a link, use this for a fresh one.',
     inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
     annotations: {},
     run: (ctx, args) =>
       withSite(ctx, args, async (site) => {
         if (!ctx.urls.claim) return fail('Claiming is not available on this server.');
-        if (site.status !== 'anonymous') return text('This site already has an owner.');
-        const code = await ctx.core.createClaimCode(site.id);
+        if (site.status !== 'anonymous')
+          return text('This site already has an owner. It is in their dashboard.', {
+            claimed: true,
+          });
+        const url = (await claimLink(ctx, site))!;
         const when = site.expiresAt
-          ? ` The site is deleted on ${new Date(site.expiresAt).toISOString()} unless claimed.`
+          ? ` It works once, until the site would be deleted (${iso(site.expiresAt)}).`
           : '';
         return text(
-          `Give this link to the site owner (valid for one hour, works once): ${ctx.urls.claim(code)}${when}`,
-          {
-            claimUrl: ctx.urls.claim(code),
-          },
+          `Give this link to the site owner. They sign in and the site moves to their dashboard.${when}\n${url}`,
+          { claimUrl: url, expiresAt: site.expiresAt ? iso(site.expiresAt) : null },
         );
       }),
   },
@@ -393,9 +421,19 @@ const TOOLS: ToolDef[] = [
           message: str(args.message) ?? '',
           author: 'agent',
         });
+        const url = ctx.urls.live(site);
+        const claimUrl = await claimLink(ctx, site);
+        const claim = claimUrl
+          ? `\n\nThis site has no owner yet${site.expiresAt ? ` and is deleted on ${iso(site.expiresAt)}` : ''}. Give the owner this link: they sign in and the site appears in their dashboard.\n${claimUrl}`
+          : '';
         return text(
-          `Published version ${commit.seq}: ${commit.message}\nLive: ${ctx.urls.live(site)}${warnings.length ? `\n\nWarnings:\n${summarizeFindings(warnings)}` : ''}`,
-          { commit: { id: commit.id, seq: commit.seq }, url: ctx.urls.live(site), warnings },
+          `Published version ${commit.seq}: ${commit.message}\nLive: ${url}${claim}${warnings.length ? `\n\nWarnings:\n${summarizeFindings(warnings)}` : ''}`,
+          {
+            commit: { id: commit.id, seq: commit.seq },
+            url,
+            ...(claimUrl ? { claimUrl } : {}),
+            warnings,
+          },
         );
       }),
   },

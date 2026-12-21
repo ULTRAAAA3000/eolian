@@ -6,7 +6,7 @@ import { createAdminOps } from './admin-ops';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
-import { deleteAccountData } from './maintenance';
+import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
@@ -69,14 +69,30 @@ const toCommit = (r: CommitRow): Commit => ({
   createdAt: r.created_at,
 });
 
-function slugify(name: string): string {
+/** Cyrillic to Latin, so "Кафе Ромашка" becomes kafe-romashka and not a bare "site". */
+const CYRILLIC: Record<string, string> = Object.fromEntries(
+  (
+    'а a б b в v г g ґ g д d е e ё e є ye ж zh з z и i і i ї yi й y к k л l м m н n о o п p р r ' +
+    'с s т t у u ў u ф f х kh ц ts ч ch ш sh щ shch ы y э e ю yu я ya'
+  )
+    .split(' ')
+    .reduce<string[][]>((out, v, i) => {
+      if (i % 2 === 0) out.push([v]);
+      else out[out.length - 1]!.push(v);
+      return out;
+    }, []),
+);
+
+export function slugify(name: string): string {
   const base = name
+    .toLowerCase()
+    .replace(/[\u0400-\u04ff]/g, (c) => CYRILLIC[c] ?? '')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 30);
+    .slice(0, 30)
+    .replace(/-+$/, '');
   return base || 'site';
 }
 
@@ -815,6 +831,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     exportSite,
     importFiles,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
+    deleteSite: (accountId: string, siteId: string) =>
+      deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
     getSite,
     getSiteBySlug,

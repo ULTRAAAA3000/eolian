@@ -29,6 +29,7 @@ export const ALL: APIRoute = async ({ request }) => {
       dashOrigin: cms.dashOrigin,
       sitesDomain: cms.sitesDomain,
       store: deps.store,
+      accountMode: true,
     }),
   );
 };

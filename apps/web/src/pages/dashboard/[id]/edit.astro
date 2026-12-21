@@ -4,6 +4,7 @@ import { CoreError } from '@eolian/core';
 import { getCms } from '../../../lib/cms/runtime';
 import { isSameOrigin } from '../../../lib/auth/cookies';
 import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
 
 export const prerender = false;
 
@@ -12,11 +13,11 @@ const MAX_EDIT_BYTES = 200 * 1024;
 
 const cms = await getCms();
 if (!cms) return new Response('Not found', { status: 404 });
-const { core, origin } = cms;
+const { core } = cms;
 const account = await accountFromRequest(Astro.request, core);
-if (!account) return Astro.redirect('/signin');
+if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}/edit`));
 const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
-if (!site) return new Response('Not found', { status: 404 });
+if (!site) return Astro.redirect('/dashboard?site=missing');
 if (!site.liveCommitId) return Astro.redirect(`/dashboard/${site.id}`);
 
 const here = `/dashboard/${site.id}/edit`;
@@ -28,10 +29,12 @@ let problem: string | null = null;
 let draftText: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  if (!isSameOrigin(Astro.request, origin)) return new Response('Forbidden', { status: 403 });
+  if (!isSameOrigin(Astro.request, cms.dashOrigin))
+    return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
   path = String(form.get('path') ?? '');
-  const text = String(form.get('content') ?? '');
+  // Browsers send textarea line breaks as CRLF; keep the file's plain newlines.
+  const text = String(form.get('content') ?? '').replace(/\r\n/g, '\n');
   draftText = text;
   try {
     if (!files.some((f) => f.path === path)) throw new CoreError('not_found', 'File not found.');
@@ -76,9 +79,11 @@ if (path && files.some((f) => f.path === path)) {
 
 <Dash
   title={`Edit ${site.name}`}
-  eyebrow="Site"
+  eyebrow={account.email}
   heading={site.name.replace(/&/g, '&amp;').replace(/</g, '&lt;')}
+  intro="Edit text"
   signedIn
+  tab="sites"
 >
   <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
     <a href={`/dashboard/${site.id}`} class="text-sm text-ink-soft underline underline-offset-2">

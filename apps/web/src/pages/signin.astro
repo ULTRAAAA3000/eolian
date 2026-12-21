@@ -4,24 +4,20 @@ import Turnstile from '../components/Turnstile.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { accountFromRequest } from '../lib/auth/flow';
 import { AUTH_MESSAGES } from '../lib/auth/messages';
+import { alreadySignedIn, query, safeClaim, safeNext } from '../lib/auth/next';
 
 export const prerender = false;
 
 const deps = await getAuthDeps();
 if (deps && (await accountFromRequest(Astro.request, deps.core)))
-  return Astro.redirect('/dashboard');
+  return Astro.redirect(alreadySignedIn(Astro.url.searchParams));
 
 const error = Astro.url.searchParams.get('error');
 const reset = Astro.url.searchParams.get('reset');
-const rawNext = Astro.url.searchParams.get('next') ?? '';
-const next = /^\/oauth\/authorize\?[\x21-\x7e]*$/.test(rawNext) ? rawNext : '';
-const rawClaim = Astro.url.searchParams.get('claim') ?? '';
-const claim = /^clm_[\w-]{20,80}$/.test(rawClaim) ? rawClaim : '';
-const googleParams = new URLSearchParams();
-if (next) googleParams.set('next', next);
-if (claim) googleParams.set('claim', claim);
-const googleHref = `/api/auth/google/start${googleParams.size ? `?${googleParams}` : ''}`;
-const signupHref = `/signup${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+const next = safeNext(Astro.url.searchParams.get('next'));
+const claim = safeClaim(Astro.url.searchParams.get('claim'));
+const googleHref = `/api/auth/google/start${query({ next, claim })}`;
+const signupHref = `/signup${query({ next, claim })}`;
 const google = !!deps?.google;
 const password = deps?.password;
 ---
@@ -31,6 +27,11 @@ const password = deps?.password;
   heading="Welcome back"
   intro="Sign in to see what your agents changed, restore any version and choose what they can touch."
 >
+  {claim && !error && (
+    <p role="status" class="mb-6 border border-rule px-4 py-3 text-sm">
+      Sign in to add the site to your dashboard.
+    </p>
+  )}
   {error && (
     <p role="alert" class="mb-6 border border-warn px-4 py-3 text-sm text-warn">
       {AUTH_MESSAGES[error] ?? AUTH_MESSAGES.failed}

@@ -5,8 +5,9 @@ import { deleteHostname } from '../../lib/cms/cloudflare';
 import { signOut } from '../../lib/auth/flow';
 import { renderResetEmail } from '../../lib/auth/password-emails';
 import { AUTH_MESSAGES } from '../../lib/auth/messages';
+import { isSameOrigin } from '../../lib/auth/cookies';
 import { CoreError } from '@eolian/core';
-import { accountFromRequest } from '../../lib/auth/flow';
+import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
 
 export const prerender = false;
 
@@ -14,12 +15,14 @@ const deps = await getAuthDeps();
 if (!deps) return new Response('Not found', { status: 404 });
 const account = await accountFromRequest(Astro.request, deps.core);
 if (!account) return Astro.redirect('/signin');
-import { isSameOrigin } from '../../lib/auth/cookies';
 
 if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
     return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData();
+  if (form.get('action') === 'claim') {
+    return claimForSignedIn(Astro.request, deps, String(form.get('link') ?? ''));
+  }
   if (form.get('action') === 'delete-account') {
     if (
       String(form.get('confirm') ?? '')
@@ -66,6 +69,13 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect('/dashboard?revoked=1', 303);
 }
 const sites = await deps.core.listSitesForAccount(account.id);
+const suspended = await deps.core.suspendedSitesOf(account.id);
+const notice = Astro.url.searchParams.get('revoked')
+  ? 'Access revoked. That agent can no longer open your sites.'
+  : Astro.url.searchParams.get('deleted')
+    ? 'The site was deleted.'
+    : null;
+const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const grants = await deps.core.listGrants(account.id);
 const siteName = (id: string | null) =>
   id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
@@ -120,19 +130,44 @@ const fmt = (ms: number) =>
       <dd>{grants.length}</dd>
     </div>
   </dl>
-  <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+  <div class="mx-auto grid max-w-[77.5rem] items-start gap-6 px-5 py-7 md:px-8 lg:grid-cols-[minmax(0,1fr)_23.75rem] lg:grid-rows-[auto_1fr]">
     <div class="min-w-0 space-y-6">
+      {notice && (
+        <p role="status" class="border border-ok px-4 py-3 text-ok">
+          {notice}
+        </p>
+      )}
+      {siteMissing && (
+        <p role="alert" class="border border-warn px-4 py-3 text-warn">
+          That site is not in this account. It may have been deleted, or it belongs to another
+          account.
+        </p>
+      )}
+      {suspended.length > 0 && (
+        <p role="alert" class="border border-warn px-4 py-3 text-warn">
+          Switched off by Eolian and not visible to visitors:{' '}
+          {suspended.map((s) => s.name).join(', ')}. Write to hello@eolian.app if you think this is
+          a mistake.
+        </p>
+      )}
       {claimFailed && (
         <p role="alert" class="border border-warn px-4 py-3 text-warn">
-          That claim link expired or was already used. Ask your agent for a new one.
+          That claim link did not work: it was already used, the site was deleted, or the link is
+          incomplete. Ask your agent for a new one.
         </p>
       )}
       {sites.length === 0 ? (
         <div class="card p-6">
           <h2 class="display">No sites yet</h2>
-          <p class="mt-2 text-ink-soft">
-            Connect an agent to <code class="hash break-all">{deps.origin}/mcp</code> and ask it to
-            build one. When it is ready, the agent gives you a link to claim it.
+          <p class="mt-2 max-w-[62ch] text-ink-soft">
+            Sites show up here in two ways. Connect your agent to{' '}
+            <code class="hash inline-block max-w-full break-words">{deps.origin}/mcp/account</code>{' '}
+            and every site it builds is yours from the start. Or, if an agent already published a
+            site without signing in, it gave you a claim link: open it, or paste it below.
+          </p>
+          <p class="mt-2 max-w-[62ch] text-sm text-ink-soft">
+            No link? Ask the agent that built the site: "Give me the Eolian claim link". Sites
+            nobody claims are deleted 48 hours after they were created.
           </p>
         </div>
       ) : (
@@ -168,6 +203,88 @@ const fmt = (ms: number) =>
         </ul>
       )}
 
+      <section class="card p-6">
+        <h2 class="display">Add a site with a claim link</h2>
+        <form method="post" class="mt-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="action" value="claim" />
+          <label class="min-w-0 flex-1 basis-64">
+            <span class="eyebrow">Claim link from your agent</span>
+            <input
+              name="link"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              placeholder={`${deps.dash ?? deps.origin}/claim?c=clm_...`}
+              class="mt-1.5"
+            />
+          </label>
+          <button type="submit" class="btn btn-solid min-h-12">
+            Add site
+          </button>
+        </form>
+      </section>
+    </div>
+
+    <aside class="min-w-0 space-y-5 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <section class="connect-card on-dark">
+        <h2 class="display">Connect an agent</h2>
+        <p class="mt-2 text-[#a9b4c9]">
+          Paste this address into Claude, ChatGPT or Cursor and ask it to build or edit a site.
+        </p>
+        <code class="mt-4 block break-all rounded-[10px] border border-[#2c3857] bg-[#16213a] px-3 py-3 font-mono text-xs text-[#7fd0ff]">
+          {deps.origin}/mcp/account
+        </code>
+        <ol class="mt-4 space-y-1.5 text-[0.8125rem] text-[#a9b4c9]">
+          <li>
+            <span class="step">1</span>Add it as a connector
+          </li>
+          <li>
+            <span class="step">2</span>Approve access here
+          </li>
+          <li>
+            <span class="step">3</span>Ask for your site
+          </li>
+        </ol>
+      </section>
+
+      <section class="card overflow-hidden">
+        <h2 class="display px-5 py-4">Recent activity</h2>
+        {activity.map((c) => (
+          <a href={`/dashboard/${c.site.id}`} class="row row-link">
+            <span class="min-w-0">
+              <span class="block break-words font-medium">{c.message}</span>
+              <span class="text-xs text-ink-soft">
+                {c.site.name}, {fmt(c.createdAt)}
+              </span>
+            </span>
+            <span class="hash">#{c.seq}</span>
+          </a>
+        ))}
+        {activity.length === 0 && <p class="row text-ink-soft">Nothing yet.</p>}
+      </section>
+
+      <section class="card overflow-hidden">
+        <h2 class="display px-5 py-4">Connected agents</h2>
+        {grants.map((g) => (
+          <div class="row">
+            <div class="min-w-0">
+              <p class="break-words font-medium">{g.clientName}</p>
+              <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
+            </div>
+            <form method="post">
+              <input type="hidden" name="action" value="revoke-grant" />
+              <input type="hidden" name="grant" value={g.id} />
+              <button type="submit" class="btn">
+                Revoke
+              </button>
+            </form>
+          </div>
+        ))}
+        {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
+      </section>
+    </aside>
+
+    <div class="min-w-0 space-y-6 lg:col-start-1">
       <section id="account" class="card scroll-mt-4 p-6">
         <h2 class="display">Password</h2>
         {pwNotice && (
@@ -253,64 +370,5 @@ const fmt = (ms: number) =>
         </form>
       </details>
     </div>
-
-    <aside class="min-w-0 space-y-5">
-      <section class="connect-card on-dark">
-        <h2 class="display">Connect an agent</h2>
-        <p class="mt-2 text-[#a9b4c9]">
-          Paste this address into Claude, ChatGPT or Cursor and ask it to build or edit a site.
-        </p>
-        <code class="mt-4 block break-all rounded-[10px] border border-[#2c3857] bg-[#16213a] px-3 py-3 font-mono text-xs text-[#7fd0ff]">
-          {deps.origin}/mcp/account
-        </code>
-        <ol class="mt-4 space-y-1.5 text-[0.8125rem] text-[#a9b4c9]">
-          <li>
-            <span class="step">1</span>Add it as a connector
-          </li>
-          <li>
-            <span class="step">2</span>Approve access here
-          </li>
-          <li>
-            <span class="step">3</span>Ask for your site
-          </li>
-        </ol>
-      </section>
-
-      <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Recent activity</h2>
-        {activity.map((c) => (
-          <a href={`/dashboard/${c.site.id}`} class="row row-link">
-            <span class="min-w-0">
-              <span class="block break-words font-medium">{c.message}</span>
-              <span class="text-xs text-ink-soft">
-                {c.site.name}, {fmt(c.createdAt)}
-              </span>
-            </span>
-            <span class="hash">#{c.seq}</span>
-          </a>
-        ))}
-        {activity.length === 0 && <p class="row text-ink-soft">Nothing yet.</p>}
-      </section>
-
-      <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Connected agents</h2>
-        {grants.map((g) => (
-          <div class="row">
-            <div class="min-w-0">
-              <p class="break-words font-medium">{g.clientName}</p>
-              <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
-            </div>
-            <form method="post">
-              <input type="hidden" name="action" value="revoke-grant" />
-              <input type="hidden" name="grant" value={g.id} />
-              <button type="submit" class="btn">
-                Revoke
-              </button>
-            </form>
-          </div>
-        ))}
-        {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
-      </section>
-    </aside>
   </div>
 </Dash>

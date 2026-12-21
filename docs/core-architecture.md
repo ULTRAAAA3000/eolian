@@ -142,7 +142,7 @@ here so the interfaces fit.
 - **Accounts (implemented):** Google sign-in (OIDC code flow with PKCE, `lib/auth`), `accounts` table
   (id, email, google_sub, plan). Sessions are random cookies (30 days) stored as SHA-256 hashes;
   dashboard writes check `Origin` in addition to `SameSite=Lax`.
-- **Claiming (implemented):** `site_claim_link` mints a one-hour, single-use code (hash stored). The
+- **Claiming (implemented):** `site_claim_link` mints a single-use code that lives as long as the anonymous site (publish also returns one) (hash stored). The
   owner opens `/claim?c=...`, signs in, and the site moves to the account in one transaction (expiry
   cleared). The agent's site tokens keep working; the owner can revoke them in the dashboard.
 - **MCP auth (implemented as `/mcp/account`):** OAuth 2.1 with dynamic client registration; one token pair per client (Claude,

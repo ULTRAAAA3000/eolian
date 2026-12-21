@@ -12,12 +12,12 @@ import {
   type Site,
   type SqlDatabase,
 } from '@eolian/core';
-import { slugFromHost } from './host';
+import { sitesDomainOf, slugFromHost } from './host';
 
 export interface Env {
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
-  /** Base domain of user sites, e.g. "eolian.fyi". Without it nothing is served. */
+  /** Overrides the built-in base domain of published sites (host.ts). Optional. */
   SITES_DOMAIN?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;
@@ -63,10 +63,16 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
   }
   const url = new URL(request.url);
   const core = coreOf(env);
-  const slug = env.SITES_DOMAIN ? slugFromHost(url.host, env.SITES_DOMAIN) : null;
+  const slug = slugFromHost(url.host, sitesDomainOf(env.SITES_DOMAIN));
+  if (slug && url.protocol === 'http:') {
+    return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
+  }
   // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
   const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
-  if (!site || site.status === 'suspended' || !site.liveCommitId) return text(404, 'Not found');
+  // Different words for different causes, so a screenshot is enough to tell what is wrong.
+  if (!site) return text(404, 'There is no site at this address.');
+  if (site.status === 'suspended') return text(404, 'This site is not available.');
+  if (!site.liveCommitId) return text(404, 'This site has not been published yet.');
   if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
     return text(410, 'This unclaimed site has expired.');
   }
@@ -135,13 +141,13 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     },
   );
 
-  const http = env.LIVE_CHECK_MODE === 'http' && !!env.SITES_DOMAIN;
+  const http = env.LIVE_CHECK_MODE === 'http';
   const fetchLive = async (
     site: { id: string; slug: string },
     path: string,
   ): Promise<LiveResponse> => {
     if (http) {
-      const r = await fetch(`https://${site.slug}.${env.SITES_DOMAIN}${path}`, {
+      const r = await fetch(`https://${site.slug}.${sitesDomainOf(env.SITES_DOMAIN)}${path}`, {
         redirect: 'manual',
         headers: { 'user-agent': 'eolian-live-check' },
       });

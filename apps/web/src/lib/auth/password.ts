@@ -2,6 +2,7 @@ import { CoreError, type Account } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import { dashOf, redirect, secure, SESSION_COOKIE, type AuthDeps } from './flow';
 import { renderExistsEmail, renderResetEmail, renderVerifyEmail } from './password-emails';
+import { query as q, safeClaim, safeNext } from './next';
 import { verifyTurnstile } from './turnstile';
 
 /**
@@ -15,7 +16,6 @@ import { verifyTurnstile } from './turnstile';
  */
 
 const CLAIM_COOKIE = 'eol_claim';
-const NEXT_RE = /^\/oauth\/authorize\?[\x21-\x7e]*$/;
 
 const clientIp = (r: Request) => r.headers.get('cf-connecting-ip');
 
@@ -36,15 +36,6 @@ export function errorCode(e: unknown): string {
   if (e.code === 'conflict') return 'exists';
   return 'failed';
 }
-
-const safeNext = (v: FormDataEntryValue | null) =>
-  typeof v === 'string' && NEXT_RE.test(v) ? v : undefined;
-const q = (params: Record<string, string | undefined>) => {
-  const u = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v) u.set(k, v);
-  const s = u.toString();
-  return s ? `?${s}` : '';
-};
 
 interface Guarded {
   form: FormData;
@@ -77,14 +68,15 @@ async function guard(
       fetchImpl: d.fetch,
     });
     if (!human)
-      return redirect(`${page}${q({ error: 'human', next: safeNext(form.get('next')) })}`);
+      return redirect(
+        `${page}${q({ error: 'human', next: safeNext(form.get('next')), claim: safeClaim(form.get('claim')) })}`,
+      );
   }
   return { form, ip, pw: d.password };
 }
 
 async function startSession(
   d: AuthDeps,
-  request: Request,
   account: Account,
   next: string | undefined,
   claim: string | undefined,
@@ -97,10 +89,9 @@ async function startSession(
       secure: secure(d),
     }),
   ];
-  const code = claim ?? parseCookies(request.headers.get('cookie'))[CLAIM_COOKIE];
-  if (code) {
+  if (claim) {
     try {
-      const site = await d.core.claimSite(code, account.id);
+      const site = await d.core.claimSite(claim, account.id);
       return redirect(`/dashboard/${site.id}?claimed=1`, cookies);
     } catch {
       return redirect('/dashboard?claim=failed', cookies);
@@ -114,7 +105,7 @@ export async function signUp(request: Request, d: AuthDeps): Promise<Response> {
   const g = await guard(request, d, '/signup', { turnstile: true });
   if (g instanceof Response) return g;
   const next = safeNext(g.form.get('next'));
-  const claim = String(g.form.get('claim') ?? '');
+  const claim = safeClaim(g.form.get('claim'));
   try {
     const r = await d.core.beginSignup({
       email: g.form.get('email'),
@@ -125,11 +116,12 @@ export async function signUp(request: Request, d: AuthDeps): Promise<Response> {
     const mail =
       r.status === 'sent'
         ? renderVerifyEmail({
-            url: `${dashOf(d)}/verify?token=${encodeURIComponent(r.token)}`,
+            // The errand travels in the link: people often open the email on another device.
+            url: `${dashOf(d)}/verify${q({ token: r.token, claim, next })}`,
             siteUrl,
           })
         : renderExistsEmail({
-            signInUrl: `${dashOf(d)}/signin`,
+            signInUrl: `${dashOf(d)}/signin${q({ claim, next })}`,
             forgotUrl: `${dashOf(d)}/forgot`,
             siteUrl,
           });
@@ -138,32 +130,24 @@ export async function signUp(request: Request, d: AuthDeps): Promise<Response> {
       to: r.email,
       idempotencyKey: `signup-${r.status === 'sent' ? r.token.slice(4, 24) : `${r.email}-${Math.floor(Date.now() / 3.6e6)}`}`,
     });
-    if (sent.status !== 'sent') return redirect('/signup?error=mail');
+    if (sent.status !== 'sent') return redirect(`/signup${q({ error: 'mail', next, claim })}`);
   } catch (e) {
-    return redirect(`/signup${q({ error: errorCode(e), next })}`);
+    return redirect(`/signup${q({ error: errorCode(e), next, claim })}`);
   }
-  const cookies =
-    claim && /^clm_[\w-]{20,80}$/.test(claim)
-      ? [
-          setCookie(CLAIM_COOKIE, claim, {
-            path: '/api/auth',
-            maxAgeSeconds: 3600,
-            secure: secure(d),
-          }),
-        ]
-      : [];
-  return redirect('/signup?sent=1', cookies);
+  return redirect(`/signup${q({ sent: '1', next, claim })}`);
 }
 
 /** POST /api/auth/password/verify (the confirm button on /verify) */
 export async function verifyEmail(request: Request, d: AuthDeps): Promise<Response> {
   const g = await guard(request, d, '/verify', { turnstile: false });
   if (g instanceof Response) return g;
+  const next = safeNext(g.form.get('next'));
+  const claim = safeClaim(g.form.get('claim'));
   try {
     const account = await d.core.completeSignup(String(g.form.get('token') ?? ''));
-    return await startSession(d, request, account, undefined, undefined);
+    return await startSession(d, account, next, claim);
   } catch (e) {
-    return redirect(`/verify?error=${errorCode(e)}`);
+    return redirect(`/verify${q({ error: errorCode(e), next, claim })}`);
   }
 }
 
@@ -172,22 +156,16 @@ export async function signInWithPassword(request: Request, d: AuthDeps): Promise
   const g = await guard(request, d, '/signin', { turnstile: true });
   if (g instanceof Response) return g;
   const next = safeNext(g.form.get('next'));
-  const claim = String(g.form.get('claim') ?? '');
+  const claim = safeClaim(g.form.get('claim'));
   try {
     const account = await d.core.loginWithPassword({
       email: g.form.get('email'),
       password: g.form.get('password'),
       ip: g.ip,
     });
-    return await startSession(
-      d,
-      request,
-      account,
-      next,
-      /^clm_[\w-]{20,80}$/.test(claim) ? claim : undefined,
-    );
+    return await startSession(d, account, next, claim);
   } catch (e) {
-    return redirect(`/signin${q({ error: errorCode(e), next })}`);
+    return redirect(`/signin${q({ error: errorCode(e), next, claim })}`);
   }
 }
 
