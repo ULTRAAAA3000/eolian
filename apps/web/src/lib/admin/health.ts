@@ -1,4 +1,5 @@
 import type { JobState } from '@eolian/core';
+import { extensionSettingsHealth } from './settings';
 import { loadCfConfig, loadGscConfig, type IntegrationEnv } from './integrations';
 
 /**
@@ -210,6 +211,7 @@ export async function collectHealth(input: {
           hint: 'SETUP 7.4',
         },
   );
+  out.push(...extensionSettingsHealth(env));
   if (input.jobs) out.push(cronHealth(input.jobs, now));
   if (input.jobs) {
     const recentFail = input.jobs.filter(

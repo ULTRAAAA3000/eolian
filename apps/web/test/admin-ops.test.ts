@@ -72,3 +72,29 @@ describe('health', () => {
     expect(JSON.stringify(items)).not.toContain('super-secret');
   });
 });
+
+describe('extension settings', () => {
+  it('flags missing and malformed values without leaking them', async () => {
+    const { extensionSettingsHealth } = await import('../src/lib/admin/settings');
+    const by = (env: Record<string, unknown>) =>
+      Object.fromEntries(extensionSettingsHealth(env).map((i) => [i.id, i]));
+    expect(by({})['ext:EXTENSIONS_SECRET']!.state).toBe('bad');
+    expect(by({ EXTENSIONS_SECRET: 'short-secret-value' })['ext:EXTENSIONS_SECRET']!.state).toBe(
+      'bad',
+    );
+    const ok = by({ EXTENSIONS_SECRET: 'x'.repeat(40), SITES_DOMAIN: 'eolian.fyi' });
+    expect(ok['ext:EXTENSIONS_SECRET']!.state).toBe('ok');
+    expect(ok['ext:SITES_DOMAIN']!.state).toBe('ok');
+    expect(by({ SITES_DOMAIN: 'https://eolian.fyi/' })['ext:SITES_DOMAIN']!.state).toBe('bad');
+    expect(JSON.stringify(by({ EXTENSIONS_SECRET: 'short-secret-value' }))).not.toContain(
+      'short-secret-value',
+    );
+  });
+
+  it('lists every extension setting in .dev.vars.example', async () => {
+    const { EXTENSION_SETTINGS } = await import('../src/lib/admin/settings');
+    const { readFileSync } = await import('node:fs');
+    const example = readFileSync(new URL('../.dev.vars.example', import.meta.url), 'utf8');
+    for (const s of EXTENSION_SETTINGS) expect(example).toContain(`${s.name}=`);
+  });
+});
