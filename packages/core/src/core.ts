@@ -3,6 +3,7 @@ import { createAccounts } from './accounts';
 import { createAdminStore } from './admin';
 import { createAdminDirectory } from './admin-directory';
 import { createAdminOps } from './admin-ops';
+import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
@@ -31,6 +32,7 @@ interface SiteRow {
   name: string;
   brief: string;
   status: Site['status'];
+  publish_mode: Site['publishMode'];
   live_commit_id: string | null;
   created_at: number;
   expires_at: number | null;
@@ -53,6 +55,7 @@ const toSite = (r: SiteRow): Site => ({
   name: r.name,
   brief: r.brief,
   status: r.status,
+  publishMode: r.publish_mode,
   liveCommitId: r.live_commit_id,
   createdAt: r.created_at,
   expiresAt: r.expires_at,
@@ -114,6 +117,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
   const rt: Runtime = deps.runtime ?? systemRuntime;
 
   const headScripts = createHeadScripts(db, rt);
+  const approvals = createApprovals(db, rt);
 
   async function getSite(siteId: string): Promise<Site> {
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
@@ -483,6 +487,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     await db.batch([
       db.prepare(`DELETE FROM draft_files WHERE site_id = ?`).bind(siteId),
       db.prepare(`DELETE FROM drafts WHERE site_id = ?`).bind(siteId),
+      db
+        .prepare(`DELETE FROM publish_requests WHERE site_id = ? AND status = 'pending'`)
+        .bind(siteId),
     ]);
   }
 
@@ -540,15 +547,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     return m;
   }
 
-  /**
-   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
-   * and moves the live pointer. If anything changed concurrently the pointer does not move.
-   */
-  async function publish(
-    siteId: string,
-    input: { message: string; author?: Author },
-  ): Promise<{ commit: Commit; warnings: Finding[] }> {
-    const message = validMessage(input.message);
+  /** Everything that must hold before the draft can go live. */
+  async function preflight(siteId: string) {
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const d = await draftRow(siteId);
@@ -568,6 +568,53 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         'Publishing is blocked by failed checks. Fix them in the draft and publish again.',
         findings,
       );
+    }
+    return { site, d, findings };
+  }
+
+  /** Ask the owner to publish the draft. It must pass the checks first. */
+  async function requestPublish(siteId: string, input: { message: string }) {
+    const message = validMessage(input.message);
+    const { findings } = await preflight(siteId);
+    const { notify } = await approvals.savePublishRequest(siteId, message);
+    return { notify, warnings: findings };
+  }
+
+  /**
+   * The owner's OK. `rev` is the draft revision the owner looked at: if the agent changed the
+   * draft since, nothing is published and the owner is shown the new one.
+   */
+  async function approvePublish(siteId: string, rev: number) {
+    const request = await approvals.publishRequest(siteId);
+    if (request?.status !== 'pending')
+      throw new CoreError('conflict', 'There is nothing waiting for your OK.');
+    const published = await publish(siteId, {
+      message: request.message,
+      author: 'agent',
+      approvedRev: rev,
+    });
+    return published;
+  }
+
+  /**
+   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
+   * and moves the live pointer. If anything changed concurrently the pointer does not move.
+   * An agent (the default author) is refused on sites that need the owner's OK.
+   */
+  async function publish(
+    siteId: string,
+    input: { message: string; author?: Author; approvedRev?: number },
+  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+    const message = validMessage(input.message);
+    const { site, d, findings } = await preflight(siteId);
+    if (input.approvedRev !== undefined) {
+      if (d.rev !== input.approvedRev)
+        throw new CoreError(
+          'conflict',
+          'The draft changed while you were looking at it. Check the new version and publish again.',
+        );
+    } else if ((input.author ?? 'agent') === 'agent' && needsApproval(site)) {
+      throw new CoreError('blocked', 'The owner has to approve this before it goes live.');
     }
 
     const id = rt.id('c');
@@ -607,6 +654,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       );
     }
     const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
+    // Whatever an agent was waiting to publish is now live (approved, or published by the owner).
+    await approvals.markPublished(siteId, row!.seq);
     return { commit: toCommit(row!), warnings: findings };
   }
 
@@ -647,6 +696,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     if (!target) throw new CoreError('not_found', 'No such version on this site.');
     if (target.id === site.liveCommitId)
       throw new CoreError('invalid', 'That version is already live.');
+    if ((input.author ?? 'agent') === 'agent' && needsApproval(site)) {
+      throw new CoreError(
+        'blocked',
+        'Only the owner can restore a version of this site: it is one button in the dashboard, under Versions.',
+      );
+    }
     const message = validMessage(input.message ?? `Restored version ${target.seq}`);
     const id = rt.id('c');
     const now = rt.now();
@@ -711,7 +766,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const preview = ref === 'draft';
     const base: Record<string, string> = {
       'x-content-type-options': 'nosniff',
-      'referrer-policy': 'strict-origin-when-cross-origin',
+      // A preview address is a secret: it must not travel to other sites in the Referer header.
+      'referrer-policy': preview ? 'no-referrer' : 'strict-origin-when-cross-origin',
       ...(preview ? { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } : {}),
     };
     const cands = candidates(requestPath).filter((c) => validatePath(c) === null);
@@ -823,6 +879,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
+    ...approvals,
+    requestPublish,
+    approvePublish,
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),

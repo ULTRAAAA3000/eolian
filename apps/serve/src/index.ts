@@ -2,6 +2,7 @@ import {
   applyMigrations,
   createCore,
   collectOrphanBlobs,
+  isPreviewLabel,
   purgeAuthData,
   purgeExpiredSites,
   r2BlobStore,
@@ -67,6 +68,18 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
   if (slug && url.protocol === 'http:') {
     return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
   }
+  // preview--<token>.<sites domain>: the open draft. Never cached, so publishing ends it at once.
+  if (slug && isPreviewLabel(slug)) {
+    const id = await core.siteIdForPreview(slug);
+    if (!id) return text(404, 'This preview has ended: the draft was published or discarded.');
+    return respond(
+      request,
+      await core.serve(id, url.pathname, {
+        ref: 'draft',
+        ifNoneMatch: request.headers.get('if-none-match'),
+      }),
+    );
+  }
   // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
   const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
   // Different words for different causes, so a screenshot is enough to tell what is wrong.
@@ -80,6 +93,10 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
   const res = await core.serve(site.id, url.pathname, {
     ifNoneMatch: request.headers.get('if-none-match'),
   });
+  return respond(request, res);
+}
+
+function respond(request: Request, res: Awaited<ReturnType<Core['serve']>>): Response {
   return new Response(request.method === 'HEAD' ? null : (res.body as BodyInit | null), {
     status: res.status,
     headers: res.headers,

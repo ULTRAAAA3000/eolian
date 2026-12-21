@@ -26,7 +26,7 @@ async function world(opts: { claimed?: boolean; published?: boolean } = {}) {
         ),
       },
     ]);
-    await core.publish(site.id, { message: 'v1' });
+    await core.publish(site.id, { message: 'v1', author: 'user' });
   }
   const sent: MailMessage[] = [];
   const mailer: Mailer = { send: async (m) => (sent.push(m), { status: 'sent' }) };

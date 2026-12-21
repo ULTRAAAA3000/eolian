@@ -75,7 +75,7 @@ async function world() {
       content: enc('<!doctype html><title>Menu</title><meta name="description" content="d">'),
     },
   ]);
-  await core.publish(site.id, { message: 'v1' });
+  await core.publish(site.id, { message: 'v1', author: 'user' });
   return { env, core, db, site, host: `${site.slug}.sites.test` };
 }
 
@@ -206,7 +206,7 @@ describe('sites domain setting', () => {
     await core.writeDraft(site.id, [
       { path: 'index.html', content: new TextEncoder().encode(html) },
     ]);
-    await core.publish(site.id, { message: 'v1' });
+    await core.publish(site.id, { message: 'v1', author: 'user' });
     const ok = await get(`${site.slug}.eolian.fyi`);
     expect(ok.status).toBe(200);
     expect(await ok.text()).toContain('Hi');

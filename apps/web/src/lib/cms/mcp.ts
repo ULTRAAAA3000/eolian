@@ -7,6 +7,10 @@ import {
   type Site,
   type ToolContext,
 } from '@eolian/core';
+import type { Mailer } from '../waitlist/mailer';
+import { renderApprovalEmail } from './approval-email';
+import { compare, type BrowserBinding } from './screenshot';
+import { liveUrl, previewUrl, reviewUrl } from './urls';
 import type { McpExtension } from '../doctor/mcp';
 import { consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
@@ -61,6 +65,13 @@ const fail = (text: string) => ({ content: [{ type: 'text', text }], isError: tr
 const bearer = (request: Request) =>
   /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
 
+/** Pictures are rendered on a shared, metered browser. */
+export const SCREENSHOT_POLICY: RateLimitPolicy = {
+  scope: 'screenshot',
+  limit: 20,
+  windowSeconds: 3600,
+};
+
 export interface CmsMcpDeps {
   core: Core;
   /** Public origin of the site, e.g. https://eolian.app */
@@ -70,6 +81,10 @@ export interface CmsMcpDeps {
   /** When set, published sites live at https://<slug>.<sitesDomain>/ (served by apps/serve). */
   sitesDomain?: string;
   store: KeyValueStore;
+  /** Sends the "waiting for your OK" email. Without it the agent's review link is the only way. */
+  mailer?: Mailer;
+  /** Cloudflare Browser Run; absent: previews come without screenshots. */
+  browser?: BrowserBinding;
   createPolicy?: RateLimitPolicy;
   /** True on /mcp/account: tools are described for a signed-in agent. */
   accountMode?: boolean;
@@ -77,8 +92,39 @@ export interface CmsMcpDeps {
 
 export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
   const policy = deps.createPolicy ?? CREATE_POLICY;
-  const siteUrl = (s: Site) =>
-    deps.sitesDomain ? `https://${s.slug}.${deps.sitesDomain}/` : `${deps.origin}/s/${s.slug}/`;
+  const siteUrl = (s: Site) => liveUrl(deps, s);
+
+  async function notifyApproval(site: Site, message: string) {
+    if (!deps.mailer) return;
+    try {
+      const to = await deps.core.ownerEmail(site.id);
+      if (!to) return;
+      const mail = renderApprovalEmail({
+        siteName: site.name,
+        message,
+        url: reviewUrl(deps, site),
+        siteUrl: deps.origin,
+      });
+      await deps.mailer.send({
+        ...mail,
+        to,
+        idempotencyKey: `approve-${site.id}-${Math.floor(Date.now() / 3_600_000)}`,
+      });
+    } catch (e) {
+      // The request is filed either way and the agent hands over the link.
+      console.error('approval email failed', e);
+    }
+  }
+
+  async function screenshot(
+    site: Site,
+    urls: { before: string | null; after: string },
+    device: 'phone' | 'desktop',
+  ) {
+    const rate = await consume(deps.store, site.id, SCREENSHOT_POLICY);
+    if (!rate.allowed) return { error: 'No screenshot: too many in the last hour.' };
+    return compare(deps.browser!, urls, device);
+  }
 
   const anonymousTools = toolList().map((t) => {
     if (t.name === 'site_create') return t;
@@ -102,8 +148,8 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     tools,
     ...(deps.accountMode ? { serverInfo: { name: 'eolian', title: 'Eolian' } } : {}),
     instructions: deps.accountMode
-      ? 'Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, then publish and give the user the live address. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add.'
-      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. Signed-in users can connect to /mcp/account instead and use their account.',
+      ? 'Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, show the draft with draft_preview, then publish. publish normally answers "awaiting_approval": give the user the review link, and report the site as updated only when publish_status says it was published. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add.'
+      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. Show the draft with draft_preview before publishing. If publish answers "awaiting_approval" (the site has an owner), give the user the review link and wait for publish_status. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. Signed-in users can connect to /mcp/account instead and use their account.',
     async call(name, rawArgs, request, client) {
       const result = await handle(name, rawArgs, request, client);
       // Usage counter for the owner admin panel; must never affect the call itself.
@@ -237,8 +283,12 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         if (authed && (!ref || ref === authed.id || ref === authed.slug)) return authed;
         return { error: 'This token does not give access to that site.' };
       },
+      notifyApproval,
+      ...(deps.browser ? { screenshot } : {}),
       urls: {
         live: siteUrl,
+        preview: async (s) => previewUrl(deps, await deps.core.previewLabel(s.id)),
+        review: (s) => reviewUrl(deps, s),
         claim: (code) => `${deps.dashOrigin ?? deps.origin}/claim?c=${encodeURIComponent(code)}`,
         // Form posts go to the main origin (pages/f/[site]/[form].ts), whatever domain serves the site.
         form: (s, form) => `${deps.origin}/f/${s.slug}/${encodeURIComponent(form)}`,
