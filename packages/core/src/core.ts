@@ -24,6 +24,7 @@ import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
+import { createPages } from './pages';
 import { BETA_LIMITS, createPlans, siteLimitMessage, type AccountLimits } from './plans';
 import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
@@ -1004,6 +1005,7 @@ export function createCore(
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
+    ...createPages({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
