@@ -24,6 +24,7 @@ import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
+import { createPages } from './pages';
 import { createPasswords } from './passwords';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
@@ -968,6 +969,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
+    ...createPages({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
