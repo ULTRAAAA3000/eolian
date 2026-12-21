@@ -1,4 +1,5 @@
 ---
+import Note from '../../../../components/app/Note.astro';
 import VaneShell from '../../../../components/vane/VaneShell.astro';
 import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
 import { barHeights, change, compact, networkLabel } from '../../../../lib/extensions/vane/format';
@@ -54,59 +55,63 @@ const empty = data && data.totals.posts === 0;
 ---
 
 <VaneShell title="Analytics" email={ctx.account.email} active="analytics">
-  <section class="wrap py-10 md:py-14">
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
     {error && (
-      <p role="alert" class="mb-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+      <Note tone="warn" reconnect={reconnect ? '/dashboard/extensions/vane' : undefined}>
         {error}
-        {reconnect && (
-          <>
-            {' '}
-            <a class="underline" href="/dashboard/extensions/vane">
-              Connect again
-            </a>
-            .
-          </>
-        )}
-      </p>
+      </Note>
     )}
 
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <h2 class="display text-3xl md:text-4xl">Last {days} days</h2>
-      <nav aria-label="Period" class="flex gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="display">Last {days} days</h2>
+      <nav aria-label="Period" class="seg">
         {RANGES.map((r) => (
-          <a
-            href={`?days=${r}`}
-            aria-current={r === days ? 'true' : undefined}
-            class:list={[
-              'inline-flex min-h-11 min-w-14 items-center justify-center border px-3 font-mono text-xs uppercase tracking-[0.12em]',
-              r === days ? 'border-ink bg-ink text-paper' : 'border-rule hover:border-ink',
-            ]}
-          >
-            {r}d
+          <a href={`?days=${r}`} aria-current={r === days ? 'true' : undefined}>
+            {r} days
           </a>
         ))}
       </nav>
     </div>
 
     {empty && (
-      <p class="mt-8 max-w-[56ch] text-ink-soft">
-        No published posts in this period yet. Numbers appear after a post has gone out and its
-        network has reported back.
-      </p>
+      <div class="empty">
+        <span class="empty-icon" aria-hidden="true">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+          </svg>
+        </span>
+        <h3>No numbers yet</h3>
+        <p>
+          Numbers appear after a post has gone out and its network has reported back. Try a longer
+          period, or schedule a post.
+        </p>
+        <a class="btn btn-solid mt-2" href="/dashboard/extensions/vane/post">
+          Write a post <span class="arrow">→</span>
+        </a>
+      </div>
     )}
 
     {data && !empty && (
       <>
-        <dl class="mt-8 grid grid-cols-2 gap-px border border-ink bg-ink md:grid-cols-5">
-          {cards.map((c) => {
+        <dl class="grid grid-cols-2 gap-4 md:grid-cols-5">
+          {cards.map((c, i) => {
             const d = change(c.now, c.before);
             return (
-              <div class="bg-paper p-4">
-                <dt class="eyebrow">{c.label}</dt>
-                <dd class="display mt-2 text-4xl">{compact(c.now)}</dd>
+              <div class:list={['card kpi', i === 0 && 'col-span-2 md:col-span-1']}>
+                <dt>{c.label}</dt>
+                <dd>{compact(c.now)}</dd>
                 <dd
                   class:list={[
-                    'mt-1 font-mono text-xs',
+                    'mt-0.5 text-xs',
                     d ? (d.up ? 'text-ok' : 'text-bad') : 'text-ink-soft',
                   ]}
                 >
@@ -117,57 +122,58 @@ const empty = data && data.totals.posts === 0;
           })}
         </dl>
 
-        <h3 class="eyebrow mt-12">Reactions per day (likes, replies, reposts)</h3>
-        <div
-          class="mt-3 flex h-40 items-end gap-[2px] border-b border-ink"
-          role="img"
-          aria-label={`Reactions per day over the last ${days} days`}
-        >
-          {series.map((s, i) => (
-            <div
-              class="min-w-0 flex-1 bg-brand-deep/80"
-              style={`height:${heights[i]}%`}
-              title={`${s.day}: ${s.reactions} reactions, ${s.posts} posts`}
-            />
-          ))}
-        </div>
-        <p class="mt-2 flex justify-between font-mono text-[0.7rem] uppercase tracking-[0.12em] text-ink-soft">
-          <span>{series[0]?.day}</span>
-          <span>{series.at(-1)?.day}</span>
-        </p>
+        <section class="card p-5">
+          <h2 class="display">Reactions per day</h2>
+          <p class="sub">Likes, replies and reposts</p>
+          <div
+            class="bars mt-4 flex h-40 items-end gap-[2px] border-b border-rule"
+            role="img"
+            aria-label={`Reactions per day over the last ${days} days`}
+          >
+            {series.map((s, i) => (
+              <div
+                class="min-w-0 flex-1"
+                style={`height:${heights[i]}%`}
+                title={`${s.day}: ${s.reactions} reactions, ${s.posts} posts`}
+              />
+            ))}
+          </div>
+          <p class="sub mt-2 flex justify-between">
+            <span>{series[0]?.day}</span>
+            <span>{series.at(-1)?.day}</span>
+          </p>
+        </section>
 
         {data.top.length > 0 && (
-          <>
-            <h3 class="display mt-14 text-3xl md:text-4xl">Best posts</h3>
-            <ul class="mt-4 card overflow-hidden px-5">
-              {data.top.map((p) => (
-                <li class="border-b border-rule py-4">
-                  <p class="line-clamp-3 whitespace-pre-line break-words">{p.content}</p>
-                  <p class="mt-2 font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
-                    {networkLabel(p.type)} · {p.channel} · {compact(p.likes)} likes ·{' '}
-                    {compact(p.replies)} replies · {compact(p.reposts)} reposts
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </>
+          <section class="card overflow-hidden">
+            <h2 class="display px-5 py-4">Best posts</h2>
+            {data.top.map((p) => (
+              <div class="item">
+                <p class="line-clamp-3 whitespace-pre-line break-words">{p.content}</p>
+                <p class="sub mt-1.5">
+                  {networkLabel(p.type)} · {p.channel} · {compact(p.likes)} likes ·{' '}
+                  {compact(p.replies)} replies · {compact(p.reposts)} reposts
+                </p>
+              </div>
+            ))}
+          </section>
         )}
 
-        <h3 class="display mt-14 text-3xl md:text-4xl">Recent posts</h3>
-        <ul class="mt-4 card overflow-hidden px-5">
+        <section class="card overflow-hidden">
+          <h2 class="display px-5 py-4">Recent posts</h2>
           {data.recent.map((p) => (
-            <li class="border-b border-rule py-4">
+            <div class="item">
               <p class="line-clamp-2 whitespace-pre-line break-words">{p.content}</p>
-              <p class="mt-2 font-mono text-xs uppercase tracking-[0.12em] text-ink-soft">
+              <p class="sub mt-1.5">
                 <time datetime={new Date(p.sent_at * 1000).toISOString()}>
                   {new Date(p.sent_at * 1000).toISOString().slice(0, 10)}
                 </time>
                 · {networkLabel(p.type)} · {compact(p.views)} views · {compact(p.likes)} likes ·{' '}
                 {compact(p.replies)} replies
               </p>
-            </li>
+            </div>
           ))}
-        </ul>
+        </section>
       </>
     )}
   </section>

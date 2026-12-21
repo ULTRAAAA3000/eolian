@@ -2,6 +2,7 @@
 import Base from './Base.astro';
 import Logo from '../components/app/Logo.astro';
 import ThemeToggle from '../components/app/ThemeToggle.astro';
+import ExtLogo from '../components/app/ExtLogo.astro';
 
 interface Props {
   title: string;
@@ -13,8 +14,10 @@ interface Props {
   tab?: 'sites' | 'extensions';
   /** Line under the heading. */
   intro?: string;
+  /** Extension whose logo sits before the heading. */
+  ext?: { id: string; name: string };
 }
-const { title, eyebrow, heading, signedIn, tab, intro } = Astro.props;
+const { title, eyebrow, heading, signedIn, tab, intro, ext } = Astro.props;
 const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
   { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
@@ -63,13 +66,17 @@ const tabs = [
     <main>
       <div class="dash-hero">
         <div class="mx-auto flex max-w-[77.5rem] flex-wrap items-end justify-between gap-x-10 gap-y-6 px-5 pb-8 pt-9 md:px-8">
-          <div class="min-w-0">
-            <h1 class="display break-words" set:html={heading} />
-            <p class="mt-1.5 break-words text-[0.9375rem] text-ink-soft">{intro ?? eyebrow}</p>
+          <div class:list={['min-w-0', ext && 'ext-title']}>
+            {ext && <ExtLogo id={ext.id} name={ext.name} size="lg" />}
+            <div class="min-w-0">
+              <h1 class="display break-words" set:html={heading} />
+              <p class="mt-1.5 break-words text-[0.9375rem] text-ink-soft">{intro ?? eyebrow}</p>
+            </div>
           </div>
           <slot name="hero" />
         </div>
       </div>
+      <slot name="subnav" />
       <slot />
     </main>
   </div>

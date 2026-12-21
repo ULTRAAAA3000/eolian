@@ -1,5 +1,6 @@
 ---
 import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
 import { getExtensionRuntime } from '../../../../lib/cms/runtime';
 import { accountFromRequest } from '../../../../lib/auth/flow';
 import { signInPath } from '../../../../lib/auth/next';
@@ -56,101 +57,123 @@ const input = 'mt-1.5';
 <Dash
   title={def.name}
   eyebrow={account.email}
-  heading={`${def.name} extension.`}
+  heading={def.name}
+  intro={def.tagline}
   signedIn
   tab="extensions"
+  ext={{ id: def.id, name: def.name }}
 >
-  <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
-    <a href="/dashboard/extensions" class="eyebrow hover:text-ink">
+  <span slot="hero" class:list={['chip', conn && 'ok']}>
+    <span class="dot" aria-hidden="true" />
+    {conn ? 'Live' : def.status === 'soon' ? 'Coming soon' : 'Not connected'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions" class="linkbtn inline-block">
       ← All extensions
     </a>
-    {notice && (
-      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-        {notice}
-      </p>
-    )}
-    {error && (
-      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
-        {error}
-      </p>
-    )}
+    {notice && <Note tone="ok">{notice}</Note>}
+    {error && <Note tone="warn">{error}</Note>}
 
-    <p class="mt-8 max-w-[60ch] text-lg leading-snug text-ink-soft">{def.description}</p>
-    <ul class="mt-6 flex flex-wrap gap-2">
-      {def.features.map((f) => (
-        <li class="border border-rule px-3 py-1 font-mono text-xs uppercase tracking-[0.12em]">
-          {f}
-        </li>
-      ))}
-    </ul>
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0 space-y-6">
+        <section class="card p-5 md:p-6">
+          <h2 class="display">About</h2>
+          <p class="mt-3 max-w-[64ch] text-ink-soft">{def.description}</p>
+          <ul class="mt-4 flex flex-wrap gap-1.5">
+            {def.features.map((f) => (
+              <li class="chip">{f}</li>
+            ))}
+          </ul>
+        </section>
 
-    {conn ? (
-      <div class="mt-12 max-w-[60ch]">
-        <h2 class="display text-3xl md:text-4xl">Connected</h2>
-        <p class="mt-4 text-ink-soft">
-          Since {new Date(conn.connectedAt).toISOString().slice(0, 10)}
-          {typeof conn.meta.label === 'string' ? ` · ${conn.meta.label}` : ''}. The key is stored
-          encrypted and only used to act for you inside {def.name}.
-        </p>
-        <div class="mt-6 flex flex-wrap gap-4">
-          {def.home && (
-            <a href={def.home} class="btn btn-solid">
-              Open {def.name} <span class="arrow">→</span>
-            </a>
-          )}
-          <form method="post">
-            <input type="hidden" name="action" value="disconnect" />
-            <button type="submit" class="btn btn-line text-bad">
-              Disconnect
-            </button>
-          </form>
-        </div>
-      </div>
-    ) : def.status === 'soon' ? (
-      <p class="mt-12 max-w-[60ch] text-lg text-ink-soft">
-        {def.name} is coming soon to the dashboard.
-      </p>
-    ) : (
-      <div class="mt-12 grid gap-12 md:grid-cols-2">
-        <div class="max-w-[48ch]">
-          <h2 class="display text-3xl md:text-4xl">Set up</h2>
-          <p class="mt-4 text-ink-soft">
-            You go to {def.provider.name}, sign in (or create an account) and press Allow.{' '}
-            {def.provider.name} then sends you straight back, already connected.
-          </p>
-          <form method="post" action={`/dashboard/extensions/${def.id}/connect`} class="mt-6">
-            <button type="submit" class="btn btn-solid" disabled={!canConnect}>
-              Set up with {def.provider.name} <span class="arrow">→</span>
-            </button>
-          </form>
-          {def.connect?.signupUrl && (
-            <p class="mt-3 text-sm text-ink-soft">
-              No account yet? {def.provider.name} asks you to create one first.
+        {conn ? (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Connection</h2>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">
+              Connected since {new Date(conn.connectedAt).toISOString().slice(0, 10)}
+              {typeof conn.meta.label === 'string' ? ` · ${conn.meta.label}` : ''}. The key is
+              stored encrypted and only used to act for you inside {def.name}.
             </p>
-          )}
-        </div>
-        <div class="max-w-[48ch]">
-          <h2 class="display text-3xl md:text-4xl">Or paste a key</h2>
-          <form method="post" class="mt-4">
-            <input type="hidden" name="action" value="paste-key" />
-            <label class="block">
-              <span class="eyebrow">{def.connect?.secretLabel ?? 'Key'}</span>
-              <input
-                name="key"
-                type="password"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder={def.connect?.secretPlaceholder}
-                disabled={!canConnect}
-                class={input}
-              />
-            </label>
-            <button type="submit" class="btn btn-line mt-6" disabled={!canConnect}>
-              Connect
-            </button>
-          </form>
-        </div>
+            <div class="mt-5 flex flex-wrap items-center gap-3">
+              {def.home && (
+                <a href={def.home} class="btn btn-solid">
+                  Open {def.name} <span class="arrow">→</span>
+                </a>
+              )}
+              <form method="post">
+                <input type="hidden" name="action" value="disconnect" />
+                <button type="submit" class="btn text-bad">
+                  Disconnect
+                </button>
+              </form>
+            </div>
+          </section>
+        ) : def.status === 'soon' ? (
+          <div class="empty">
+            <h3>{def.name} is coming soon</h3>
+            <p>It will show up here as soon as it is ready. Nothing to do for now.</p>
+          </div>
+        ) : (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Set up</h2>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">
+              You go to {def.provider.name}, sign in (or create an account) and press Allow.{' '}
+              {def.provider.name} then sends you straight back, already connected.
+            </p>
+            <form method="post" action={`/dashboard/extensions/${def.id}/connect`} class="mt-5">
+              <button type="submit" class="btn btn-solid" disabled={!canConnect}>
+                Set up with {def.provider.name} <span class="arrow">→</span>
+              </button>
+            </form>
+            {def.connect?.signupUrl && (
+              <p class="sub mt-3">
+                No account yet? {def.provider.name} asks you to create one first.
+              </p>
+            )}
+            <details class="mt-6 border-t border-rule pt-4">
+              <summary class="linkbtn cursor-pointer select-none">Or paste a key instead</summary>
+              <form method="post" class="mt-4 max-w-[26rem]">
+                <input type="hidden" name="action" value="paste-key" />
+                <label class="block">
+                  <span class="field-label">{def.connect?.secretLabel ?? 'Key'}</span>
+                  <input
+                    name="key"
+                    type="password"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder={def.connect?.secretPlaceholder}
+                    disabled={!canConnect}
+                    class={input}
+                  />
+                </label>
+                <button type="submit" class="btn mt-4" disabled={!canConnect}>
+                  Connect
+                </button>
+              </form>
+            </details>
+          </section>
+        )}
       </div>
-    )}
+
+      <aside class="min-w-0">
+        <section class="card p-5">
+          <h2 class="display">How it works</h2>
+          <ol class="mt-3 space-y-2 text-sm text-ink-soft">
+            <li>
+              <span class="step av !h-5 !w-5 !text-[0.6875rem] mr-2.5 align-middle">1</span>Connect
+              with {def.provider.name}
+            </li>
+            <li>
+              <span class="step av !h-5 !w-5 !text-[0.6875rem] mr-2.5 align-middle">2</span>Use it
+              right here in the dashboard
+            </li>
+            <li>
+              <span class="step av !h-5 !w-5 !text-[0.6875rem] mr-2.5 align-middle">3</span>
+              Disconnect any time, the key is deleted
+            </li>
+          </ol>
+        </section>
+      </aside>
+    </div>
   </section>
 </Dash>

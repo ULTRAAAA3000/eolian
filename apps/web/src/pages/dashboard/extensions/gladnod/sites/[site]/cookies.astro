@@ -1,6 +1,6 @@
 ---
-import Dash from '../../../../../../layouts/Dash.astro';
-import GladnodNav from '../../../../../../components/GladnodNav.astro';
+import GladnodShell from '../../../../../../components/GladnodShell.astro';
+import Note from '../../../../../../components/app/Note.astro';
 import {
   forbidPost,
   openGladnod,
@@ -86,49 +86,32 @@ else if (q.get('saved')) notice = 'Cookie saved. The banner lists it now.';
 else if (q.get('deleted')) notice = 'Cookie removed from the list.';
 
 const result = scan?.result ?? null;
-const input =
-  'mt-2 min-h-12 w-full min-w-0 border-b border-ink bg-transparent text-base outline-none';
+const input = 'mt-1.5';
 const label = Object.fromEntries(CATEGORIES);
 ---
 
-<Dash
-  title="Gladnod cookies"
-  eyebrow={p.account.email}
-  heading="Gladnod cookie banners."
-  signedIn
-  tab="extensions"
->
-  <section class="mx-auto max-w-[77.5rem] px-5 py-7 md:px-8">
-    <GladnodNav siteId={site.id} name={site.name} current="cookies" />
-    {notice && (
-      <p role="status" class="mt-8 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-        {notice}
-      </p>
-    )}
+<GladnodShell title="Gladnod cookies" email={p.account.email} site={site} current="cookies">
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    {notice && <Note tone="ok">{notice}</Note>}
     {problem && (
-      <p role="alert" class="mt-8 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
+      <Note tone="warn" reconnect={problem.reconnect ? p.connectPath : undefined}>
         {problem.text}
-        {problem.reconnect && (
-          <a class="underline" href={p.connectPath}>
-            {' '}
-            Open the connection.
-          </a>
-        )}
-      </p>
+      </Note>
     )}
     {noBanner && (
-      <p class="mt-10 max-w-[60ch] text-ink-soft">
-        This site has no banner yet.{' '}
-        <a class="underline" href={`/dashboard/extensions/gladnod/sites/${site.id}`}>
-          Add it first.
+      <div class="empty">
+        <h3>This site has no banner yet</h3>
+        <p>Add it first, then scan the site for cookies.</p>
+        <a class="btn btn-solid mt-2" href={`/dashboard/extensions/gladnod/sites/${site.id}`}>
+          Add the banner <span class="arrow">→</span>
         </a>
-      </p>
+      </div>
     )}
 
     {!noBanner && !problem && (
-      <div class="mt-10 grid gap-12">
-        <div class="max-w-[60ch]">
-          <h3 class="display text-3xl">Scan the site</h3>
+      <div class="grid gap-6">
+        <section class="card p-5 md:p-6">
+          <h2 class="display">Scan the site</h2>
           <p class="mt-4 text-ink-soft">
             Gladnod reads your pages, recognises trackers and the cookies they set, and puts them in
             the right category on the banner. Run it again after you add a new tool.
@@ -158,17 +141,17 @@ const label = Object.fromEntries(CATEGORIES);
           {result?.warnings?.map((w) => (
             <p class="mt-2 text-sm text-ink-soft">{w}</p>
           ))}
-        </div>
+        </section>
 
-        <div>
-          <h3 class="display text-3xl">Cookies on the banner</h3>
+        <section class="card overflow-hidden">
+          <h2 class="display px-5 py-4">Cookies on the banner</h2>
           {cookies.length === 0 ? (
-            <p class="mt-4 max-w-[60ch] text-ink-soft">None yet. Run a scan, or add one below.</p>
+            <p class="item text-ink-soft">None yet. Run a scan, or add one below.</p>
           ) : (
-            <div class="mt-6 overflow-x-auto border border-ink">
+            <div class="overflow-x-auto border-t border-rule">
               <table class="w-full min-w-[40rem] text-left text-sm">
                 <thead class="bg-paper-deep/60">
-                  <tr class="font-mono text-xs uppercase tracking-[0.12em]">
+                  <tr class="text-xs font-medium text-ink-soft">
                     <th class="p-3">Name</th>
                     <th class="p-3">Category</th>
                     <th class="p-3">Vendor</th>
@@ -191,11 +174,7 @@ const label = Object.fromEntries(CATEGORIES);
                         <form method="post">
                           <input type="hidden" name="action" value="delete" />
                           <input type="hidden" name="name" value={c.name} />
-                          <button
-                            type="submit"
-                            class="underline text-bad"
-                            aria-label={`Remove ${c.name}`}
-                          >
+                          <button type="submit" class="linkbtn bad" aria-label={`Remove ${c.name}`}>
                             Remove
                           </button>
                         </form>
@@ -207,15 +186,15 @@ const label = Object.fromEntries(CATEGORIES);
             </div>
           )}
           {cookies.some((c) => c.category === 'unknown') && (
-            <p class="mt-3 max-w-[60ch] text-sm text-warn">
+            <p class="item text-sm text-warn">
               Cookies marked “Unknown” are not blocked or explained to visitors. Give them a
               category below.
             </p>
           )}
-        </div>
+        </section>
 
-        <div class="max-w-[60ch]">
-          <h3 class="display text-3xl">Add or change a cookie</h3>
+        <section class="card p-5 md:p-6">
+          <h2 class="display">Add or change a cookie</h2>
           <p class="mt-2 text-sm text-ink-soft">Use a name that exists to change its category.</p>
           <form method="post" class="mt-4 grid gap-5 sm:grid-cols-2">
             <input type="hidden" name="action" value="save" />
@@ -250,13 +229,13 @@ const label = Object.fromEntries(CATEGORIES);
               <input name="purpose" maxlength="200" class={input} />
             </label>
             <div class="sm:col-span-2">
-              <button type="submit" class="btn btn-line">
+              <button type="submit" class="btn">
                 Save cookie
               </button>
             </div>
           </form>
-        </div>
+        </section>
       </div>
     )}
   </section>
-</Dash>
+</GladnodShell>
