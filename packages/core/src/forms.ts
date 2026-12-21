@@ -1,4 +1,5 @@
 import { CoreError } from './errors';
+import type { createPlans } from './plans';
 import type { Runtime, SqlDatabase } from './ports';
 import {
   blockedWordsOf,
@@ -64,12 +65,12 @@ export function cleanFields(input: Record<string, unknown>): Record<string, stri
   return out;
 }
 
-export function createForms(db: SqlDatabase, rt: Runtime) {
+export function createForms(db: SqlDatabase, rt: Runtime, plans: ReturnType<typeof createPlans>) {
   async function recordSubmission(
     siteId: string,
     form: string,
     fields: Record<string, string>,
-  ): Promise<Submission> {
+  ): Promise<Submission & { usage: Awaited<ReturnType<typeof plans.countFormMessage>> }> {
     if (!FORM_NAME.test(form))
       throw new CoreError('invalid', 'Form name must be lowercase letters, digits and "-".');
     if (Object.keys(fields).length === 0) throw new CoreError('invalid', 'The form was empty.');
@@ -78,7 +79,8 @@ export function createForms(db: SqlDatabase, rt: Runtime) {
     const payload = JSON.stringify(fields);
     const { blockedWords } = await getFormSettings(siteId);
     let reason = spamReason(fields, blockedWords);
-    if (!reason) {
+    // Short answers ("yes", "hi") can honestly come from two visitors; longer ones do not.
+    if (!reason && payload.length >= 40) {
       const seen = await db
         .prepare(
           `SELECT 1 AS n FROM form_submissions
@@ -88,6 +90,8 @@ export function createForms(db: SqlDatabase, rt: Runtime) {
         .first();
       if (seen) reason = 'sent twice';
     }
+    // Spam costs the owner nothing: a flood of it must not use up the monthly allowance.
+    const usage = reason ? null : await plans.countFormMessage(siteId);
     await db.batch([
       db
         .prepare(
@@ -110,6 +114,7 @@ export function createForms(db: SqlDatabase, rt: Runtime) {
       createdAt: now,
       spam: !!reason,
       ...(reason ? { spamReason: reason } : {}),
+      usage,
     };
   }
 

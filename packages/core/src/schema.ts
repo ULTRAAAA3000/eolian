@@ -385,7 +385,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // 14 is reserved for the import work.
+    // 14 is left to the import work.
     id: 15,
     name: 'form_spam_and_notifications',
     statements: [
@@ -398,6 +398,25 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         webhook_url TEXT,
         blocked_words TEXT NOT NULL DEFAULT ''
       ) WITHOUT ROWID`,
+    ],
+  },
+  {
+    id: 16,
+    name: 'beta_usage',
+    statements: [
+      `CREATE TABLE usage_monthly (
+        account_id TEXT NOT NULL,
+        month TEXT NOT NULL,
+        forms INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_id, month)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE pro_interest (
+        account_id TEXT PRIMARY KEY,
+        wishes TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
     ],
   },
 ];

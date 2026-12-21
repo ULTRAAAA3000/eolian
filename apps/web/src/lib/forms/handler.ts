@@ -1,8 +1,8 @@
-import { cleanFields, FORM_NAME, type Core } from '@eolian/core';
+import { cleanFields, CoreError, FORM_NAME, type Core } from '@eolian/core';
 import { clientKey, consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
 import type { Mailer } from '../waitlist/mailer';
-import { renderFormNotification } from './email';
+import { renderFormLimitNotice, renderFormNotification } from './email';
 import { sendWebhook } from './webhook';
 
 /**
@@ -147,14 +147,40 @@ export async function handleSubmission(
   const fields = cleanFields(raw);
   if (Object.keys(fields).length === 0) return reply(request, 400, 'The form was empty.', false);
 
-  const sub = await d.core.recordSubmission(site.id, form, fields);
+  let sub: Awaited<ReturnType<Core['recordSubmission']>>;
+  try {
+    sub = await d.core.recordSubmission(site.id, form, fields);
+  } catch (e) {
+    if (!(e instanceof CoreError) || e.code !== 'limit') throw e;
+    return reply(request, 429, 'This form cannot take more messages right now.', false);
+  }
 
   // Spam is kept for the owner to look at, but notifies nobody. The sender is not told.
   if (sub.spam) return reply(request, 200, 'Your message was sent.', true);
   const settings = await d.core.getFormSettings(site.id);
   const dashboardUrl = `${d.dashOrigin ?? d.origin}/dashboard/${site.id}`;
 
-  const to = settings.notifyEmail ? await d.core.ownerEmail(site.id) : null;
+  const owner = await d.core.ownerEmail(site.id);
+  // Tell the owner before and when the monthly allowance runs out: after that, messages are lost.
+  const usage = sub.usage;
+  if (
+    owner &&
+    usage &&
+    (usage.used === Math.floor(usage.limit * 0.8) || usage.used === usage.limit)
+  ) {
+    const notice = renderFormLimitNotice({
+      used: usage.used,
+      limit: usage.limit,
+      planUrl: `${d.dashOrigin ?? d.origin}/dashboard/account/pro`,
+      siteUrl: d.origin,
+    });
+    await d.mailer.send({
+      ...notice,
+      to: owner,
+      idempotencyKey: `form-limit-${usage.accountId}-${usage.month}-${usage.used}`,
+    });
+  }
+  const to = settings.notifyEmail ? owner : null;
   if (to && (await consume(d.store, site.id, EMAILS_PER_SITE, now)).allowed) {
     const mail = renderFormNotification({
       siteName: site.name,
