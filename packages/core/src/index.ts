@@ -67,3 +67,13 @@ export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './
 export type { ExtensionConnectionInfo } from './extensions';
 export type { HeadScript } from './head-scripts';
 export { needsApproval, isPreviewLabel } from './approvals';
+export {
+  AI_SEARCH_AGENTS,
+  AI_TRAINING_AGENTS,
+  GENERATED_FILES,
+  pageJsonLd,
+  pageMarkdown,
+  prefersMarkdown,
+  toMarkdown,
+  parseHtml,
+} from './geo';

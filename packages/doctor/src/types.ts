@@ -116,6 +116,29 @@ export interface Observation {
   dns: DnsObservation;
   http: HttpObservation;
   tls: TlsObservation;
+  ai: AiObservation;
+}
+
+/** What AI assistants and their crawlers get from the home page's origin. */
+export interface AiObservation {
+  /** Final origin of the home page, when one answered successfully. */
+  origin?: string;
+  /** Absent: not fetched. `found: false`: the server answered that there is no such file. */
+  robots?: { found: boolean; text: string };
+  llms?: { found: boolean };
+  markdown?: { served: boolean };
+  home?: {
+    title: string;
+    description: string;
+    /** Types named in the page's JSON-LD blocks. */
+    jsonLdTypes: string[];
+    jsonLdInvalid: number;
+    /** Characters of text present in the HTML itself, without running scripts. */
+    textLength: number;
+    scripts: number;
+    /** The page was larger than the download limit, so counts are a lower bound. */
+    truncated: boolean;
+  };
 }
 
 // ---------------------------------------------------------------------------

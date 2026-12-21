@@ -46,6 +46,9 @@ export const GET: APIRoute = async ({ params, request }) => {
   const res = await cms.core.serve(site.id, `/${params.path ?? ''}`, {
     ref: preview ? 'draft' : 'live',
     ifNoneMatch: request.headers.get('if-none-match'),
+    accept: request.headers.get('accept'),
+    // The files made for AI describe the published site, not a draft.
+    baseUrl: preview ? undefined : `${url.origin}/s/${site.slug}/`,
   });
   return new Response(res.body as BodyInit | null, {
     status: res.status,

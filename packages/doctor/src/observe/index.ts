@@ -4,6 +4,7 @@ import { DEFAULT_LIMITS, type SafeFetchLimits } from '../ssrf';
 import { DnsClient, observeDns } from './dns';
 import { observeRdap } from './rdap';
 import { observeHttp } from './http';
+import { observeAi } from './ai';
 
 export interface ObserveOptions {
   /** Defaults to global fetch. Inject a mock in tests. */
@@ -41,6 +42,9 @@ export async function observe(input: string, options: ObserveOptions = {}): Prom
     options.certProvider?.(`www.${domain}`).catch(() => undefined),
   ]);
 
+  // After the page probes: these follow the address the home page actually answered from.
+  const ai = await observeAi(http, deps);
+
   return {
     domain,
     observedAt: (options.now?.() ?? new Date()).toISOString(),
@@ -48,6 +52,7 @@ export async function observe(input: string, options: ObserveOptions = {}): Prom
     dns: dnsObs,
     http,
     tls: { ...(certApex ? { apex: certApex } : {}), ...(certWww ? { www: certWww } : {}) },
+    ai,
   };
 }
 
