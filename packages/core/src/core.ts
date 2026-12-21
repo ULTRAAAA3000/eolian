@@ -25,6 +25,7 @@ import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
 import { createPages } from './pages';
+import { BETA_LIMITS, createPlans, siteLimitMessage, type AccountLimits } from './plans';
 import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
@@ -126,11 +127,16 @@ const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',
  * The CMS core. Every method takes a siteId: authorization (which sites a caller may touch)
  * belongs to the layer above (see tools.ts / docs/core-architecture.md).
  */
-export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
+export function createCore(
+  deps: CoreDeps,
+  limits: Limits = DEFAULT_LIMITS,
+  accountLimits: AccountLimits = BETA_LIMITS,
+) {
   const { db, blobs } = deps;
   const rt: Runtime = deps.runtime ?? systemRuntime;
 
   const headScripts = createHeadScripts(db, rt);
+  const plans = createPlans(db, rt, accountLimits);
 
   async function getSite(siteId: string): Promise<Site> {
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
@@ -152,10 +158,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const anonymous = !input.accountId;
     // A random suffix keeps slugs unique without a lookup loop and makes them unguessable.
     const slug = `${slugify(name)}-${rt.id('x').slice(-6)}`;
+    let inserted: { meta?: { changes?: number } };
     try {
-      await db
+      // The count is part of the insert, so parallel calls cannot pass the account's site limit.
+      inserted = await db
         .prepare(
-          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
+          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+           WHERE ?2 IS NULL OR (SELECT COUNT(*) FROM sites WHERE account_id = ?2) < ?8`,
         )
         .bind(
           id,
@@ -165,11 +175,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
           anonymous ? 'anonymous' : 'claimed',
           now,
           anonymous ? now + ANONYMOUS_TTL_MS : null,
+          accountLimits.sites,
         )
         .run();
     } catch {
       throw new CoreError('conflict', 'Could not allocate a site address, try again.');
     }
+    if (inserted.meta?.changes === 0)
+      throw new CoreError('limit', siteLimitMessage(accountLimits.sites));
     return getSite(id);
   }
 
@@ -391,6 +404,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         'Too much unpublished content is stored for this site. Publish or discard the draft and try again later.',
       );
     }
+    await plans.assertStorageRoom(siteId, incoming);
   }
 
   async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
@@ -980,14 +994,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
   }
 
-  const accounts = createAccounts(db, rt, getSite);
+  const accounts = createAccounts(db, rt, getSite, accountLimits.sites);
   const passwords = createPasswords(db, rt, accounts);
 
   return {
     ...accounts,
     ...passwords,
     ...createOAuth(db, rt),
-    ...createForms(db, rt),
+    ...createForms(db, rt, plans),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
@@ -1004,6 +1018,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     deleteSite: (accountId: string, siteId: string) =>
       deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
+    plans,
     getSite,
     getSiteBySlug,
     setBrief,

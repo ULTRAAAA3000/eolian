@@ -1,4 +1,6 @@
 export { createCore, type Core } from './core';
+export { BETA_LIMITS, PRO_WISHES } from './plans';
+export type { AccountLimits, AccountUsage, ProInterest, ProInterestRow } from './plans';
 export { CoreError, type CoreErrorCode } from './errors';
 export { applyMigrations, MIGRATIONS } from './schema';
 export { r2BlobStore, MemoryBlobStore, type R2BucketLike } from './adapters';

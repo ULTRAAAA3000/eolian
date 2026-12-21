@@ -64,3 +64,42 @@ export function renderFormNotification(input: FormNotificationInput): RenderedEm
   ].join('\n');
   return { subject, html, text };
 }
+
+export function renderFormLimitNotice(input: {
+  used: number;
+  limit: number;
+  planUrl: string;
+  siteUrl: string;
+}): RenderedEmail {
+  const full = input.used >= input.limit;
+  const subject = full
+    ? 'Your forms stopped taking messages this month'
+    : 'Your forms are close to this month’s limit';
+  const reason = 'You are getting this because you own a site with a form on Eolian.';
+  const line = full
+    ? `Your sites received ${input.used} form messages this month, which is the limit of the free beta. New messages are turned away until the 1st of next month (UTC).`
+    : `Your sites received ${input.used} of the ${input.limit} form messages the free beta allows each month. After that, new messages are turned away until the 1st of next month (UTC).`;
+  const html = renderLayout({
+    title: subject,
+    preheader: line,
+    siteUrl: input.siteUrl,
+    reason,
+    body: [
+      eyebrow('Beta limits'),
+      heading(full ? 'Your forms are <em>full.</em>' : 'Your forms are <em>filling up.</em>'),
+      paragraph(line),
+      rule(),
+      button(input.planUrl, 'See your usage'),
+    ].join('\n'),
+  });
+  const text = [
+    subject,
+    '',
+    line,
+    '',
+    `Usage: ${input.planUrl}`,
+    '',
+    textFooter({ reason, siteUrl: input.siteUrl }),
+  ].join('\n');
+  return { subject, html, text };
+}
