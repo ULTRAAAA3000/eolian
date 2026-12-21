@@ -1,7 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import { adminFromRequest, handleLogin } from './lib/admin/auth';
 import { getAdminDeps } from './lib/admin/runtime';
-import { redirectForHost } from './lib/hosts';
+import { internalDashPath, isDashHost, redirectForHost, withPublicDashLinks } from './lib/hosts';
 import { hostConfig } from './lib/cms/runtime';
 import { withBaseline } from './lib/security-headers';
 
@@ -30,19 +30,28 @@ function harden(res: Response): Response {
   h.set('x-robots-tag', 'noindex, nofollow, noarchive');
   h.set('content-security-policy', CSP);
   h.set('x-frame-options', 'DENY');
-  h.set('referrer-policy', 'no-referrer');
+  // Not 'no-referrer': that makes browsers send `Origin: null` on form posts, and every admin
+  // form (sign-in included) then fails the same-origin check.
+  h.set('referrer-policy', 'same-origin');
   h.set('x-content-type-options', 'nosniff');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
   // Host split (lib/hosts.ts): account pages live on the dash origin, the rest on the main one.
-  const wrongHost = redirectForHost(context.url, hostConfig());
+  const cfg = hostConfig();
+  const wrongHost = redirectForHost(context.url, cfg);
   if (wrongHost) return context.redirect(wrongHost.to, wrongHost.status);
 
   const path = context.url.pathname.replace(/\/+$/, '') || '/';
   if (path !== '/admin' && !path.startsWith('/admin/')) {
-    return withBaseline(await next(), path, context.url.protocol === 'https:');
+    const https = context.url.protocol === 'https:';
+    if (context.isPrerendered || !isDashHost(context.url, cfg)) {
+      return withBaseline(await next(), path, https);
+    }
+    const internal = internalDashPath(context.url.pathname);
+    const res = await (internal ? next(`${internal}${context.url.search}`) : next());
+    return withBaseline(await withPublicDashLinks(res, cfg.dash), path, https);
   }
 
   const deps = await getAdminDeps();

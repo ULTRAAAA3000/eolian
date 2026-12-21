@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cleanOrigin, isDashPath, redirectForHost } from '../src/lib/hosts';
+import {
+  cleanOrigin,
+  internalDashPath,
+  isDashPath,
+  publicDashPath,
+  redirectForHost,
+  withPublicDashLinks,
+} from '../src/lib/hosts';
 
 const cfg = { main: 'https://eolian.app', dash: 'https://dash.eolian.app' };
 const go = (u: string, c = cfg) => redirectForHost(new URL(u), c);
@@ -39,7 +46,7 @@ describe('host split', () => {
 
   it('moves account pages from the main host to dash, keeping path and query', () => {
     expect(go('https://eolian.app/dashboard/abc?x=1')).toEqual({
-      to: 'https://dash.eolian.app/dashboard/abc?x=1',
+      to: 'https://dash.eolian.app/sites/abc?x=1',
       status: 308,
     });
     expect(go('https://eolian.app/oauth/authorize?client_id=c&state=s')?.to).toBe(
@@ -64,17 +71,47 @@ describe('host split', () => {
   });
 
   it('sends other paths from dash back to main and its front door to the dashboard', () => {
-    expect(go('https://dash.eolian.app/')).toEqual({
-      to: 'https://dash.eolian.app/dashboard',
-      status: 302,
-    });
+    expect(go('https://dash.eolian.app/')).toBeNull();
     expect(go('https://dash.eolian.app/pricing?a=1')).toEqual({
       to: 'https://eolian.app/pricing?a=1',
       status: 308,
     });
     expect(go('https://dash.eolian.app/mcp')?.to).toBe('https://eolian.app/mcp');
-    expect(go('https://dash.eolian.app/dashboard')).toBeNull();
     expect(go('https://dash.eolian.app/robots.txt')).toBeNull();
+  });
+
+  it('drops the /dashboard prefix on the dash host', () => {
+    expect(go('https://dash.eolian.app/dashboard')?.to).toBe('https://dash.eolian.app/');
+    expect(go('https://dash.eolian.app/dashboard/abc/edit?p=1')?.to).toBe(
+      'https://dash.eolian.app/sites/abc/edit?p=1',
+    );
+    expect(go('https://dash.eolian.app/dashboard/extensions/vane')?.to).toBe(
+      'https://dash.eolian.app/extensions/vane',
+    );
+    expect(go('https://dash.eolian.app/sites/abc')).toBeNull();
+    expect(internalDashPath('/')).toBe('/dashboard');
+    expect(internalDashPath('/sites/abc/export.tar')).toBe('/dashboard/abc/export.tar');
+    expect(internalDashPath('/extensions')).toBe('/dashboard/extensions');
+    expect(internalDashPath('/signin')).toBeNull();
+    expect(publicDashPath('/dashboard?revoked=1')).toBe('/?revoked=1');
+    expect(publicDashPath('/dashboard#account')).toBe('/#account');
+    expect(publicDashPath('/dashboardx')).toBe('/dashboardx');
+  });
+
+  it('rewrites links and redirects, but not visitor text', async () => {
+    const dash = 'https://dash.eolian.app';
+    const page = await withPublicDashLinks(
+      new Response('<a href="/dashboard/a">x</a><p>href=&quot;/dashboard&quot;</p>', {
+        headers: { 'content-type': 'text/html' },
+      }),
+      dash,
+    );
+    expect(await page.text()).toBe('<a href="/sites/a">x</a><p>href=&quot;/dashboard&quot;</p>');
+    const moved = await withPublicDashLinks(
+      new Response(null, { status: 303, headers: { location: `${dash}/dashboard?claim=failed` } }),
+      dash,
+    );
+    expect(moved.headers.get('location')).toBe(`${dash}/?claim=failed`);
   });
 
   it('does nothing without a separate dash origin or on unknown hosts', () => {
