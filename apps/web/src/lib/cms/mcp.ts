@@ -1,4 +1,5 @@
 import { claimCodeFrom } from '../auth/next';
+import { notSignedIn } from './handoff';
 import {
   CoreError,
   callTool,
@@ -108,7 +109,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     ...(deps.accountMode ? { serverInfo: { name: 'eolian', title: 'Eolian' } } : {}),
     instructions: deps.accountMode
       ? 'Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, then publish and give the user the live address. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add.'
-      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. Signed-in users can connect to /mcp/account instead and use their account.',
+      : "Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. This connection is not signed in: it cannot edit sites that are already in someone's account. For those, tell the person to replace this connector with /mcp/account.",
     async call(name, rawArgs, request, client) {
       const result = await handle(name, rawArgs, request, client);
       // Usage counter for the owner admin panel; must never affect the call itself.
@@ -171,7 +172,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
           content: [
             {
               type: 'text',
-              text: 'Missing "site_token". Call site_create first and pass the token it returns, or connect through /mcp/account to use your account.',
+              text: `Missing "site_token". ${notSignedIn(deps.origin)}`,
             },
           ],
           isError: true,
@@ -183,7 +184,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
           content: [
             {
               type: 'text',
-              text: 'The access token is invalid, revoked or the site has expired.',
+              text: `The access token is invalid, revoked or the site has expired. ${notSignedIn(deps.origin)}`,
             },
           ],
           isError: true,
