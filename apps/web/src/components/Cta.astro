@@ -4,8 +4,8 @@ interface Props {
   text?: string;
 }
 const {
-  heading = 'Want in when it opens?',
-  text = 'Leave an email on the waitlist. You get one message when Eolian opens, and nothing else.',
+  heading = 'Publish your first site.',
+  text = 'Add one URL to your AI agent and ask for a site. The beta is free, and you do not need an account to try it.',
 } = Astro.props;
 ---
 
@@ -15,8 +15,8 @@ const {
     <div class="md:col-span-5 md:col-start-8">
       <p class="leading-relaxed text-ink-soft">{text}</p>
       <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-        <a href="/#waitlist" class="btn btn-solid">
-          Join the waitlist{' '}
+        <a href="/#start" class="btn btn-solid">
+          Connect your agent{' '}
           <span class="arrow" aria-hidden="true">
             →
           </span>
