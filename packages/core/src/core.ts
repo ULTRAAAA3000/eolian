@@ -11,6 +11,8 @@ import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
 import { createPasswords } from './passwords';
+import { createModeration } from './moderation';
+import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
 import { validatePath, contentTypeOf } from './paths';
@@ -508,9 +510,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
 
   /** Run the publish checks against the draft (or live when there is no draft). */
   async function checkDraft(siteId: string): Promise<Finding[]> {
+    const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
-    return runChecks(await checkFilesOf(siteId, entries), limits);
+    return runChecks(await checkFilesOf(siteId, entries), limits, abuseContext(site));
   }
+
+  const abuseContext = (site: Site) => ({ anonymous: !site.accountId, slug: site.slug });
 
   // ---- commits ------------------------------------------------------------------------------
 
@@ -561,7 +566,11 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
     const entries = await manifest(siteId, 'draft');
     if (entries.length === 0) throw new CoreError('invalid', 'The site would be empty.');
-    const findings = await runChecks(await checkFilesOf(siteId, entries), limits);
+    const findings = await runChecks(
+      await checkFilesOf(siteId, entries),
+      limits,
+      abuseContext(site),
+    );
     if (hasBlockers(findings)) {
       throw new CoreError(
         'blocked',
@@ -701,7 +710,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
   async function serve(
     siteId: string,
     requestPath: string,
-    opts: { ref?: Ref; ifNoneMatch?: string | null } = {},
+    /** `reportUrl`: put a "report abuse" line into pages (for unclaimed sites). */
+    opts: { ref?: Ref; ifNoneMatch?: string | null; reportUrl?: string } = {},
   ): Promise<{
     status: 200 | 304 | 404;
     headers: Record<string, string>;
@@ -724,7 +734,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       const scripts = contentType.startsWith('text/html')
         ? await headScripts.headScriptsOf(siteId)
         : [];
-      const etag = `"${hit.hash.slice(0, 32)}${scripts.length ? `-${shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))}` : ''}"`;
+      const reportUrl = contentType.startsWith('text/html') ? opts.reportUrl : undefined;
+      const added = [...scripts.map((x) => `${x.extensionId}=${x.src}`), reportUrl ?? ''].join('|');
+      const etag = `"${hit.hash.slice(0, 32)}${scripts.length || reportUrl ? `-${shortHash(added)}` : ''}"`;
       const headers = {
         ...base,
         etag,
@@ -733,10 +745,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       };
       if (opts.ifNoneMatch === etag) return { status: 304, headers, body: null };
       const raw = await readBlob(siteId, hit.hash);
-      const body =
-        scripts.length && raw.length <= 5_000_000
-          ? new TextEncoder().encode(injectHeadScripts(new TextDecoder().decode(raw), scripts))
-          : raw;
+      let body = raw;
+      if ((scripts.length || reportUrl) && raw.length <= 5_000_000) {
+        let html = injectHeadScripts(new TextDecoder().decode(raw), scripts);
+        if (reportUrl) html = injectReportBar(html, reportUrl);
+        body = new TextEncoder().encode(html);
+      }
       return { status: 200, headers, body };
     }
     const nf = found.get('404.html');
@@ -828,6 +842,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       ...createAdminDirectory(db, rt),
       ...createAdminOps(db, rt),
     },
+    moderation: createModeration(db, rt),
     exportSite,
     importFiles,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
