@@ -52,6 +52,10 @@ export interface ExtensionDef {
   tagline: string;
   /** A short paragraph for the detail page. */
   description: string;
+  /** Short label on the catalog card, e.g. "Social media". */
+  category: string;
+  /** Brand colour (hex) that tints the card. */
+  accent: string;
   /** What the person gets, short phrases. */
   features: string[];
   provider: { name: string; url: string };

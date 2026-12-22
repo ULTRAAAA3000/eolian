@@ -3,13 +3,13 @@
 interface Props {
   id: string;
   name: string;
-  size?: 'md' | 'lg';
+  size?: 'md' | 'lg' | 'xl';
 }
 const { id, name, size = 'md' } = Astro.props;
 const marks = ['vane', 'gladnod'];
 ---
 
-<span class:list={['ext-logo', size === 'lg' && 'lg']} aria-hidden="true">
+<span class:list={['ext-logo', size === 'lg' && 'lg', size === 'xl' && 'xl']} aria-hidden="true">
   {marks.includes(id) ? (
     <img src={`/ext/${id}.svg`} alt="" width="56" height="56" loading="lazy" />
   ) : (

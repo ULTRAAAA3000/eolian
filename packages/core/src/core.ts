@@ -6,6 +6,10 @@ import { createAdminOps } from './admin-ops';
 import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
+import { createAnalytics } from './analytics';
+import { isCollectionPath, parseCollection, publicItems } from './collections';
+import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
+import { isTemplatePath } from './pages-config';
 import { createForms } from './forms';
 import {
   GENERATED_FILES,
@@ -33,8 +37,9 @@ import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
-import { blobKey, sha256Hex } from './hash';
+import { blobKey, sha256Hex, shortHash } from './hash';
 import { validatePath, contentTypeOf } from './paths';
+import { transliterate } from './translit';
 import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
@@ -92,38 +97,8 @@ const toCommit = (r: CommitRow): Commit => ({
   createdAt: r.created_at,
 });
 
-/** Cyrillic to Latin, so "Кафе Ромашка" becomes kafe-romashka and not a bare "site". */
-const CYRILLIC: Record<string, string> = Object.fromEntries(
-  (
-    'а a б b в v г g ґ g д d е e ё e є ye ж zh з z и i і i ї yi й y к k л l м m н n о o п p р r ' +
-    'с s т t у u ў u ф f х kh ц ts ч ch ш sh щ shch ы y э e ю yu я ya'
-  )
-    .split(' ')
-    .reduce<string[][]>((out, v, i) => {
-      if (i % 2 === 0) out.push([v]);
-      else out[out.length - 1]!.push(v);
-      return out;
-    }, []),
-);
-
 export function slugify(name: string): string {
-  const base = name
-    .toLowerCase()
-    .replace(/[\u0400-\u04ff]/g, (c) => CYRILLIC[c] ?? '')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 30)
-    .replace(/-+$/, '');
-  return base || 'site';
-}
-
-/** Short, non-cryptographic fingerprint (FNV-1a) for etags. */
-function shortHash(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
+  return transliterate(name).slice(0, 30).replace(/-+$/, '') || 'site';
 }
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',');
@@ -818,25 +793,41 @@ export function createCore(
     entries: FileEntry[],
     siteName: string,
     baseUrl: string,
+    built: Map<string, DynamicPage> = new Map(),
   ): SiteSource {
     const byPath = new Map(entries.map((e) => [e.path, e]));
     const cache = new Map<string, Promise<string>>();
     return {
       siteName,
       baseUrl,
-      paths: entries.map((e) => e.path),
+      paths: [...entries.map((e) => e.path), ...built.keys()],
       read(path) {
         let text = cache.get(path);
         if (!text) {
           const e = byPath.get(path);
+          const page = built.get(path);
           text = e
             ? readBlob(siteId, e.hash).then((b) => new TextDecoder().decode(b))
-            : Promise.resolve('');
+            : page
+              ? page.render()
+              : Promise.resolve('');
           cache.set(path, text);
         }
         return text;
       },
     };
+  }
+
+  /** The pages collections add to a version of the site (dynamic.ts). */
+  async function builtPages(
+    siteId: string,
+    entries: FileEntry[],
+    baseUrl: string | undefined,
+  ): Promise<Map<string, DynamicPage>> {
+    if (!entries.some((e) => isCollectionPath(e.path))) return new Map();
+    const { name } = await getSite(siteId);
+    const source = siteSource(siteId, entries, name, baseUrl ?? '');
+    return (await dynamicSite({ ...source, baseUrl })).pages;
   }
 
   /** Changes whenever anything a generated answer is built from changes. */
@@ -894,10 +885,37 @@ export function createCore(
     };
     const encode = (text: string) => new TextEncoder().encode(text);
 
-    let cands = candidates(requestPath).filter((c) => validatePath(c) === null);
+    // Templates are the source of pages, not pages.
+    let cands = candidates(requestPath).filter(
+      (c) => validatePath(c) === null && !isTemplatePath(c),
+    );
     const found = await lookup(siteId, ref, [...cands, '404.html']);
     let hit = cands.map((c) => found.get(c)).find(Boolean);
     let markdown = false;
+
+    // No file at this address: it may be a page built from a collection.
+    let built: Map<string, DynamicPage> | null = null;
+    let inputs: FileEntry[] = [];
+    const findBuilt = async (paths: string[]): Promise<FileEntry | undefined> => {
+      if (!built) {
+        inputs = await listFiles(siteId, ref);
+        built = await builtPages(siteId, inputs, opts.baseUrl);
+      }
+      const path = paths.find((c) => built!.has(c));
+      if (!path) return undefined;
+      const version = shortHash(
+        inputs
+          .filter((e) => dynamicInput(e.path))
+          .map((e) => `${e.path}:${e.hash}`)
+          .join('|') + `|${opts.baseUrl ?? ''}|${path}`,
+      );
+      return { path, hash: `p-${version}`, size: 0 };
+    };
+    const bytesOf = async (e: FileEntry) =>
+      built?.has(e.path) && e.hash.startsWith('p-')
+        ? new TextEncoder().encode(await built.get(e.path)!.render())
+        : readBlob(siteId, e.hash);
+    if (!hit) hit = await findBuilt(cands);
 
     // "/about.md" is the Markdown form of "/about.html", unless the site has its own file.
     const first = cands[0];
@@ -905,7 +923,7 @@ export function createCore(
       const stem = first.slice(0, -3);
       cands = [`${stem}.html`, `${stem}/index.html`].filter((c) => validatePath(c) === null);
       const pages = await lookup(siteId, ref, cands);
-      hit = cands.map((c) => pages.get(c)).find(Boolean);
+      hit = cands.map((c) => pages.get(c)).find(Boolean) ?? (await findBuilt(cands));
       markdown = !!hit;
     }
 
@@ -914,16 +932,27 @@ export function createCore(
       const isPage = !!hit && contentTypeOf(hit.path).startsWith('text/html');
       if (isPage && opts.baseUrl && prefersMarkdown(opts.accept)) markdown = true;
       if (!generated && !isPage) {
+        // Items marked "draft" stay out of the public JSON too.
+        const filtered = !preview && isCollectionPath(hit!.path);
         return answer(
-          `"${hit!.hash.slice(0, 32)}"`,
+          `"${hit!.hash.slice(0, 32)}${filtered ? '-public' : ''}"`,
           { 'content-type': contentTypeOf(hit!.path) },
-          () => readBlob(siteId, hit!.hash),
+          async () => {
+            const raw = await bytesOf(hit!);
+            if (!filtered) return raw;
+            const doc = parseCollection(new TextDecoder().decode(raw));
+            if (!doc || publicItems(doc.items).length === doc.items.length) return raw;
+            return encode(JSON.stringify({ ...doc, items: publicItems(doc.items) }, null, 2));
+          },
         );
       }
 
       const entries = opts.baseUrl ? await listFiles(siteId, ref) : [];
+      const all = opts.baseUrl
+        ? (built ?? (await builtPages(siteId, entries, opts.baseUrl)))
+        : new Map();
       const source = async () =>
-        siteSource(siteId, entries, (await getSite(siteId)).name, opts.baseUrl!);
+        siteSource(siteId, entries, (await getSite(siteId)).name, opts.baseUrl!, all);
 
       if (generated) {
         const name = generated as GeneratedFile;
@@ -952,7 +981,7 @@ export function createCore(
             ...(signal ? { 'content-signal': signal } : {}),
           },
           async () => {
-            const html = new TextDecoder().decode(await readBlob(siteId, hit!.hash));
+            const html = new TextDecoder().decode(await bytesOf(hit!));
             return encode(await pageMarkdown(await source(), hit!.path, html));
           },
         );
@@ -976,7 +1005,7 @@ export function createCore(
             ...(opts.baseUrl ? { vary: 'Accept' } : {}),
           },
           async () => {
-            const raw = await readBlob(siteId, hit!.hash);
+            const raw = await bytesOf(hit!);
             if (raw.length > 5_000_000 || (!scripts.length && !opts.baseUrl && !opts.reportUrl)) {
               return raw;
             }
@@ -1023,13 +1052,22 @@ export function createCore(
 
   // ---- export / import ------------------------------------------------------------------------
 
-  /** The live version as a tar archive. */
-  async function exportSite(siteId: string): Promise<{ tar: Uint8Array; files: number }> {
+  /**
+   * The live version as a tar archive, with the pages built from collections written out as
+   * plain files. `baseUrl` gives the RSS feed and canonical links their full address.
+   */
+  async function exportSite(
+    siteId: string,
+    opts: { baseUrl?: string } = {},
+  ): Promise<{ tar: Uint8Array; files: number }> {
     const site = await getSite(siteId);
     if (!site.liveCommitId) throw new CoreError('invalid', 'Nothing is published yet.');
     const entries = await listFiles(siteId, 'live');
     const files = [];
     for (const e of entries) files.push({ path: e.path, content: await readBlob(siteId, e.hash) });
+    for (const page of (await builtPages(siteId, entries, opts.baseUrl)).values()) {
+      files.push({ path: page.path, content: new TextEncoder().encode(await page.render()) });
+    }
     return { tar: writeTar(files, Math.floor(rt.now() / 1000)), files: files.length };
   }
 
@@ -1079,6 +1117,7 @@ export function createCore(
     ...passwords,
     ...createOAuth(db, rt),
     ...createForms(db, rt, plans),
+    ...createAnalytics(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,

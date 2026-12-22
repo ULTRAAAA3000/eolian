@@ -11,6 +11,10 @@ export interface SiteFeatures {
   /** Third-party services the pages load, in a stable order. */
   services: Service[];
   cookieBanner: boolean;
+  /** False when the owner switched off the email copy of form messages. */
+  formMail?: boolean;
+  /** Host of the address the owner has form messages forwarded to (webhook). */
+  webhookHost?: string;
 }
 
 export interface Service {

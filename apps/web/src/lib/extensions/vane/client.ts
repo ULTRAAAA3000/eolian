@@ -105,7 +105,9 @@ export class VaneClient {
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
-      res = await this.f(`${this.origin}/api/v1${path}`, {
+      // Not `this.f(...)`: Workers refuse a fetch called as a method ("Illegal invocation").
+      const f = this.f;
+      res = await f(`${this.origin}/api/v1${path}`, {
         method,
         headers: {
           authorization: `Bearer ${this.key}`,

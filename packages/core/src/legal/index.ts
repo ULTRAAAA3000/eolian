@@ -51,7 +51,8 @@ async function survey(core: Core, site: Site) {
   const td = new TextDecoder();
   const read = async (path: string) => td.decode(await core.readFile(site.id, path, 'draft'));
   const all = files.map((f) => f.path);
-  const htmlPaths = all.filter((p) => /\.html?$/i.test(p) && !p.startsWith('_templates/'));
+  // Templates included: their forms, embeds and footers end up on the pages built from them.
+  const htmlPaths = all.filter((p) => /\.html?$/i.test(p));
   const contents = new Map<string, string>();
   for (const p of htmlPaths.slice(0, MAX_READ)) contents.set(p, await read(p));
   const styles: string[] = [];
@@ -62,6 +63,9 @@ async function survey(core: Core, site: Site) {
     styles,
     await core.headScriptsOf(site.id),
   );
+  const settings = await core.getFormSettings(site.id);
+  features.formMail = settings.notifyEmail;
+  if (settings.webhookUrl) features.webhookHost = new URL(settings.webhookUrl).hostname;
   return { all, contents, siteJson, features };
 }
 

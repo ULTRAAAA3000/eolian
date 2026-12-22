@@ -2,6 +2,7 @@
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import PublishMode from '../../components/app/PublishMode.astro';
 import {
@@ -210,6 +211,10 @@ const legalPages = await Promise.all(
     };
   }),
 );
+const asked = Number(Astro.url.searchParams.get('days'));
+if ([7, 30, 90].includes(asked)) panel = 'visitors';
+const report = await core.analyticsReport(site.id, { days: panel === 'visitors' ? asked : 30 });
+const week = report.daily.slice(-7).reduce((n, d) => n + d.visitors, 0);
 
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
@@ -296,6 +301,13 @@ const fmt = (ms: number) =>
       </div>
 
       <div class="dock">
+        <button type="button" class="dock-card" data-sheet="visitors">
+          <span class="dock-title">Visitors</span>
+          <span class="dock-value">
+            {week === 0 ? 'None yet' : `${week.toLocaleString('en-GB')} this week`}
+          </span>
+          <span class="dock-sub">Counted without cookies</span>
+        </button>
         <button type="button" class="dock-card" data-sheet="versions">
           <span class="dock-title">History</span>
           <span class="dock-value">{commits[0] ? commits[0].message : 'No versions yet'}</span>
@@ -370,6 +382,9 @@ const fmt = (ms: number) =>
     problem={panel === 'legal' ? problem : null}
     done={legalDone}
   />
+  <Sheet id="visitors" title="Visitors" open={panel === 'visitors'}>
+    <Visitors report={report} here={here} />
+  </Sheet>
 
   <Sheet id="versions" title="History" open={panel === 'versions'}>
     {panel === 'versions' && problem && (

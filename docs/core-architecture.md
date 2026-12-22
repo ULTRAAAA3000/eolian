@@ -218,3 +218,25 @@ draft. They are ordinary files: previewed, edited, published and rolled back lik
   When the limit is reached the tool still returns the links.
 - Code that publishes on behalf of an agent must go through the draft and `requestPublish`, not
   `core.publish`, when `needsApproval(site)` is true.
+
+## Visitor statistics (cookieless)
+
+`packages/core/src/analytics.ts`. `eolian-serve` counts a page when it serves it (`waitUntil`, so
+the visitor does not wait): no script in the site, no cookie. Only real navigations count (not
+frames, prefetches, assets or 404s); robots are skipped except AI crawlers, which are counted
+apart. D1 holds daily totals (`analytics_daily`) plus today's salted visitor hashes, deleted by the
+cron the next day; totals live 400 days. A page view is one or two row writes, far inside Workers
+Paid; if traffic ever makes that a cost, Analytics Engine can replace the table behind
+`recordPageView` and `analyticsReport`. Form messages count as leads. Owners see it in the site's
+"Visitors" panel; agents call `analytics_report` and propose changes as a draft.
+
+## Typed collections, built pages, form spam
+
+- A collection file may carry `schema` (fields.ts) and `pages` (pages-config.ts) next to `items`, so
+  all three are versioned together. Write through `upsertItems` / `defineCollection`, which keep them.
+- Pages from items (list, item, tags, RSS) are rendered on request by `dynamic.ts` from files under
+  `_templates/`, which are never served. A real file at the same address wins. Publish checks render
+  every page (C-012 templates, C-013 references); export writes them out as plain files.
+- Items with `"draft": true` are left out of pages, the public JSON and generated files.
+- Forms: `forms-spam.ts` sets likely spam aside (no notification, separate retention). Notification
+  settings (`saveFormSettings`: email on/off, webhook, blocked words) are for the owner's session only.

@@ -385,7 +385,6 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // Ids are what applyMigrations tracks. 15 belongs to a branch that was open at the same time.
     id: 14,
     name: 'publish_approval',
     statements: [
@@ -424,6 +423,53 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )`,
+    ],
+  },
+  {
+    // Ids are what applyMigrations tracks; the gaps belong to branches that were open at once.
+    id: 19,
+    name: 'form_spam_and_notifications',
+    statements: [
+      `ALTER TABLE form_submissions ADD COLUMN spam INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE form_submissions ADD COLUMN spam_reason TEXT`,
+      // Set by the owner only: a webhook chosen by an agent could copy visitors' messages away.
+      `CREATE TABLE form_settings (
+        site_id TEXT PRIMARY KEY,
+        notify_email INTEGER NOT NULL DEFAULT 1,
+        webhook_url TEXT,
+        blocked_words TEXT NOT NULL DEFAULT ''
+      ) WITHOUT ROWID`,
+    ],
+  },
+  {
+    id: 20,
+    name: 'analytics',
+    statements: [
+      // Cookieless visitor statistics (analytics.ts). kind: 'view' | 'ai' | 'lead'.
+      `CREATE TABLE analytics_daily (
+        site_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        path TEXT NOT NULL,
+        source TEXT NOT NULL,
+        device TEXT NOT NULL,
+        country TEXT NOT NULL,
+        views INTEGER NOT NULL,
+        visitors INTEGER NOT NULL,
+        PRIMARY KEY (site_id, day, kind, path, source, device, country)
+      ) WITHOUT ROWID`,
+      // Today's visitors, as salted hashes. Salt and hashes are deleted the next day.
+      `CREATE TABLE analytics_seen (
+        site_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        PRIMARY KEY (site_id, day, hash)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE analytics_salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL) WITHOUT ROWID`,
+      // Messages already received count as leads from the day they arrived.
+      `INSERT INTO analytics_daily
+        SELECT site_id, strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), 'lead', form, '', '', '', COUNT(*), 0
+        FROM form_submissions GROUP BY 1, 2, 4`,
     ],
   },
 ];

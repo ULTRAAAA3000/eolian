@@ -23,6 +23,7 @@ export interface LegalText {
     recipients: string;
     eolian: string;
     mail: string;
+    webhook: (host: string) => string;
     banner: string;
     service: (name: string) => string;
     transfers: string;
@@ -73,7 +74,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       what: 'What we process and why',
       visit: 'Visiting the site',
       visitText:
-        'To deliver pages and protect the site, the hosting provider processes technical data such as your IP address, browser type and the page you asked for. Page views may be counted without cookies and without building a profile of you. Legal basis: our legitimate interest in running a working, secure website (GDPR art. 6(1)(f)).',
+        'To deliver pages and protect the site, the hosting provider processes technical data such as your IP address, browser type and the page you asked for. Visits are counted without cookies, as totals per page, source, country and type of device. Your IP address is not stored for these statistics and no profile of you is built. Legal basis: our legitimate interest in running a working, secure website (GDPR art. 6(1)(f)).',
       forms: 'Forms',
       formsText: (fields) =>
         `When you send a form we receive what you type${fields ? ` (${fields})` : ''} and use it to answer you. Legal basis: steps you asked for before a contract (art. 6(1)(b)) or our legitimate interest in answering enquiries (art. 6(1)(f)). We keep messages only as long as needed to deal with them, or longer where the law requires it.`,
@@ -81,6 +82,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       eolian:
         'Eolian (eolian.app), the platform that hosts this site and stores form messages, running on Cloudflare.',
       mail: 'Resend, which delivers form messages to our email.',
+      webhook: (host) => `${host}, a service we forward form messages to automatically.`,
       banner: 'Gladnod, which shows the cookie banner and keeps a record of your choice.',
       service: (name) => `${name}, whose content is loaded on this site.`,
       transfers: 'Transfers outside the EU',
@@ -140,7 +142,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       what: 'Jaké údaje zpracováváme a proč',
       visit: 'Návštěva webu',
       visitText:
-        'Aby se stránky zobrazily a web zůstal chráněný, zpracovává poskytovatel hostingu technické údaje, například vaši IP adresu, typ prohlížeče a požadovanou stránku. Návštěvy mohou být počítány bez cookies a bez vytváření vašeho profilu. Právní základ: náš oprávněný zájem na fungujícím a bezpečném webu (čl. 6 odst. 1 písm. f GDPR).',
+        'Aby se stránky zobrazily a web zůstal chráněný, zpracovává poskytovatel hostingu technické údaje, například vaši IP adresu, typ prohlížeče a požadovanou stránku. Návštěvy počítáme bez cookies, jen jako součty podle stránky, zdroje, země a typu zařízení. Vaše IP adresa se pro tyto statistiky neukládá a nevytváříme váš profil. Právní základ: náš oprávněný zájem na fungujícím a bezpečném webu (čl. 6 odst. 1 písm. f GDPR).',
       forms: 'Formuláře',
       formsText: (fields) =>
         `Když odešlete formulář, dostaneme to, co do něj napíšete${fields ? ` (${fields})` : ''}, a použijeme to k odpovědi. Právní základ: kroky před uzavřením smlouvy na vaši žádost (čl. 6 odst. 1 písm. b) nebo náš oprávněný zájem odpovídat na dotazy (písm. f). Zprávy uchováváme jen po dobu nutnou k jejich vyřízení, případně déle, pokud to vyžaduje zákon.`,
@@ -148,6 +150,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       eolian:
         'Eolian (eolian.app), platforma, která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
       mail: 'Resend, který nám doručuje zprávy z formulářů e-mailem.',
+      webhook: (host) => `${host}, služba, do které zprávy z formulářů automaticky předáváme.`,
       banner: 'Gladnod, který zobrazuje cookie lištu a uchovává záznam o vaší volbě.',
       service: (name) => `${name}, jehož obsah se na tomto webu načítá.`,
       transfers: 'Předávání mimo EU',

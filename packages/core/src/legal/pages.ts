@@ -82,7 +82,8 @@ function body(path: LegalPath, i: LegalPageInput): string {
       : '';
     const recipients = [
       e(x.eolian),
-      ...(features.hasForms ? [e(x.mail)] : []),
+      ...(features.hasForms && features.formMail !== false ? [e(x.mail)] : []),
+      ...(features.hasForms && features.webhookHost ? [e(x.webhook(features.webhookHost))] : []),
       ...(features.cookieBanner ? [e(x.banner)] : []),
       ...features.services.map((s) => `${e(x.service(s.name))} ${link(s)}`),
     ];
