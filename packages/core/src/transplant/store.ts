@@ -36,6 +36,8 @@ export interface JobAsset {
 }
 export interface JobData {
   pages: JobPage[];
+  /** Files of pages left out because of the page limit. */
+  over?: string[];
   assets: JobAsset[];
   bytes: number;
   warnings: string[];

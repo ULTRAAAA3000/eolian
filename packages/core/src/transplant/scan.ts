@@ -17,11 +17,32 @@ export interface Downloaded {
 /** A request that has been checked for where it goes (apps/web/src/lib/transplant/net.ts). */
 export type Download = (url: URL, maxBytes: number) => Promise<Downloaded>;
 
+/** Sign-in, cart and system addresses of the old software: there is no page to move. */
+const SYSTEM =
+  /^\/(wp-login\.php|wp-admin|wp-json|xmlrpc\.php|feed|cart|checkout|my-account|logout)(\/|$)/i;
+
+/**
+ * The page of this site that a link leads to, with its place in the copy. `'unplaceable'`: a page
+ * that cannot keep its address. Null: not a page to copy.
+ */
+export function pageAt(raw: URL, start: URL): { url: URL; file: string } | 'unplaceable' | null {
+  if (!sameSite(raw, start) || !isPageLink(raw) || SYSTEM.test(raw.pathname)) return null;
+  const url = canonicalPage(raw);
+  // One scheme and host for all, those of the start page.
+  url.protocol = start.protocol;
+  url.hostname = start.hostname;
+  url.port = '';
+  const place = placeFor(url);
+  return place ? { url, file: place.file } : 'unplaceable';
+}
+
 export interface Discovery {
   /** Pages to copy, the start page first. */
   pages: URL[];
   /** How many pages were found, including the ones over the limit. */
   found: number;
+  /** Files of the pages over the limit. */
+  over: string[];
   /** Addresses that cannot keep their place (query strings and the like). */
   unplaceable: string[];
 }
@@ -75,27 +96,26 @@ export async function discover(
   const files = new Set<string>();
   const unplaceable = new Set<string>();
   const add = (raw: URL) => {
-    if (!sameSite(raw, start) || !isPageLink(raw)) return;
-    const url = canonicalPage(raw);
-    // One scheme and host for all, those of the start page.
-    url.protocol = start.protocol;
-    url.hostname = start.hostname;
-    url.port = '';
-    const place = placeFor(url);
-    if (!place) {
-      if (unplaceable.size < 50) unplaceable.add(url.pathname + url.search);
+    const at = pageAt(raw, start);
+    if (at === 'unplaceable') {
+      if (unplaceable.size < 50) unplaceable.add(raw.pathname + raw.search);
       return;
     }
-    if (files.has(place.file) || files.size >= 500) return;
-    files.add(place.file);
-    pages.push(url);
+    if (!at || files.has(at.file) || files.size >= 500) return;
+    files.add(at.file);
+    pages.push(at.url);
   };
   add(start);
   add(new URL('/', start));
   // Menu links come before the sitemap: they are the pages the owner thinks of as the site.
   for (const u of linksOf(homeHtml, start)) add(u);
   for (const u of await sitemapUrls(start, download)) add(u);
-  return { pages: pages.slice(0, MAX_PAGES), found: pages.length, unplaceable: [...unplaceable] };
+  return {
+    pages: pages.slice(0, MAX_PAGES),
+    found: pages.length,
+    over: pages.slice(MAX_PAGES).map((u) => placeFor(u)!.file),
+    unplaceable: [...unplaceable],
+  };
 }
 
 const BUILDERS: [string, RegExp][] = [
@@ -146,7 +166,7 @@ export function describe(start: URL, html: string, facts: PageFacts, found: Disc
     );
   if (facts.words < 30)
     warnings.push(
-      'The start page has little text without scripts. It will be opened in a real browser, but check the result carefully.',
+      'The start page has little text without scripts. It will be opened in a real browser, and pages its menu draws there are added to the copy. Check the result carefully.',
     );
   if (BUILDER_FONTS.test(html))
     warnings.push(
@@ -159,7 +179,9 @@ export function describe(start: URL, html: string, facts: PageFacts, found: Disc
     );
   if (found.unplaceable.length)
     lost.push(
-      `${found.unplaceable.length} addresses with "?" or unusual characters cannot keep their place.`,
+      found.unplaceable.length === 1
+        ? '1 address with "?" or unusual characters cannot keep its place.'
+        : `${found.unplaceable.length} addresses with "?" or unusual characters cannot keep their place.`,
     );
   return {
     url: start.toString(),

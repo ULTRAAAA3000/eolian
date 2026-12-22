@@ -12,8 +12,9 @@ the beta. Code: `packages/core/src/transplant` (rules, parsing, job steps),
 2. **Prove ownership**: TXT record `_eolian-challenge.<host>`, a `<meta name="eolian-verify">` tag
    in `<head>`, or `/.well-known/eolian-verify.txt`. Checked again before every copy.
 3. **Copy** into the draft of a new site, in small steps driven by the progress page: one page per
-   request in Cloudflare Browser Run, then six files per request, then the build. Nothing is
-   published.
+   request in Cloudflare Browser Run, then six files per request, then the build. Pages that only a
+   script-drawn menu links to join the copy as the browser shows them. Sign-in, cart and system
+   addresses of the old software are skipped. Nothing is published.
 4. **Compare**, publish, add the domain.
 
 Also reachable from "New site" on the dashboard ("I already have a website"), which installs the

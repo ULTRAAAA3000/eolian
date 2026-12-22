@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cancelCopy,
+  MAX_PAGES,
   checkProof,
   parseSiteUrl,
   placeFor,
@@ -241,6 +242,35 @@ describe('copying', () => {
     expect(await blobs.get(`transplant/${job.id}/p0`)).toBeNull();
     // Another account sees nothing of it.
     await expect(stepCopy('somebody', job.id, deps)).rejects.toThrow(/No such/);
+  });
+
+  it('adds the pages that only a menu drawn by scripts links to, up to the limit', async () => {
+    const { deps, account } = await site();
+    const links = Array.from({ length: 25 }, (_, i) => `<a href="/p${i}">p</a>`).join('');
+    deps.render = async (url) => ({
+      html: `<title>T</title><p>Words enough on this page here</p><a href="/cart">c</a>${url.pathname === '/' ? links : ''}`,
+      finalUrl: url,
+      status: 200,
+    });
+    const started = await startCopy('shop.example', account.id, deps);
+    const job = await run(deps, account.id, started.id);
+    expect(job.status).toBe('done');
+    expect(job.data.pages).toHaveLength(MAX_PAGES);
+    expect(job.data.pages.map((p) => p.address)).not.toContain('/cart');
+    expect(job.data.pages.map((p) => p.address)).toContain('/p0');
+    expect(job.data.lost.join()).toMatch(/more pages were found/);
+  });
+
+  it('keeps the trap for spam robots in a form', async () => {
+    const home = HOME.replace(
+      '<textarea name="message">',
+      '<input name="_gotcha"><textarea name="message">',
+    );
+    const { deps, account, core } = await site(home);
+    const started = await startCopy('shop.example', account.id, deps);
+    const job = await run(deps, account.id, started.id);
+    expect(dec(await core.readFile(job.siteId, 'index.html', 'draft'))).toContain('name="_gotcha"');
+    expect(job.data.forms[0]!.fields).toEqual(['email', 'message']);
   });
 
   it('refuses a page that forwards to another site', async () => {

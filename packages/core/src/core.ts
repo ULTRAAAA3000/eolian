@@ -957,7 +957,14 @@ export function createCore(
         const filtered = !preview && isCollectionPath(hit!.path);
         return answer(
           `"${hit!.hash.slice(0, 32)}${filtered ? '-public' : ''}"`,
-          { 'content-type': contentTypeOf(hit!.path) },
+          {
+            'content-type': contentTypeOf(hit!.path),
+            // Fonts are only loaded across origins with this, and the dashboard shows a site in
+            // a sandboxed frame, which counts as another origin.
+            ...(contentTypeOf(hit!.path).startsWith('font/')
+              ? { 'access-control-allow-origin': '*' }
+              : {}),
+          },
           async () => {
             const raw = await bytesOf(hit!);
             if (!filtered) return raw;

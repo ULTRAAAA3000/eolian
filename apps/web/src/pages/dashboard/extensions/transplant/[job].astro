@@ -22,6 +22,15 @@ if (!account) return Astro.redirect(signInPath(`${transplant.home}/${id}`));
 let job = await cms.core.transplant.getJob(account.id, id);
 if (!job) return new Response('Not found', { status: 404 });
 
+/** "/о-нас" as people read it, not as the address bar encodes it. */
+const readable = (address: string) => {
+  try {
+    return decodeURI(address);
+  } catch {
+    return address;
+  }
+};
+
 const running = (j: Job) => ['rendering', 'assets', 'building'].includes(j.status);
 const site = await cms.core.siteOfAccount(account.id, job.siteId);
 const oldHost = job.startUrl ? new URL(job.startUrl).hostname : '';
@@ -191,9 +200,9 @@ const host = oldHost || 'Your move';
             <li class="py-4">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="break-all font-semibold">{p.title || p.address}</p>
+                  <p class="break-all font-semibold">{p.title || readable(p.address)}</p>
                   <p class="break-all text-sm text-ink-soft">
-                    {p.address}
+                    {readable(p.address)}
                     {p.status === 'failed' ? ' · not copied' : ''}
                     {p.notes.length ? ` · ${p.notes.join(' · ')}` : ''}
                   </p>
@@ -245,7 +254,7 @@ const host = oldHost || 'Your move';
         <ul class="mt-3 space-y-1 text-sm">
           {job.data.forms.map((f) => (
             <li class="break-words">
-              <strong>{f.name}</strong> on {f.page}: {f.fields.join(', ')}
+              <strong>{f.name}</strong> on {readable(f.page)}: {f.fields.join(', ')}
             </li>
           ))}
         </ul>

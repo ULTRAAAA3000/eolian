@@ -313,6 +313,8 @@ export function transformPage(
           remove(f);
           continue;
         }
+        // The hidden trap for spam robots that Eolian forms understand: keep it, do not list it.
+        if (attr(f, 'name') === '_gotcha') continue;
         let name = attr(f, 'name')?.replace(/^_+/, '').slice(0, 60);
         if (!name) {
           name =

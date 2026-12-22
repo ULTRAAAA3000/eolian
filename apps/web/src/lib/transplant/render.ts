@@ -13,6 +13,8 @@ import { isOwnHost } from './net';
  * that only exist in the browser (CSS-in-JS) into the document.
  */
 const PREPARE = `(async () => {
+  // Ours, not the site's: it must not be counted as a script left out.
+  document.currentScript?.remove();
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     for (let y = 0, i = 0; i < 40 && y < document.documentElement.scrollHeight; i++) {

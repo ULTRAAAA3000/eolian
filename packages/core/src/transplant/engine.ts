@@ -8,8 +8,8 @@ import type { Core } from '../core';
 import { bareHost, canonicalPage, isPageLink, parseSiteUrl, placeFor, sameSite } from './address';
 import { rewriteCss } from './css';
 import { transformPage, type AssetKind, type FormInfo, type PageHooks } from './html';
-import { describe, discover, type Download, type ScanResult } from './scan';
-import { type Job, type JobAsset, type JobData } from './store';
+import { describe, discover, MAX_PAGES, pageAt, type Download, type ScanResult } from './scan';
+import { type Job, type JobAsset, type JobData, type JobPage } from './store';
 import { checkProof } from './verify';
 
 /**
@@ -69,6 +69,32 @@ export async function scanSite(input: string, download: Download): Promise<ScanR
   return describe(home.url, home.html, facts, await discover(home.url, home.html, download));
 }
 
+function jobPage(url: URL): JobPage {
+  const place = placeFor(url)!;
+  return {
+    url: url.toString(),
+    file: place.file,
+    address: place.address,
+    status: 'waiting',
+    notes: place.moved ? [`Its address changes to ${decodeURI(place.address)}`] : [],
+  };
+}
+
+/**
+ * A menu drawn by scripts is not in the source the first look reads, only in what the browser
+ * shows: its pages join the copy as they are seen.
+ */
+function addPages(data: JobData, start: URL, links: URL[]): void {
+  const over = (data.over ??= []);
+  for (const link of links) {
+    const at = pageAt(link, start);
+    if (!at || at === 'unplaceable') continue;
+    if (data.pages.some((p) => p.file === at.file) || over.includes(at.file)) continue;
+    if (data.pages.length < MAX_PAGES) data.pages.push(jobPage(at.url));
+    else if (over.length < 500) over.push(at.file);
+  }
+}
+
 export async function startCopy(
   input: string,
   accountId: string,
@@ -91,16 +117,8 @@ export async function startCopy(
   const found = await discover(home.url, home.html, download);
   const look = describe(home.url, home.html, facts, found);
   const data: JobData = {
-    pages: found.pages.map((u) => {
-      const place = placeFor(u)!;
-      return {
-        url: u.toString(),
-        file: place.file,
-        address: place.address,
-        status: 'waiting',
-        notes: place.moved ? [`Its address changes to ${place.address}`] : [],
-      };
-    }),
+    pages: found.pages.map(jobPage),
+    over: found.over,
     assets: [],
     bytes: 0,
     warnings: look.warnings,
@@ -108,10 +126,6 @@ export async function startCopy(
     forms: [],
     problems: [],
   };
-  if (found.found > found.pages.length)
-    data.lost.push(
-      `${found.found - found.pages.length} more pages were found. The free beta copies ${found.pages.length}; links to the others keep pointing at the old address.`,
-    );
   const site = await core.createSite({ name: look.title.slice(0, 80), accountId });
   try {
     return await core.transplant.createJob({
@@ -149,13 +163,16 @@ function addAsset(data: JobData, url: URL, kind: AssetKind, depth = 0): void {
   data.assets.push({ url: key, kind, status: 'waiting', depth });
 }
 
-const hooks = (start: URL, data: JobData): PageHooks => ({
+const hooks = (start: URL, data: JobData, links: URL[]): PageHooks => ({
   asset: (url, kind) => {
     addAsset(data, url, kind);
     return url.toString();
   },
   link: (url) => {
-    if (sameSite(url, start) && !isPageLink(url)) addAsset(data, url, 'file');
+    if (sameSite(url, start)) {
+      if (isPageLink(url)) links.push(url);
+      else addAsset(data, url, 'file');
+    }
     return url.toString();
   },
   form: () => null,
@@ -177,9 +194,11 @@ async function renderStep(job: Job, deps: EngineDeps): Promise<void> {
     if (!sameSite(res.finalUrl, start))
       throw new CoreError('invalid', 'It forwards to another site.');
     if (res.status >= 400) throw new CoreError('invalid', `It answered with error ${res.status}.`);
-    const { facts } = transformPage(res.html, res.finalUrl, hooks(start, data));
+    const links: URL[] = [];
+    const { facts } = transformPage(res.html, res.finalUrl, hooks(start, data, links));
     await deps.core.transplant.stage(job.id, `p${i}`, encoder.encode(res.html));
     page.status = 'copied';
+    addPages(data, start, links);
     page.title = facts.title;
     if (facts.words < 5 && facts.images === 0) page.notes.push('Looks empty. Compare it.');
     if (facts.scripts)
@@ -368,7 +387,17 @@ async function buildStep(job: Job, deps: EngineDeps): Promise<void> {
   });
   await writeAll(deps, job.siteId, ops);
   const missing = data.assets.filter((a) => a.status === 'skipped').length;
-  if (missing) data.lost.push(`${missing} files of the old site could not be copied.`);
+  if (missing)
+    data.lost.push(
+      missing === 1
+        ? '1 file of the old site could not be copied.'
+        : `${missing} files of the old site could not be copied.`,
+    );
+  const over = data.over?.length ?? 0;
+  if (over)
+    data.lost.push(
+      `${over} more ${over === 1 ? 'page was' : 'pages were'} found. The free beta copies ${MAX_PAGES}; links to the others keep pointing at the old address.`,
+    );
   data.problems = (await deps.core.checkDraft(job.siteId))
     .filter((f) => f.level === 'block')
     .slice(0, 20)
