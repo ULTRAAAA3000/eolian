@@ -25,6 +25,9 @@ if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}/ed
 const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
 if (!site) return Astro.redirect('/dashboard?site=missing');
 
+// The page carries the hash its saves are checked against: an old copy could not save.
+Astro.response.headers.set('cache-control', 'no-store');
+
 const here = `/dashboard/${site.id}/editor`;
 const at = (p: string, extra = '') => `${here}?path=${encodeURIComponent(p)}${extra}`;
 let path = Astro.url.searchParams.get('path') ?? 'index.html';

@@ -1,3 +1,4 @@
+import { hooks } from './editor-hooks';
 import { shrink } from './shrink';
 
 /** The editor around the page: collects what was changed in the frame and saves it to the draft. */
@@ -18,7 +19,7 @@ interface Change {
 
 const root = document.querySelector<HTMLElement>('[data-editor]')!;
 const frame = root.querySelector<HTMLIFrameElement>('iframe')!;
-const regions = JSON.parse(document.getElementById('regions')!.textContent!) as Region[];
+let regions = JSON.parse(document.getElementById('regions')!.textContent!) as Region[];
 const changes = new Map<number, Change>();
 
 const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
@@ -32,6 +33,10 @@ const pictureAlt = picture.querySelector<HTMLInputElement>('input[type=text]')!;
 const link = $('[data-link]');
 const linkInput = link.querySelector<HTMLInputElement>('input')!;
 let selected = -1;
+
+hooks.renumber = (order) => {
+  regions = order.map((old, id) => ({ ...regions[old]!, id }));
+};
 
 function change(id: number): Change {
   let c = changes.get(id);
@@ -99,6 +104,8 @@ picture.addEventListener('click', async (e) => {
 });
 
 async function save(): Promise<boolean> {
+  // A design change still on its way would be missing from what is published.
+  if (hooks.settle && !(await hooks.settle())) return false;
   if (changes.size === 0) return true;
   const form = new FormData();
   form.set('action', 'save');
@@ -143,6 +150,10 @@ publishButton?.addEventListener('click', async () => {
 
 (document.querySelector('[data-page-switch]') as HTMLElement).addEventListener('change', (e) => {
   location.href = (e.target as HTMLSelectElement).value;
+});
+// Coming back with the browser's Back button must not show an old copy of the page.
+addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload();
 });
 addEventListener('beforeunload', (e) => {
   if (changes.size) e.preventDefault();
