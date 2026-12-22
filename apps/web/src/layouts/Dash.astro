@@ -28,6 +28,7 @@ const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
   ...installed.map((e) => ({ id: e.id, label: e.name, href: e.href })),
   { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
+  { id: 'settings', label: 'Settings', href: '/dashboard/account' },
 ];
 ---
 
@@ -51,24 +52,15 @@ const tabs = [
               ))}
             </nav>
           )}
-          <div class="ml-auto flex items-center gap-2">
-            <ThemeToggle />
-            {signedIn && (
-              <Fragment>
-                <a href="/dashboard/account" class="btn btn-sm gap-2" aria-label="Account">
-                  <span class="av !h-6 !w-6 !text-xs" aria-hidden="true">
-                    {eyebrow.charAt(0).toUpperCase()}
-                  </span>
-                  <span class="hidden sm:inline">Account</span>
-                </a>
-                <form method="post" action="/api/auth/signout">
-                  <button type="submit" class="btn btn-sm">
-                    Sign out
-                  </button>
-                </form>
-              </Fragment>
-            )}
-          </div>
+          {signedIn ? (
+            <a href="/dashboard/account" class="avatar-link ml-auto" aria-label="Account settings">
+              {eyebrow.charAt(0).toUpperCase()}
+            </a>
+          ) : (
+            <div class="ml-auto">
+              <ThemeToggle />
+            </div>
+          )}
         </div>
       </header>
     )}
