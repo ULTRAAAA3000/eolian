@@ -35,6 +35,7 @@ const tabs = [
 
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
   <div class="app">
+    <div class="nav-progress" aria-hidden="true"></div>
     {!focus && (
       <header class="sticky top-0 z-30 border-b border-rule bg-card">
         <div class="mx-auto flex min-h-16 max-w-[77.5rem] flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-8 px-5 py-2.5 md:px-8">
@@ -85,3 +86,7 @@ const tabs = [
     </main>
   </div>
 </Base>
+
+<script>
+  import '../scripts/progress';
+</script>

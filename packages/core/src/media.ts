@@ -35,12 +35,14 @@ export interface SiteInfo {
 export function createMedia(d: PageDeps) {
   async function listImages(siteId: string): Promise<ImageInfo[]> {
     const files = await d.listFiles(siteId, 'draft');
-    const texts: { path: string; body: string }[] = [];
-    for (const f of files) {
-      if (!TEXT.has(extensionOf(f.path)) || f.size > 1_000_000) continue;
-      const body = td.decode(await d.readFile(siteId, f.path, 'draft'));
-      texts.push({ path: f.path, body });
-    }
+    const texts = await Promise.all(
+      files
+        .filter((f) => TEXT.has(extensionOf(f.path)) && f.size <= 1_000_000)
+        .map(async (f) => ({
+          path: f.path,
+          body: td.decode(await d.readFile(siteId, f.path, 'draft')),
+        })),
+    );
     return files
       .filter((f) => isImagePath(f.path))
       .map((f) => {

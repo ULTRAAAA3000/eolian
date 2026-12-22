@@ -3,6 +3,7 @@ import type { AuthDeps } from '../auth/flow';
 import { cleanOrigin, type HostConfig } from '../hosts';
 import type { SaasConfig } from './cloudflare';
 import type { BrowserBinding } from './screenshot';
+import { cachedBlobs, cachedDb } from './read-cache';
 import { createResendMailer, type Mailer } from '../waitlist/mailer';
 import {
   applyMigrations,
@@ -102,8 +103,8 @@ export async function getCms(): Promise<CmsRuntime | null> {
     migrated.add(e.CMS_DB);
   }
   const core: Core = createCore({
-    db: e.CMS_DB,
-    blobs: r2BlobStore(e.CMS_FILES),
+    db: cachedDb(e.CMS_DB),
+    blobs: cachedBlobs(r2BlobStore(e.CMS_FILES)),
     // New blog posts go to the owner's social channels, if the owner switched that on.
     onPublished: (siteId) =>
       waitUntil(

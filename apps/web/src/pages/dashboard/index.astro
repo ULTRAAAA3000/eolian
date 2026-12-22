@@ -57,12 +57,14 @@ if (Astro.request.method === 'POST') {
   if (!importError) return Astro.redirect('/dashboard', 303);
 }
 const cms = await getCms();
-const sites = await deps.core.listSitesForAccount(account.id);
-const suspended = await deps.core.suspendedSitesOf(account.id);
-const grants = await deps.core.listGrants(account.id);
-const { cards, events, needs } = await homeData(deps.core, account.id, sites);
+// Asked together: each is a trip to the database.
+const [{ cards, events, needs }, suspended, grants, touch] = await Promise.all([
+  deps.core.listSitesForAccount(account.id).then((list) => homeData(deps.core, account.id, list)),
+  deps.core.suspendedSitesOf(account.id),
+  deps.core.listGrants(account.id),
+  isInstalled(deps.core, account.id, 'touch'),
+]);
 const [featured, ...others] = cards;
-const touch = await isInstalled(deps.core, account.id, 'touch');
 const agents = grants.map((g) => g.clientName);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';

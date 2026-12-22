@@ -84,23 +84,22 @@ export function createPlans(db: SqlDatabase, rt: Runtime, limits: AccountLimits)
   async function accountUsage(accountId: string): Promise<AccountUsage> {
     const now = rt.now();
     const month = monthOf(now);
-    return {
-      month,
-      sites: await count(`SELECT COUNT(*) AS n FROM sites WHERE account_id = ?`, accountId),
-      storageBytes: await storedBytes(accountId),
-      formMessages: await count(
+    const [sites, storageBytes, formMessages, publishes] = await Promise.all([
+      count(`SELECT COUNT(*) AS n FROM sites WHERE account_id = ?`, accountId),
+      storedBytes(accountId),
+      count(
         `SELECT forms AS n FROM usage_monthly WHERE account_id = ? AND month = ?`,
         accountId,
         month,
       ),
-      publishes: await count(
+      count(
         `SELECT COUNT(*) AS n FROM commits c JOIN sites s ON s.id = c.site_id
          WHERE s.account_id = ? AND c.created_at >= ?`,
         accountId,
         monthStart(now),
       ),
-      limits,
-    };
+    ]);
+    return { month, sites, storageBytes, formMessages, publishes, limits };
   }
 
   /** Refuses new content once the account is full. Unowned sites only have their per-site caps. */

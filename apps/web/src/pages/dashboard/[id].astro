@@ -46,8 +46,10 @@ if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}`))
 const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
 if (!site) return Astro.redirect('/dashboard?site=missing');
 
-const touch = await isInstalled(core, account.id, 'touch');
-const booking = await isInstalled(core, account.id, 'slot');
+const [touch, booking] = await Promise.all([
+  isInstalled(core, account.id, 'touch'),
+  isInstalled(core, account.id, 'slot'),
+]);
 const here = `/dashboard/${site.id}`;
 let newToken: string | null = null;
 let notice: string | null = null;
@@ -192,18 +194,38 @@ if (cms.saas) {
     if (d.status === 'pending') await syncDomain(core, cms.saas, d);
   }
 }
-const domains = await core.listDomains(site.id);
-const translations = await core.translations(site.id);
+const asked = Number(Astro.url.searchParams.get('days'));
+if ([7, 30, 90].includes(asked)) panel = 'visitors';
+// Asked together: each is a trip to the database.
+const [
+  domains,
+  translations,
+  grants,
+  draftList,
+  report,
+  { commits },
+  siteTokens,
+  { submissions },
+  status,
+] = await Promise.all([
+  core.listDomains(site.id),
+  core.translations(site.id),
+  core.listGrants(account.id),
+  core.listFiles(site.id, 'draft'),
+  core.analyticsReport(site.id, { days: panel === 'visitors' ? asked : 30 }),
+  core.history(site.id, { limit: 30 }),
+  core.listSiteTokens(site.id),
+  core.listSubmissions(site.id, { limit: 20 }),
+  core.draftStatus(site.id),
+]);
 const untranslated = translations.languages.reduce(
   (n, l) => n + l.missing.length + l.outdated.length,
   0,
 );
 /** Agents signed in to the account that may edit this site. */
-const agents = (await core.listGrants(account.id))
-  .filter((g) => !g.siteId || g.siteId === site.id)
-  .map((g) => g.clientName);
+const agents = grants.filter((g) => !g.siteId || g.siteId === site.id).map((g) => g.clientName);
 
-const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
+const draftFiles = draftList.map((f) => f.path);
 // A site that was never published (a moved or built draft) shows its draft, not an empty screen.
 const unpublishedView =
   !site.liveCommitId && draftFiles.includes('index.html')
@@ -211,31 +233,27 @@ const unpublishedView =
     : null;
 const draftText = async (path: string) =>
   new TextDecoder().decode(await core.readFile(site.id, path, 'draft'));
-const legalFacts = readLegalFacts(
-  draftFiles.includes('site.json') ? await draftText('site.json') : null,
-);
-const legalPages = await Promise.all(
-  LEGAL_PATHS.filter((p) => draftFiles.includes(p)).map(async (path) => {
-    const html = await draftText(path);
-    return {
-      path,
-      draftNotice: html.includes('data-eolian-draft'),
-      todo: html.includes('data-eolian-todo'),
-    };
-  }),
-);
-const asked = Number(Astro.url.searchParams.get('days'));
-if ([7, 30, 90].includes(asked)) panel = 'visitors';
-const report = await core.analyticsReport(site.id, { days: panel === 'visitors' ? asked : 30 });
+const [siteJson, legalPages] = await Promise.all([
+  draftFiles.includes('site.json') ? draftText('site.json') : null,
+  Promise.all(
+    LEGAL_PATHS.filter((p) => draftFiles.includes(p)).map(async (path) => {
+      const html = await draftText(path);
+      return {
+        path,
+        draftNotice: html.includes('data-eolian-draft'),
+        todo: html.includes('data-eolian-todo'),
+      };
+    }),
+  ),
+]);
+const legalFacts = readLegalFacts(siteJson);
 const week = report.daily.slice(-7).reduce((n, d) => n + d.visitors, 0);
 
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
   : `${origin}/s/${site.slug}/`;
-const { commits } = await core.history(site.id, { limit: 30 });
-const tokens = (await core.listSiteTokens(site.id)).filter((t) => !t.revokedAt);
-const { submissions } = await core.listSubmissions(site.id, { limit: 20 });
-const changes = (await core.draftStatus(site.id)).changes.length;
+const tokens = siteTokens.filter((t) => !t.revokedAt);
+const changes = status.changes.length;
 const pictures = draftFiles.filter(isImagePath).length;
 const dayAgo = Date.now() - 86_400_000;
 const recent = submissions.filter((m) => m.createdAt > dayAgo).length;

@@ -69,7 +69,10 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const lists = await listCollections(core, site.id);
+const [lists, images] = await Promise.all([
+  listCollections(core, site.id),
+  core.listImages(site.id),
+]);
 const wanted = Astro.url.searchParams.get('list');
 const current =
   lists.find((l) => l.name === wanted) ?? lists.find((l) => l.name === 'posts') ?? lists[0];
@@ -83,7 +86,6 @@ if (current) {
   }
 }
 const fields = doc ? formFields(doc) : [];
-const images = await core.listImages(site.id);
 const refs = new Map<string, { id: string; title: string }[]>();
 for (const [, f] of fields) {
   if ((f.type !== 'ref' && f.type !== 'refs') || !f.to || refs.has(f.to)) continue;

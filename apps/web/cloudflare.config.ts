@@ -5,6 +5,9 @@ export default defineConfig({
     name: 'eolian',
     compatibilityDate: '2026-12-01',
     compatibilityFlags: ['nodejs_compat'],
+    // A dashboard page asks the database many times in a row, so the Worker should run next to
+    // the database rather than next to the visitor. Static files are still served from the edge.
+    placement: { mode: 'smart' },
     env: {
       // These entries must match the deployed Worker exactly (IDs only, in this order), or
       // `cf deploy` reports a conflict and aborts once the Worker was edited in the dashboard.
