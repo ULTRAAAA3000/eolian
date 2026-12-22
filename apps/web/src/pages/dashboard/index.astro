@@ -3,6 +3,9 @@ import Dash from '../../layouts/Dash.astro';
 import { getAuthDeps, getCms } from '../../lib/cms/runtime';
 import Screen from '../../components/app/Screen.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import Ask from '../../components/app/Ask.astro';
+import Icon from '../../components/app/Icon.astro';
+import { ago, homeData, sparkline } from '../../lib/cms/home';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
 import { CoreError } from '@eolian/core';
@@ -55,44 +58,34 @@ const cms = await getCms();
 const sites = await deps.core.listSitesForAccount(account.id);
 const suspended = await deps.core.suspendedSitesOf(account.id);
 const grants = await deps.core.listGrants(account.id);
-const waiting = await deps.core.sitesAwaitingApproval(account.id);
+const { cards, events, needs } = await homeData(deps.core, account.id, sites);
+const [featured, ...others] = cards;
+const agents = grants.map((g) => g.clientName);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
 const siteLimit = Astro.url.searchParams.get('claim') === 'limit';
 const address = (slug: string) =>
   cms?.sitesDomain ? `https://${slug}.${cms.sitesDomain}/` : `${deps.origin}/s/${slug}/`;
-const activity = (
-  await Promise.all(
-    sites.map(async (s) =>
-      (await deps.core.history(s.id, { limit: 3 })).commits.map((c) => ({ ...c, site: s })),
-    ),
-  )
-)
-  .flat()
-  .sort((a, b) => b.createdAt - a.createdAt)
-  .slice(0, 6);
 const mcp = `${deps.origin}/mcp/account`;
-const fmt = (ms: number) =>
-  new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const short = (slug: string) => address(slug).replace(/^https:\/\/|\/$/g, '');
+const count = ['', 'One thing', 'Two things', 'Three things'];
+// An editor needs a page to open.
+const editable =
+  !!featured &&
+  (await deps.core.listFiles(featured.site.id, 'draft')).some((f) => f.path.endsWith('.html'));
+const ideas = [
+  featured?.fresh ? 'Answer my new messages' : 'Check my site for problems',
+  'Write a short news post',
+  'Update the opening hours',
+];
+const about = featured
+  ? `my site "${featured.site.name}" (id ${featured.site.id}, ${address(featured.site.slug)})`
+  : 'my sites';
 ---
 
 <Dash title="Dashboard" eyebrow={account.email} heading="Your sites" signedIn tab="sites" bare>
-  <div class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-6 md:px-8">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="display">Your sites</h1>
-      <div class="flex flex-wrap items-center gap-2">
-        <a href="/dashboard/account" class="chip">
-          <span class="dot" aria-hidden="true" />
-          {grants.length === 0
-            ? 'No agent connected'
-            : `${grants.length} ${grants.length === 1 ? 'agent' : 'agents'} connected`}
-        </a>
-        <button type="button" class="btn btn-blue" data-sheet="new-site">
-          New site
-        </button>
-      </div>
-    </div>
+  <div class="home">
     {deleted && (
       <p role="status" class="border border-ok px-4 py-3 text-ok">
         The site was deleted.
@@ -128,7 +121,7 @@ const fmt = (ms: number) =>
       </p>
     )}
 
-    {sites.length === 0 ? (
+    {!featured ? (
       <section class="start on-dark">
         <div>
           <h2 class="display">Your first site starts with a sentence</h2>
@@ -169,50 +162,169 @@ const fmt = (ms: number) =>
         </ol>
       </section>
     ) : (
-      <ul class="site-grid">
-        {sites.map((s) => (
-          <li>
-            <a href={`/dashboard/${s.id}`} class="card tile">
-              {s.liveCommitId ? (
-                <Screen src={address(s.slug)} title={`Preview of ${s.name}`} class="tile-screen" />
-              ) : (
-                <span class="tile-screen tile-empty">Nothing published yet</span>
-              )}
-              <span class="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
-                <span class="min-w-0 truncate text-base font-semibold">{s.name}</span>
-                {waiting.has(s.id) ? (
-                  <span class="chip text-warn">Needs your OK</span>
-                ) : (
-                  <span class:list={['chip', s.liveCommitId && 'ok']}>
-                    <span class="dot" aria-hidden="true" />
-                    {s.liveCommitId ? 'Live' : 'Draft'}
-                  </span>
-                )}
-              </span>
-              <span class="block truncate px-4 pb-4 text-xs text-ink-soft">
-                {address(s.slug).replace(/^https:\/\/|\/$/g, '')}
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
+      <div class="home-grid">
+        <div class="home-main">
+          <h1 class="home-hello">
+            <span data-greeting>Welcome back.</span>{' '}
+            {needs.length === 0 ? (
+              <Fragment>
+                All <em>quiet</em> here.
+              </Fragment>
+            ) : (
+              <Fragment>
+                <em>{count[needs.length] ?? `${needs.length} things`}</em>{' '}
+                {needs.length === 1 ? 'needs' : 'need'} you.
+              </Fragment>
+            )}
+          </h1>
+          {needs.length > 0 && (
+            <ul class="needs">
+              {needs.slice(0, 3).map((n) => (
+                <li>
+                  <a href={n.href}>
+                    <span class:list={['pip', n.kind]} aria-hidden="true" />
+                    <span class="min-w-0 truncate">{n.text}</span>
+                    <b>{n.action}</b>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
 
-    {activity.length > 0 && (
-      <section class="card overflow-hidden">
-        <h2 class="display px-5 py-4">Recent changes</h2>
-        {activity.map((c) => (
-          <a href={`/dashboard/${c.site.id}`} class="row row-link">
-            <span class="min-w-0 flex-1 basis-48">
-              <span class="block break-words font-medium">{c.message}</span>
-              <span class="text-xs text-ink-soft">
-                {c.site.name} · {c.author === 'agent' ? 'your agent' : 'you'}, {fmt(c.createdAt)}
-              </span>
-            </span>
-            <span class="hash">#{c.seq}</span>
-          </a>
-        ))}
-      </section>
+          <article class="lead">
+            <a
+              href={`/dashboard/${featured.site.id}`}
+              class="lead-view"
+              aria-label={`Open ${featured.site.name}`}
+            >
+              {featured.site.liveCommitId ? (
+                <Screen
+                  src={address(featured.site.slug)}
+                  title={`Preview of ${featured.site.name}`}
+                />
+              ) : (
+                <span class="tile-empty">Nothing published yet</span>
+              )}
+            </a>
+            <div class="lead-foot">
+              <div class="min-w-0 flex-1 basis-44">
+                <h2 class="truncate text-[1.1875rem]">{featured.site.name}</h2>
+                <p class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-ink-soft">
+                  <span
+                    class:list={['live-dot', featured.site.liveCommitId && 'on']}
+                    aria-hidden="true"
+                  />
+                  <span class="truncate">{short(featured.site.slug)}</span>
+                </p>
+              </div>
+              <div class="visits">
+                <p>
+                  <strong>{featured.week.toLocaleString('en-GB')}</strong>
+                  <span>visits this week</span>
+                </p>
+                <svg width="104" height="34" viewBox="0 0 104 34" aria-hidden="true">
+                  <polygon points={`0,34 ${sparkline(featured.daily, 104, 34)} 104,34`} />
+                  <polyline points={sparkline(featured.daily, 104, 34)} />
+                </svg>
+              </div>
+              <div class="flex gap-2">
+                {editable && (
+                  <a
+                    href={`/dashboard/${featured.site.id}/editor?mode=design`}
+                    class="tool tool-touch"
+                  >
+                    <Icon name="touch" />
+                    <span>
+                      Design <em>Touch</em>
+                    </span>
+                  </a>
+                )}
+                <a href={`/dashboard/${featured.site.id}`} class="stage-publish">
+                  Open
+                </a>
+              </div>
+            </div>
+          </article>
+
+          <ul class="shelf">
+            {others.map((c) => (
+              <li>
+                <a href={`/dashboard/${c.site.id}`}>
+                  {c.site.liveCommitId ? (
+                    <Screen src={address(c.site.slug)} title={`Preview of ${c.site.name}`} />
+                  ) : (
+                    <span class="tile-empty">Nothing published yet</span>
+                  )}
+                  <span class="shelf-name">
+                    <span class="truncate">{c.site.name}</span>
+                    <small>
+                      <span
+                        class:list={['live-dot', c.site.liveCommitId && 'on']}
+                        aria-hidden="true"
+                      />
+                      {c.waiting
+                        ? 'Needs your OK'
+                        : c.site.liveCommitId
+                          ? `${c.week.toLocaleString('en-GB')} visits`
+                          : 'Draft'}
+                    </small>
+                  </span>
+                </a>
+              </li>
+            ))}
+            <li>
+              <button type="button" class="shelf-new" data-sheet="new-site">
+                <b aria-hidden="true">+</b>
+                <em>New site</em>
+                <small>ask, import or claim</small>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <aside class="home-side">
+          <section class="ask-card on-dark">
+            <p class="flex items-center gap-2 text-xs text-[#9fb0cc]">
+              <span class:list={['live-dot', agents.length > 0 && 'on']} aria-hidden="true" />
+              {agents.length === 0
+                ? 'No agent connected'
+                : `${agents.length === 1 ? agents[0] : `${agents.length} agents`} connected`}
+            </p>
+            <h2>
+              What should we do <em>today?</em>
+            </h2>
+            <Ask about={about} connector={mcp} agents={agents} placeholder="help…" />
+            <div class="ideas">
+              {ideas.map((idea) => (
+                <button type="button" data-idea={idea}>
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {events.length > 0 && (
+            <section>
+              <h2 class="lately-title">Lately</h2>
+              <ul class="lately">
+                {events.map((e) => (
+                  <li>
+                    <a href={e.href}>
+                      <span class:list={['pip', e.kind]} aria-hidden="true" />
+                      <span class="min-w-0">
+                        <strong>{e.title}</strong>
+                        <small>
+                          {e.by} · {e.siteName} · {ago(e.at)}
+                        </small>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
     )}
   </div>
 
@@ -288,3 +400,18 @@ const fmt = (ms: number) =>
     </section>
   </Sheet>
 </Dash>
+
+<script>
+  const hour = new Date().getHours();
+  const hello = document.querySelector('[data-greeting]');
+  if (hello) {
+    hello.textContent = `Good ${hour < 5 ? 'evening' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}.`;
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('[data-idea]')) {
+    b.addEventListener('click', () => {
+      const input = document.getElementById('ask-text') as HTMLInputElement;
+      input.value = b.dataset.idea!;
+      input.focus();
+    });
+  }
+</script>
