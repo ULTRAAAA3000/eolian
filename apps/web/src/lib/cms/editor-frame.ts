@@ -1,3 +1,5 @@
+import { isFactId } from '@eolian/core';
+
 /**
  * The script that runs inside the editing frame. The frame is sandboxed without same-origin, so it
  * can only post messages to the editor around it; the editor accepts text for marked elements and
@@ -29,7 +31,7 @@ const SCRIPT = `(() => {
       el.spellcheck = true;
       el.focus();
     }
-    send({ type: 'focus', id });
+    send({ type: 'focus', id, fact: el.matches('[data-fact]') || !!e.target.closest('[data-fact]') });
   }, true);
   addEventListener('submit', (e) => e.preventDefault(), true);
   addEventListener('keydown', (e) => {
@@ -52,11 +54,17 @@ const SCRIPT = `(() => {
   });
 })();`;
 
-const STYLE = `[data-eol]{cursor:text;outline:2px dashed transparent;outline-offset:3px}
+const STYLE = `[data-fact]{text-decoration:underline dotted #00a6ff 2px;text-underline-offset:4px}
+[data-eol]{cursor:text;outline:2px dashed transparent;outline-offset:3px}
 img[data-eol]{cursor:pointer}
 [data-eol]:hover{outline-color:#00a6ff}
 [data-eol][contenteditable=true]{outline:2px solid #00a6ff}
 @media (hover:none){[data-eol]{outline-color:rgba(0,166,255,.35)}}`;
 
-export const editorDocument = (page: string): string =>
-  `${page}<style>${STYLE}</style><script>${SCRIPT}</script>`;
+/** `fact` (a checked id) is marked and scrolled to: where the owner sees what a fact covers. */
+export const editorDocument = (page: string, fact = ''): string => {
+  const mark = isFactId(fact)
+    ? `<style>[data-fact="${fact}"]{outline:3px solid #00a6ff!important;outline-offset:3px;background:rgba(0,166,255,.15)}</style><script>addEventListener('load',()=>document.querySelector('[data-fact="${fact}"]')?.scrollIntoView({block:'center'}))</script>`
+    : '';
+  return `${page}<style>${STYLE}</style><script>${SCRIPT}</script>${mark}`;
+};

@@ -6,6 +6,7 @@ import {
   clashingStaff,
   CoreError,
   describeSlotConfig,
+  factText,
   formatMoney,
   formatWhen,
   hoursText,
@@ -109,6 +110,9 @@ if (Astro.request.method === 'POST') {
 /** The nearest ones; a busy shop has more than fits on a page. */
 const SHOWN = 300;
 const state = await core.getSlot(site.id);
+const facts = (await core.getCanon(site.id))?.doc.facts ?? [];
+const priceFacts = facts.filter((f) => f.type === 'price');
+const hoursFacts = facts.filter((f) => f.type === 'hours');
 const config = state?.config ?? STARTER;
 const zone = config.timezone;
 const bookings = state ? await core.listBookings(site.id, { limit: SHOWN }) : [];
@@ -373,6 +377,22 @@ const DAY_LABEL = {
                       aria-label="Price"
                       value={val(`service-${i}-price`, s?.price ?? '')}
                     />
+                    {priceFacts.length > 0 && (
+                      <label class="slot-fact">
+                        <span class="field-label">Price follows a fact</span>
+                        <select name={`service-${i}-priceFact`}>
+                          <option value="">No, use the price above</option>
+                          {priceFacts.map((f) => (
+                            <option
+                              value={f.id}
+                              selected={f.id === val(`service-${i}-priceFact`, s?.priceFact ?? '')}
+                            >
+                              {f.label}: {factText(f)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     <details class="slot-more">
                       <summary>
                         {s?.order
@@ -463,6 +483,24 @@ const DAY_LABEL = {
                       aria-label="Allergens"
                       value={val(`item-${i}-allergens`, it?.allergens ?? '')}
                     />
+                    {priceFacts.length > 0 && (
+                      <label class="slot-fact">
+                        <span class="field-label">Price follows a fact</span>
+                        <select name={`item-${i}-priceFact`}>
+                          <option value="">No, use the price above</option>
+                          {priceFacts
+                            .filter((f) => f.currency === config.currency)
+                            .map((f) => (
+                              <option
+                                value={f.id}
+                                selected={f.id === val(`item-${i}-priceFact`, it?.priceFact ?? '')}
+                              >
+                                {f.label}: {factText(f)}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                    )}
                     <select name={`item-${i}-photo`} aria-label="Photo">
                       <option value="">No photo</option>
                       {(photo && !pictures.includes(photo) ? [photo, ...pictures] : pictures).map(
@@ -523,6 +561,22 @@ const DAY_LABEL = {
                     <p class="mt-3 text-sm text-ink-soft">
                       Hours like 09:00-13:00, 14:00-18:00. Empty is a day off.
                     </p>
+                    {hoursFacts.length > 0 && (
+                      <label class="slot-fact">
+                        <span class="field-label">Hours follow a fact</span>
+                        <select name={`staff-${i}-hoursFact`}>
+                          <option value="">No, use the hours below</option>
+                          {hoursFacts.map((f) => (
+                            <option
+                              value={f.id}
+                              selected={f.id === val(`staff-${i}-hoursFact`, p?.hoursFact ?? '')}
+                            >
+                              {f.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {WEEKDAYS.map((d) => (
                       <label class="slot-day">
                         <span>{DAY_LABEL[d]}</span>

@@ -5,10 +5,12 @@ import {
   validateCollection,
   type CollectionDoc,
 } from '../collections';
+import { canonFindings, type CanonView } from '../canon/checks';
 import { dynamicSite } from '../dynamic';
 import { complianceFindings } from '../legal/checks';
 import { isTemplatePath } from '../pages-config';
 import { parseTemplate, TemplateError } from '../template';
+import { publicItems } from '../collections';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
 import { translationFindings } from './i18n';
@@ -214,6 +216,7 @@ export async function runChecks(
   limits: Limits = DEFAULT_LIMITS,
   abuse: AbuseContext = {},
   compliance: { cookieBanner?: boolean } = {},
+  canon: CanonView | null = null,
 ): Promise<Finding[]> {
   const out: Finding[] = [];
   const pages: { path: string; html: string }[] = [];
@@ -407,6 +410,9 @@ export async function runChecks(
   out.push(...complianceFindings(pages, paths, compliance.cookieBanner ?? false));
   out.push(...(await translationFindings(files, resolveRef)));
 
+  // C-018..C-022 the owner's facts and rules (canon)
+  if (canon) out.push(...(await canonOf(files, built.pages, canon)));
+
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
   const { blockers } = await analyzeAbuse(files, abuse);
   for (const b of blockers) {
@@ -424,6 +430,49 @@ export async function runChecks(
     });
   }
   return out;
+}
+
+/** Every page and every other public word of the site, for the owner's rules. */
+async function canonOf(
+  files: CheckFile[],
+  built: Awaited<ReturnType<typeof dynamicSite>>['pages'],
+  view: CanonView,
+): Promise<Finding[]> {
+  const pages: { path: string; html: string }[] = [];
+  const texts: { path: string; text: string }[] = [];
+  for (const f of files) {
+    if (isTemplatePath(f.path)) continue;
+    const ext = extensionOf(f.path);
+    if (isCollectionPath(f.path)) {
+      const doc = parseCollection(decoder.decode(await f.bytes()));
+      const words = JSON.stringify(publicItems(doc?.items ?? []), (_, v) =>
+        typeof v === 'string' ? ` ${v} ` : (v as unknown),
+      );
+      texts.push({ path: f.path, text: words });
+    } else if (f.path === 'site.json') {
+      try {
+        const json = JSON.parse(decoder.decode(await f.bytes())) as Record<string, unknown>;
+        const words = [json.name, json.description, json.business].map((v) => JSON.stringify(v));
+        texts.push({ path: f.path, text: words.join(' ') });
+      } catch {
+        // C-009 reports it.
+      }
+    } else if (isHtml(f.path)) {
+      pages.push({ path: f.path, html: decoder.decode(await f.bytes()) });
+    } else if (ext === 'txt' || ext === 'md') {
+      texts.push({ path: f.path, text: decoder.decode(await f.bytes()) });
+    }
+  }
+  // The same words on a hundred posts from one template are one problem.
+  const templates = new Set<string>();
+  for (const page of built.values()) {
+    if (!isHtml(page.path) || pages.length >= 500) continue;
+    const html = await page.render();
+    if (templates.has(`${page.template}\n${html}`)) continue;
+    templates.add(`${page.template}\n${html}`);
+    pages.push({ path: page.path, html });
+  }
+  return canonFindings({ pages, texts }, view);
 }
 
 export function validateSiteJson(text: string): string | null {

@@ -21,3 +21,7 @@ export const previewUrl = (cfg: UrlConfig, label: string | null) => (label ? at(
 /** Where the owner approves. The middleware moves /dashboard paths to the dash origin. */
 export const reviewUrl = (cfg: UrlConfig, site: Pick<Site, 'id'>) =>
   `${cfg.dashOrigin ?? cfg.origin}/dashboard/${site.id}/review`;
+
+/** Where the owner confirms facts and rules. */
+export const factsUrl = (cfg: UrlConfig, site: Pick<Site, 'id'>) =>
+  `${cfg.dashOrigin ?? cfg.origin}/dashboard/${site.id}/facts`;

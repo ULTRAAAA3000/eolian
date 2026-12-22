@@ -11,7 +11,7 @@ import {
 } from '@eolian/core';
 import type { Mailer } from '../waitlist/mailer';
 import { compare, type BrowserBinding } from './screenshot';
-import { liveUrl, previewUrl, reviewUrl } from './urls';
+import { factsUrl, liveUrl, previewUrl, reviewUrl } from './urls';
 import { sendApprovalMail } from './notify';
 import type { McpExtension } from '../doctor/mcp';
 import { consume, type RateLimitPolicy } from '../doctor/rate-limit';
@@ -343,6 +343,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         live: siteUrl,
         preview: async (s) => previewUrl(deps, await deps.core.previewLabel(s.id)),
         review: (s) => reviewUrl(deps, s),
+        facts: (s) => factsUrl(deps, s),
         claim: claimUrl,
         // Form posts go to the main origin (pages/f/[site]/[form].ts), whatever domain serves the site.
         form: (s, form) => `${deps.origin}/f/${s.slug}/${encodeURIComponent(form)}`,

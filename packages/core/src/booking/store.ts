@@ -1,3 +1,4 @@
+import type { CanonDoc } from '../canon/doc';
 import { CoreError } from '../errors';
 import { sha256Hex } from '../hash';
 import type { Runtime, SqlDatabase } from '../ports';
@@ -5,6 +6,7 @@ import {
   plainLabel,
   validateSlotConfig,
   withDefaults,
+  withFacts,
   type SlotConfig,
   type SlotService,
 } from './config';
@@ -209,7 +211,11 @@ export interface FreeTime {
 
 const EMAIL = /^[^@\s<>,;"'()\\]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i;
 
-export function createBooking(db: SqlDatabase, rt: Runtime) {
+export function createBooking(
+  db: SqlDatabase,
+  rt: Runtime,
+  canonOf?: (siteId: string) => Promise<{ doc: CanonDoc } | null>,
+) {
   const newToken = () => {
     const b = new Uint8Array(24);
     crypto.getRandomValues(b);
@@ -223,9 +229,14 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       .bind(siteId)
       .first<{ config: string; proposed: string | null; enabled: number; updated_at: number }>();
     if (!r) return null;
+    const read = (raw: string) => withDefaults(JSON.parse(raw) as SlotConfig);
+    // Linked prices and hours follow the facts.
+    const linked = /"(?:price|hours)Fact"/.test(r.config + (r.proposed ?? ''));
+    const canon = linked ? await canonOf?.(siteId) : null;
+    const apply = (c: SlotConfig) => (canon ? withFacts(c, canon.doc, rt.now()) : c);
     return {
-      config: withDefaults(JSON.parse(r.config) as SlotConfig),
-      proposed: r.proposed ? withDefaults(JSON.parse(r.proposed) as SlotConfig) : null,
+      config: apply(read(r.config)),
+      proposed: r.proposed ? apply(read(r.proposed)) : null,
       enabled: r.enabled === 1,
       updatedAt: r.updated_at,
     };

@@ -50,6 +50,7 @@ export function configFromForm(form: FormData): unknown {
             name: text(form, `service-${i}-name`),
             minutes: text(form, `service-${i}-minutes`),
             price: text(form, `service-${i}-price`),
+            priceFact: text(form, `service-${i}-priceFact`),
             capacity: text(form, `service-${i}-capacity`),
             maxPeople: text(form, `service-${i}-maxPeople`),
             order: form.has(`service-${i}-order`),
@@ -63,6 +64,7 @@ export function configFromForm(form: FormData): unknown {
             id: text(form, `item-${i}-id`),
             name: text(form, `item-${i}-name`),
             price: text(form, `item-${i}-price`),
+            priceFact: text(form, `item-${i}-priceFact`),
             description: text(form, `item-${i}-description`),
             allergens: text(form, `item-${i}-allergens`),
             photo: text(form, `item-${i}-photo`),
@@ -77,6 +79,7 @@ export function configFromForm(form: FormData): unknown {
             name: text(form, `staff-${i}-name`),
             hours: Object.fromEntries(WEEKDAYS.map((d) => [d, text(form, `staff-${i}-${d}`)])),
             services: servicesOf(form, i),
+            hoursFact: text(form, `staff-${i}-hoursFact`),
           }
         : null,
     ),

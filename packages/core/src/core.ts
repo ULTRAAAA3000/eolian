@@ -8,6 +8,12 @@ import { writeTar } from './archive';
 import { createTransplants } from './transplant/store';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
+import type { RegionEdit } from './pages';
+import { createCanon } from './canon/store';
+import { fillFacts, hasBindings } from './canon/render';
+import { isCurrent, type CanonDoc } from './canon/doc';
+import { factLines, withBusinessFacts } from './canon/public';
+import { factChanges } from './canon/edit';
 import { createBooking } from './booking/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
@@ -126,6 +132,16 @@ export function createCore(
 
   const headScripts = createHeadScripts(db, rt);
   const approvals = createApprovals(db, rt);
+  const canon = createCanon(db, rt, async (siteId) => {
+    try {
+      const json = new TextDecoder().decode(await readFile(siteId, 'site.json', 'draft'));
+      const { lang } = JSON.parse(json) as { lang?: unknown };
+      return typeof lang === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(lang) ? lang : '';
+    } catch (e) {
+      if (e instanceof CoreError || e instanceof SyntaxError) return '';
+      throw e;
+    }
+  });
   const platformLimits = createLimits(db, rt, {
     ...BETA_LIMITS,
     pictureBytes: limits.maxFileBytes,
@@ -616,6 +632,7 @@ export function createCore(
       await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
+      await canon.canonView(siteId),
     );
   }
 
@@ -674,6 +691,7 @@ export function createCore(
       await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
+      await canon.canonView(siteId),
     );
     if (hasBlockers(findings)) {
       throw new CoreError(
@@ -820,6 +838,24 @@ export function createCore(
         'Only the owner can restore a version of this site: it is one button in the dashboard, under Versions.',
       );
     }
+    const view = (input.author ?? 'agent') === 'agent' ? await canon.canonView(siteId) : null;
+    if (view) {
+      const { results } = await db
+        .prepare(`SELECT path, blob_hash, size FROM commit_files WHERE commit_id = ?`)
+        .bind(target.id)
+        .all<{ path: string; blob_hash: string; size: number }>();
+      const old = results.map((r) => ({ path: r.path, hash: r.blob_hash, size: r.size }));
+      const broken = (
+        await runChecks(await checkFilesOf(siteId, old), await siteLimits(), {}, {}, view)
+      ).filter((f) => f.level === 'block' && (f.code === 'C-018' || f.code === 'C-019'));
+      if (broken.length) {
+        throw new CoreError(
+          'blocked',
+          "That version breaks the owner's rules. Only the owner can restore it, in the dashboard.",
+          broken,
+        );
+      }
+    }
     const message = validMessage(input.message ?? `Restored version ${target.seq}`);
     const id = rt.id('c');
     const now = rt.now();
@@ -880,13 +916,26 @@ export function createCore(
     siteName: string,
     baseUrl: string,
     built: Map<string, DynamicPage> = new Map(),
+    facts: { doc: CanonDoc; now: number } | null = null,
   ): SiteSource {
     const byPath = new Map(entries.map((e) => [e.path, e]));
     const cache = new Map<string, Promise<string>>();
+    /** A stored file as visitors get it. */
+    const shown = (path: string, text: string) => {
+      if (!facts) return text;
+      if (path === 'site.json') return withBusinessFacts(text || null, facts.doc, facts.now);
+      return /\.html?$/i.test(path) ? fillFacts(text, facts.doc, { now: facts.now }) : text;
+    };
     return {
       siteName,
       baseUrl,
-      paths: [...entries.map((e) => e.path), ...built.keys()],
+      paths: [
+        ...entries.map((e) => e.path),
+        ...built.keys(),
+        // Facts are told through site.json's business data, also when the site has none.
+        ...(facts && !byPath.has('site.json') ? ['site.json'] : []),
+      ],
+      ...(facts ? { facts: factLines(facts.doc, facts.now) } : {}),
       read(path) {
         let text = cache.get(path);
         if (!text) {
@@ -897,6 +946,7 @@ export function createCore(
             : page
               ? page.render()
               : Promise.resolve('');
+          text = text.then((t) => shown(path, t));
           cache.set(path, text);
         }
         return text;
@@ -1019,6 +1069,17 @@ export function createCore(
     }
 
     const generated = !hit && opts.baseUrl && GENERATED_FILES.find((f) => f === first);
+    // Facts change what a page says without a publish, so they are part of its cache tag too.
+    const known =
+      generated || (hit && contentTypeOf(hit.path).startsWith('text/html')) || found.has('404.html')
+        ? await canon.getCanon(siteId)
+        : null;
+    const now = rt.now();
+    const facts = known && known.doc.facts.length ? { doc: known.doc, now } : null;
+    const stamp = facts
+      ? `-c${known!.rev}.${facts.doc.facts.filter((f) => !isCurrent(f, facts.doc.timezone, now)).length}`
+      : '';
+    const site = () => getSite(siteId);
     if (hit || generated) {
       const isPage = !!hit && contentTypeOf(hit.path).startsWith('text/html');
       if (isPage && opts.baseUrl && prefersMarkdown(opts.accept)) markdown = true;
@@ -1050,14 +1111,14 @@ export function createCore(
         ? (built ?? (await builtPages(siteId, entries, opts.baseUrl)))
         : new Map();
       const source = async () =>
-        siteSource(siteId, entries, (await getSite(siteId)).name, opts.baseUrl!, all);
+        siteSource(siteId, entries, (await site()).name, opts.baseUrl!, all, facts);
 
       if (generated) {
         const name = generated as GeneratedFile;
         // No files yet (an unpublished draft): nothing to describe.
         if (entries.length) {
           return answer(
-            `"g-${versionOf(entries, opts.baseUrl!, true)}-${name.length}"`,
+            `"g-${versionOf(entries, opts.baseUrl!, true)}-${name.length}${stamp}"`,
             { 'content-type': contentTypeOf(name) },
             async () => encode(await generatedFile(await source(), name)),
           );
@@ -1072,14 +1133,15 @@ export function createCore(
         );
         const signal = contentSignal(info.ai);
         const res = await answer(
-          `"${hit!.hash.slice(0, 32)}-md-${versionOf(entries, opts.baseUrl!, false)}"`,
+          `"${hit!.hash.slice(0, 32)}-md-${versionOf(entries, opts.baseUrl!, false)}${stamp}"`,
           {
             'content-type': 'text/markdown; charset=utf-8',
             vary: 'Accept',
             ...(signal ? { 'content-signal': signal } : {}),
           },
           async () => {
-            const html = new TextDecoder().decode(await bytesOf(hit!));
+            const raw = new TextDecoder().decode(await bytesOf(hit!));
+            const html = facts ? fillFacts(raw, facts.doc, { now }) : raw;
             return encode(await pageMarkdown(await source(), hit!.path, html));
           },
         );
@@ -1097,17 +1159,22 @@ export function createCore(
           opts.reportUrl ? shortHash(opts.reportUrl) : '',
         ].filter(Boolean);
         return answer(
-          `"${hit!.hash.slice(0, 32)}${extra.map((x) => `-${x}`).join('')}"`,
+          `"${hit!.hash.slice(0, 32)}${extra.map((x) => `-${x}`).join('')}${stamp}"`,
           {
             'content-type': contentTypeOf(hit!.path),
             ...(opts.baseUrl ? { vary: 'Accept' } : {}),
           },
           async () => {
             const raw = await bytesOf(hit!);
-            if (raw.length > 5_000_000 || (!scripts.length && !opts.baseUrl && !opts.reportUrl)) {
+            if (
+              raw.length > 5_000_000 ||
+              (!scripts.length && !opts.baseUrl && !opts.reportUrl && !facts)
+            ) {
               return raw;
             }
-            let html = new TextDecoder().decode(raw);
+            const stored = new TextDecoder().decode(raw);
+            let html = facts ? fillFacts(stored, facts.doc, { now }) : stored;
+            const filled = html !== stored;
             let ld = '';
             let localized = html;
             if (opts.baseUrl) {
@@ -1118,7 +1185,8 @@ export function createCore(
                 absoluteUrl(p, opts.baseUrl!),
               );
             }
-            if (!ld && localized === html && !scripts.length && !opts.reportUrl) return raw;
+            if (!filled && !ld && localized === html && !scripts.length && !opts.reportUrl)
+              return raw;
             html = localized;
             if (ld) html = injectJsonLd(html, ld);
             if (scripts.length) html = injectHeadScripts(html, scripts);
@@ -1132,6 +1200,10 @@ export function createCore(
     if (nf) {
       // The error page is a page like any other: it must not be a way around the report line.
       let body = await readBlob(siteId, nf.hash);
+      if (facts) {
+        const text = new TextDecoder().decode(body);
+        if (hasBindings(text)) body = encode(fillFacts(text, facts.doc, { now }));
+      }
       if (opts.reportUrl) {
         body = new TextEncoder().encode(
           injectReportBar(new TextDecoder().decode(body), opts.reportUrl),
@@ -1172,9 +1244,19 @@ export function createCore(
     if (!site.liveCommitId) throw new CoreError('invalid', 'Nothing is published yet.');
     const entries = await listFiles(siteId, 'live');
     const files = [];
-    for (const e of entries) files.push({ path: e.path, content: await readBlob(siteId, e.hash) });
+    const known = await canon.getCanon(siteId);
+    const shown = (path: string, content: Uint8Array) => {
+      if (!known || !/\.html?$/i.test(path) || isTemplatePath(path)) return content;
+      const text = new TextDecoder().decode(content);
+      return hasBindings(text)
+        ? new TextEncoder().encode(fillFacts(text, known.doc, { now: rt.now() }))
+        : content;
+    };
+    for (const e of entries)
+      files.push({ path: e.path, content: shown(e.path, await readBlob(siteId, e.hash)) });
     for (const page of (await builtPages(siteId, entries, opts.baseUrl)).values()) {
-      files.push({ path: page.path, content: new TextEncoder().encode(await page.render()) });
+      const content = new TextEncoder().encode(await page.render());
+      files.push({ path: page.path, content: shown(page.path, content) });
     }
     return { tar: writeTar(files, Math.floor(rt.now() / 1000)), files: files.length };
   }
@@ -1311,7 +1393,18 @@ export function createCore(
     ...createOAuth(db, rt),
     ...createForms(db, rt, plans),
     ...createAnalytics(db, rt),
-    ...createBooking(db, rt),
+    ...createBooking(db, rt, canon.getCanon),
+    ...canon,
+    /**
+     * What the owner's edit of a page means for the facts: a bound place they retyped is a new
+     * value of the fact. Read before the edit is saved, applied by the caller after it.
+     */
+    async factChangesOf(siteId: string, path: string, edits: RegionEdit[]) {
+      const known = await canon.getCanon(siteId);
+      if (!known?.doc.facts.length) return [];
+      const html = new TextDecoder().decode(await readFile(siteId, path, 'draft'));
+      return factChanges(html, edits, known.doc, rt.now());
+    },
     ...createDomains(db, rt),
     transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),
@@ -1320,7 +1413,18 @@ export function createCore(
     ...approvals,
     requestPublish,
     approvePublish,
-    ...createPages({ listFiles, readFile, writeDraft }),
+    ...createPages({
+      listFiles,
+      readFile,
+      writeDraft,
+      // The editor shows current values; element numbering must stay that of the file.
+      async present(siteId, html) {
+        const known = hasBindings(html) ? await canon.getCanon(siteId) : null;
+        return known
+          ? fillFacts(html, known.doc, { now: rt.now(), keepExpired: true, keepShape: true })
+          : html;
+      },
+    }),
     ...createMedia({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),

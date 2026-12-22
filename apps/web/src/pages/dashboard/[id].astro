@@ -19,6 +19,7 @@ import {
   isImagePath,
   needsApproval,
   NeedsBuildError,
+  proposalSize,
   type NeedsBuild,
   LEGAL_FIELDS,
   LEGAL_PATHS,
@@ -212,6 +213,7 @@ const [
   siteTokens,
   { submissions },
   status,
+  canon,
 ] = await Promise.all([
   core.listDomains(site.id),
   core.translations(site.id),
@@ -222,7 +224,9 @@ const [
   core.listSiteTokens(site.id),
   core.listSubmissions(site.id, { limit: 20 }),
   core.draftStatus(site.id),
+  core.getCanon(site.id),
 ]);
+const waitingFacts = canon?.proposed ? proposalSize(canon.proposed) : 0;
 const untranslated = translations.languages.reduce(
   (n, l) => n + l.missing.length + l.outdated.length,
   0,
@@ -325,6 +329,19 @@ const fmt = (ms: number) =>
     )}
 
     <PublishNote core={core} site={site} waitingOnly />
+    {waitingFacts > 0 && (
+      <div class="studio-note flex flex-wrap items-center gap-x-4 gap-y-2 border border-warn px-4 py-2.5">
+        <p class="min-w-0 flex-1 basis-56 text-sm">
+          <strong class="font-semibold">Your agent found facts for you to check.</strong>{' '}
+          <span class="text-ink-soft">
+            {waitingFacts} {waitingFacts === 1 ? 'item' : 'items'}
+          </span>
+        </p>
+        <a href={`${here}/facts`} class="btn btn-blue min-h-11 w-full justify-center sm:w-auto">
+          Check
+        </a>
+      </div>
+    )}
     <BuildNote builds={cms.builds} site={site} />
 
     <div id="canvas-wrap" class="stage-canvas">
@@ -376,6 +393,16 @@ const fmt = (ms: number) =>
     <div class="site-groups">
       <section>
         <h3>Content</h3>
+        <a href={`${here}/facts`}>
+          <span>Facts and rules</span>
+          <small>
+            {waitingFacts
+              ? `${waitingFacts} to check`
+              : canon?.doc.facts.length
+                ? `${canon.doc.facts.length} ${canon.doc.facts.length === 1 ? 'fact' : 'facts'}`
+                : 'Prices, hours'}
+          </small>
+        </a>
         <a href={`${here}/content`}>
           <span>Blog and lists</span>
           <small>Posts, menu, products</small>

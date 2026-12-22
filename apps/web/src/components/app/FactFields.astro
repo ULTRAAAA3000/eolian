@@ -1,0 +1,65 @@
+---
+import { hoursText, WEEKDAYS, type Fact } from '@eolian/core';
+
+/** The inputs of one fact, by its kind. */
+interface Props {
+  fact?: Fact;
+  type: Fact['type'];
+}
+const { fact, type } = Astro.props;
+const DAYS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' };
+---
+
+{type === 'hours' ? (
+  <fieldset class="grid gap-2 sm:grid-cols-2">
+    <legend class="eyebrow mb-1.5">Hours, like 09:00-13:00, 14:00-18:00. Empty: closed</legend>
+    {WEEKDAYS.map((d) => (
+      <label class="flex items-center gap-2">
+        <span class="w-10 shrink-0 text-sm">{DAYS[d]}</span>
+        <input name={`hours-${d}`} maxlength="60" value={hoursText(fact?.hours?.[d])} />
+      </label>
+    ))}
+  </fieldset>
+) : type === 'price' ? (
+  <div class="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+    <label class="block">
+      <span class="eyebrow">Price</span>
+      <input name="value" required inputmode="decimal" value={fact?.value} class="mt-1.5" />
+    </label>
+    <label class="block">
+      <span class="eyebrow">Currency</span>
+      <input
+        name="currency"
+        required
+        maxlength="3"
+        value={fact?.currency ?? ''}
+        placeholder="CZK"
+        class="mt-1.5 uppercase"
+      />
+    </label>
+  </div>
+) : (
+  <label class="block">
+    <span class="eyebrow">
+      {type === 'phone'
+        ? 'Phone number'
+        : type === 'email'
+          ? 'Email'
+          : type === 'address'
+            ? 'Address'
+            : 'Text'}
+    </span>
+    <input
+      name="value"
+      required
+      maxlength="500"
+      type={type === 'email' ? 'email' : type === 'phone' ? 'tel' : 'text'}
+      value={fact?.value}
+      class="mt-1.5"
+    />
+  </label>
+)}
+<label class="block">
+  <span class="eyebrow">Ends after (optional)</span>
+  <input name="until" type="date" value={fact?.until ?? ''} class="mt-1.5" />
+</label>

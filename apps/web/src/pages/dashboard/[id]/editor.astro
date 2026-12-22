@@ -130,6 +130,7 @@ const [pages, page, draft, allImages] = await Promise.all([
 const images = allImages.slice(0, 60);
 const current = pages.find((p) => p.path === path);
 const changed = draft.changes.length;
+const shownFact = Astro.url.searchParams.get('fact') ?? '';
 ---
 
 <Dash
@@ -213,7 +214,9 @@ const changed = draft.changes.length;
           title={`Editing ${current?.title || path}`}
           sandbox="allow-scripts"
           srcdoc={
-            touch ? touchDocument(editorDocument(page.document)) : editorDocument(page.document)
+            touch
+              ? touchDocument(editorDocument(page.document, shownFact))
+              : editorDocument(page.document, shownFact)
           }
         />
         {touch && <TouchLayer part="layer" />}

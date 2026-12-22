@@ -432,6 +432,8 @@ export interface PageDeps {
   listFiles(siteId: string, ref?: 'live' | 'draft'): Promise<FileEntry[]>;
   readFile(siteId: string, path: string, ref?: 'live' | 'draft'): Promise<Uint8Array>;
   writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }>;
+  /** The page as it is shown: facts filled in. */
+  present?(siteId: string, html: string): Promise<string>;
 }
 
 const MAX_LISTED = 200;
@@ -554,7 +556,8 @@ export function createPages(d: PageDeps) {
   /** The draft of a page, marked for editing and folded into one document. */
   async function editablePage(siteId: string, path: string) {
     const files = await requirePage(siteId, path);
-    const source = await text(siteId, path);
+    const stored = await text(siteId, path);
+    const source = d.present ? await d.present(siteId, stored) : stored;
     const byPath = new Set(files.map((f) => f.path));
     const document = await selfContained(markRegions(source), path, async (p) =>
       byPath.has(p) ? d.readFile(siteId, p, 'draft') : null,

@@ -191,3 +191,5 @@ export type { ImageInfo, SiteInfo } from './media';
 export * from './transplant';
 export { createBuilds, buildSourceKey, BUILD_LIMITS } from './builds';
 export type { Builds, BuildJob, BuildStatus } from './builds';
+export * from './canon';
+export { withFacts } from './booking/config';

@@ -683,6 +683,34 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX slot_bookings_made ON slot_bookings (site_id, created_at)`,
     ],
   },
+  {
+    // Canon: business facts and the owner's rules, one document per site.
+    id: 28,
+    name: 'canon',
+    statements: [
+      `CREATE TABLE canon_sites (
+        site_id TEXT PRIMARY KEY,
+        doc TEXT NOT NULL,
+        proposed TEXT,
+        rev INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        next_end INTEGER,
+        told_until INTEGER NOT NULL DEFAULT 0
+      ) WITHOUT ROWID`,
+      `CREATE INDEX canon_sites_ending ON canon_sites (next_end) WHERE next_end IS NOT NULL`,
+      `CREATE TABLE canon_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        site_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        actor TEXT NOT NULL CHECK (actor IN ('owner','agent')),
+        kind TEXT NOT NULL CHECK (kind IN ('fact','rule')),
+        item_id TEXT NOT NULL,
+        before TEXT,
+        after TEXT
+      )`,
+      `CREATE INDEX canon_history_site ON canon_history (site_id, id)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

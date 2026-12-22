@@ -53,7 +53,11 @@ try {
     </div>
     <p class="text-ink-soft">
       Search engines and AI assistants read these facts about you. Page titles and descriptions are
-      under “Page settings” while editing a page.
+      under “Page settings” while editing a page. A phone, email, address or opening hours on your{' '}
+      <a class="underline" href={`/dashboard/${site.id}/facts`}>
+        Facts card
+      </a>{' '}
+      is used instead of the one here.
     </p>
     {problem && (
       <p role="alert" class="border border-bad px-4 py-3 text-bad">
