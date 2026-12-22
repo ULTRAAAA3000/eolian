@@ -2,6 +2,7 @@
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import PublishMode from '../../components/app/PublishMode.astro';
 import { CoreError, needsApproval } from '@eolian/core';
@@ -161,6 +162,11 @@ const agents = (await core.listGrants(account.id))
   .filter((g) => !g.siteId || g.siteId === site.id)
   .map((g) => g.clientName);
 
+const asked = Number(Astro.url.searchParams.get('days'));
+if ([7, 30, 90].includes(asked)) panel = 'visitors';
+const report = await core.analyticsReport(site.id, { days: panel === 'visitors' ? asked : 30 });
+const week = report.daily.slice(-7).reduce((n, d) => n + d.visitors, 0);
+
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
   : `${origin}/s/${site.slug}/`;
@@ -246,6 +252,13 @@ const fmt = (ms: number) =>
       </div>
 
       <div class="dock">
+        <button type="button" class="dock-card" data-sheet="visitors">
+          <span class="dock-title">Visitors</span>
+          <span class="dock-value">
+            {week === 0 ? 'None yet' : `${week.toLocaleString('en-GB')} this week`}
+          </span>
+          <span class="dock-sub">Counted without cookies</span>
+        </button>
         <button type="button" class="dock-card" data-sheet="versions">
           <span class="dock-title">History</span>
           <span class="dock-value">{commits[0] ? commits[0].message : 'No versions yet'}</span>
@@ -280,6 +293,16 @@ const fmt = (ms: number) =>
             {needsApproval(site) ? 'Publishing needs your OK' : 'Agents publish on their own'}
           </span>
         </button>
+        <a class="dock-card" href={`${here}/pictures`}>
+          <span class="dock-title">Pictures</span>
+          <span class="dock-value">Library</span>
+          <span class="dock-sub">Add, reuse, clean up</span>
+        </a>
+        <a class="dock-card" href={`${here}/search`}>
+          <span class="dock-title">Search and AI</span>
+          <span class="dock-value">How you are found</span>
+          <span class="dock-sub">Description, hours, AI access</span>
+        </a>
         <button type="button" class="dock-card" data-sheet="files">
           <span class="dock-title">Files and export</span>
           <span class="dock-value">The site is yours</span>
@@ -288,6 +311,10 @@ const fmt = (ms: number) =>
       </div>
     </div>
   </div>
+
+  <Sheet id="visitors" title="Visitors" open={panel === 'visitors'}>
+    <Visitors report={report} here={here} />
+  </Sheet>
 
   <Sheet id="versions" title="History" open={panel === 'versions'}>
     {panel === 'versions' && problem && (

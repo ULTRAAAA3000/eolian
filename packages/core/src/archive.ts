@@ -1,3 +1,4 @@
+import { safeFile } from './files';
 import { CoreError } from './errors';
 import { validatePath } from './paths';
 
@@ -82,9 +83,14 @@ function readStr(b: Uint8Array, off: number, len: number): string {
 /**
  * Reads a tar and returns site files. Untrusted input: every path goes through validatePath,
  * links/devices are ignored, a single top-level folder (GitHub-style archives) is stripped, and
- * ".git/" and other hidden entries are skipped instead of failing the whole import.
+ * ".git/" and other hidden entries are skipped instead of failing the whole import, as are files a site may not hold (files.ts).
  */
-export function readTar(data: Uint8Array, limits: TarLimits): ReadResult {
+export function readTar(
+  data: Uint8Array,
+  limits: TarLimits,
+  /** For callers that run safeFile themselves and want to report refusals their own way. */
+  { keepRefused = false }: { keepRefused?: boolean } = {},
+): ReadResult {
   const raw: { path: string; content: Uint8Array }[] = [];
   const skipped: ReadResult['skipped'] = [];
   let total = 0;
@@ -158,6 +164,13 @@ export function readTar(data: Uint8Array, limits: TarLimits): ReadResult {
     const err = validatePath(path);
     if (err) {
       skipped.push({ path, reason: err });
+      continue;
+    }
+    try {
+      if (!keepRefused) safeFile(path, f.content);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      skipped.push({ path, reason: e.message });
       continue;
     }
     files.push({ path, content: f.content });

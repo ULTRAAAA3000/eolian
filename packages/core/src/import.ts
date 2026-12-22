@@ -1,6 +1,7 @@
 import { readTar } from './archive';
 import { DEFAULT_LIMITS, type Limits } from './checks';
 import { CoreError } from './errors';
+import { safeFile } from './files';
 import { validatePath, extensionOf } from './paths';
 import { inflate, isZip, readZip, type ArchiveEntry } from './zip';
 
@@ -93,11 +94,13 @@ export async function readArchive(
       ? await inflate(data, 'gzip', limits.maxTotalBytes * 2)
       : data;
   try {
-    return readTar(tar, {
+    const bounds = {
       maxFiles: limits.maxFiles * 4,
       maxFileBytes: limits.maxFileBytes,
       maxTotalBytes: limits.maxTotalBytes * 2,
-    }).files.map((f) => ({
+    };
+    // prepareSite judges the files itself, so that refusals are reported for zip and tar alike.
+    return readTar(tar, bounds, { keepRefused: true }).files.map((f) => ({
       path: f.path,
       size: f.content.length,
       read: async () => f.content,
@@ -279,6 +282,7 @@ export async function prepareSite(
   const seen = new Set<string>();
   let editorScripts = false;
   let strippedScripts = 0;
+  const refused: string[] = [];
   // Last entry wins for a repeated name, as when unpacking.
   for (const { path, entry } of [...chosen].reverse()) {
     if (seen.has(path)) continue;
@@ -291,9 +295,20 @@ export async function prepareSite(
         next = next.replace(EXTERNAL_SCRIPT, () => (strippedScripts++, ''));
       if (next !== html) content = enc.encode(next);
     }
-    files.push({ path, content });
+    // One file a site may not hold is left out; it must not sink the whole upload.
+    try {
+      files.push({ path, content: safeFile(path, content) });
+    } catch (e) {
+      if (!(e instanceof CoreError) || path === 'index.html') throw e;
+      skip(path, e.message);
+      refused.push(path);
+    }
   }
   files.reverse();
+  if (refused.length)
+    notes.push(
+      `Left out ${refused.length} file(s) a site may not hold: ${refused.reverse().slice(0, 5).join(', ')}.`,
+    );
   if (editorScripts) notes.push('Removed the Lovable editor script.');
   if (strippedScripts) notes.push(`Removed ${strippedScripts} script tag(s) from other hosts.`);
 

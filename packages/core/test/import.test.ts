@@ -51,6 +51,20 @@ describe('prepareSite', () => {
     });
   });
 
+  it('leaves out files a site may not hold, from a zip and from a tar', async () => {
+    const enc = new TextEncoder();
+    const files = { 'index.html': page('hi'), 'setup.exe': 'MZ', 'logo.png': 'not a picture' };
+    const tar = writeTar(
+      Object.entries(files).map(([path, v]) => ({ path, content: enc.encode(v) })),
+    );
+    for (const data of [zip(files), tar]) {
+      const done = await prepareSite(await readArchive(data));
+      expect(paths(done)).toEqual(['index.html', 'site.json']);
+      expect(done.skipped.map((f) => f.path).sort()).toEqual(['logo.png', 'setup.exe']);
+      expect(done.notes.join(' ')).toContain('Left out 2 file(s)');
+    }
+  });
+
   it('publishes a plain static folder, zipped with or without its top folder', async () => {
     const files = { 'index.html': page('hi'), 'about.html': page('about'), 'CLAUDE.md': 'notes' };
     for (const prefix of ['', 'my-site/']) {

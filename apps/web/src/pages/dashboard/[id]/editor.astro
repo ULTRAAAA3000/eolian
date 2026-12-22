@@ -106,6 +106,7 @@ const pages = await core.listPages(site.id);
 const page = await core.editablePage(site.id, path);
 const draft = await core.draftStatus(site.id);
 const current = pages.find((p) => p.path === path);
+const images = (await core.listImages(site.id)).slice(0, 60);
 const changed = draft.changes.length;
 ---
 
@@ -199,6 +200,19 @@ const changed = draft.changes.length;
       <button type="button" class="btn btn-sm" data-picture-close>
         Done
       </button>
+      {images.length > 0 && (
+        <div class="thumbs" role="group" aria-label="Pictures already on the site">
+          {images.map((i) => (
+            <button type="button" data-pick={i.path} title={i.path}>
+              <img
+                src={`file?path=${encodeURIComponent(i.path)}&v=${i.hash.slice(0, 8)}`}
+                alt={i.path}
+                loading="lazy"
+              />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
     <div class="picture card hidden" data-link>
       <label class="min-w-0 flex-1 basis-48">
