@@ -58,6 +58,8 @@ li span{color:var(--soft);font-size:.8125rem;white-space:nowrap}
 dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1.25rem;margin:0}
 dt{color:var(--soft);font-size:.875rem}
 dd{margin:0;overflow-wrap:anywhere}
+form+p,form+a{margin-top:1.5rem}
+dl{margin-top:1.25rem}
 .hp{position:absolute;left:-9999px}
 footer{padding:1.5rem;text-align:center;font-size:.75rem;color:var(--soft)}
 `;

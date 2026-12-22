@@ -249,7 +249,7 @@ const now = Date.now();
       <section class="card p-5 md:p-6">
         <h2 class="display">People</h2>
         <details class="circle-person" open={members.length === 0}>
-          <summary>Add a person</summary>
+          <summary class="circle-add">+ Add a person</summary>
           <form method="post" class="mt-2 space-y-3">
             <input type="hidden" name="action" value="add" />
             <div class="grid gap-3 sm:grid-cols-2">
