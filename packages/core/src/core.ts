@@ -3,14 +3,36 @@ import { createAccounts } from './accounts';
 import { createAdminStore } from './admin';
 import { createAdminDirectory } from './admin-directory';
 import { createAdminOps } from './admin-ops';
+import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
+import { createAnalytics } from './analytics';
 import { createForms } from './forms';
-import { deleteAccountData } from './maintenance';
+import {
+  GENERATED_FILES,
+  GEO_VERSION,
+  MAX_CONVERT_BYTES,
+  contentSignal,
+  generatedFile,
+  injectJsonLd,
+  pageJsonLd,
+  pageMarkdown,
+  prefersMarkdown,
+  readSiteInfo,
+  type GeneratedFile,
+  type SiteSource,
+} from './geo';
+import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
+import { createPages } from './pages';
+import { createMedia } from './media';
+import { safeFile } from './files';
+import { BETA_LIMITS, createPlans, siteLimitMessage, type AccountLimits } from './plans';
 import { createPasswords } from './passwords';
+import { createModeration } from './moderation';
+import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex } from './hash';
 import { validatePath, contentTypeOf } from './paths';
@@ -31,6 +53,7 @@ interface SiteRow {
   name: string;
   brief: string;
   status: Site['status'];
+  publish_mode: Site['publishMode'];
   live_commit_id: string | null;
   created_at: number;
   expires_at: number | null;
@@ -53,6 +76,7 @@ const toSite = (r: SiteRow): Site => ({
   name: r.name,
   brief: r.brief,
   status: r.status,
+  publishMode: r.publish_mode,
   liveCommitId: r.live_commit_id,
   createdAt: r.created_at,
   expiresAt: r.expires_at,
@@ -69,14 +93,30 @@ const toCommit = (r: CommitRow): Commit => ({
   createdAt: r.created_at,
 });
 
-function slugify(name: string): string {
+/** Cyrillic to Latin, so "Кафе Ромашка" becomes kafe-romashka and not a bare "site". */
+const CYRILLIC: Record<string, string> = Object.fromEntries(
+  (
+    'а a б b в v г g ґ g д d е e ё e є ye ж zh з z и i і i ї yi й y к k л l м m н n о o п p р r ' +
+    'с s т t у u ў u ф f х kh ц ts ч ch ш sh щ shch ы y э e ю yu я ya'
+  )
+    .split(' ')
+    .reduce<string[][]>((out, v, i) => {
+      if (i % 2 === 0) out.push([v]);
+      else out[out.length - 1]!.push(v);
+      return out;
+    }, []),
+);
+
+export function slugify(name: string): string {
   const base = name
+    .toLowerCase()
+    .replace(/[\u0400-\u04ff]/g, (c) => CYRILLIC[c] ?? '')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 30);
+    .slice(0, 30)
+    .replace(/-+$/, '');
   return base || 'site';
 }
 
@@ -93,11 +133,17 @@ const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',
  * The CMS core. Every method takes a siteId: authorization (which sites a caller may touch)
  * belongs to the layer above (see tools.ts / docs/core-architecture.md).
  */
-export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
+export function createCore(
+  deps: CoreDeps,
+  limits: Limits = DEFAULT_LIMITS,
+  accountLimits: AccountLimits = BETA_LIMITS,
+) {
   const { db, blobs } = deps;
   const rt: Runtime = deps.runtime ?? systemRuntime;
 
   const headScripts = createHeadScripts(db, rt);
+  const approvals = createApprovals(db, rt);
+  const plans = createPlans(db, rt, accountLimits);
 
   async function getSite(siteId: string): Promise<Site> {
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
@@ -119,10 +165,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const anonymous = !input.accountId;
     // A random suffix keeps slugs unique without a lookup loop and makes them unguessable.
     const slug = `${slugify(name)}-${rt.id('x').slice(-6)}`;
+    let inserted: { meta?: { changes?: number } };
     try {
-      await db
+      // The count is part of the insert, so parallel calls cannot pass the account's site limit.
+      inserted = await db
         .prepare(
-          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
+          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+           WHERE ?2 IS NULL OR (SELECT COUNT(*) FROM sites WHERE account_id = ?2) < ?8`,
         )
         .bind(
           id,
@@ -132,11 +182,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
           anonymous ? 'anonymous' : 'claimed',
           now,
           anonymous ? now + ANONYMOUS_TTL_MS : null,
+          accountLimits.sites,
         )
         .run();
     } catch {
       throw new CoreError('conflict', 'Could not allocate a site address, try again.');
     }
+    if (inserted.meta?.changes === 0)
+      throw new CoreError('limit', siteLimitMessage(accountLimits.sites));
     return getSite(id);
   }
 
@@ -358,6 +411,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         'Too much unpublished content is stored for this site. Publish or discard the draft and try again later.',
       );
     }
+    await plans.assertStorageRoom(siteId, incoming);
   }
 
   async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
@@ -382,6 +436,11 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         );
       }
     }
+    // Judge every file before anything is stored (files.ts).
+    const contents = new Map<string, Uint8Array>();
+    for (const op of ops) {
+      if ('content' in op) contents.set(op.path, safeFile(op.path, op.content));
+    }
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const now = rt.now();
@@ -394,17 +453,19 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         prepared.push({ path: op.path, hash: null, size: 0 });
         continue;
       }
-      const hash = await sha256Hex(op.content);
-      await blobs.put(blobKey(siteId, hash), op.content);
-      prepared.push({ path: op.path, hash, size: op.content.byteLength });
+      const content = contents.get(op.path)!;
+      const hash = await sha256Hex(content);
+      await blobs.put(blobKey(siteId, hash), content);
+      prepared.push({ path: op.path, hash, size: content.byteLength });
     }
 
-    // 2. Metadata in one transaction.
+    // 2. Metadata in one transaction. A new draft counts its revisions from the current time, so a
+    // draft that was discarded and started over never repeats a revision the owner has looked at.
     const st: SqlStatement[] = [
       db
         .prepare(
           `INSERT OR IGNORE INTO drafts (site_id, base_commit_id, rev, updated_at)
-           SELECT id, live_commit_id, 0, ? FROM sites WHERE id = ?`,
+           SELECT id, live_commit_id, ?1, ?1 FROM sites WHERE id = ?2`,
         )
         .bind(now, siteId),
     ];
@@ -467,6 +528,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     await db.batch([
       db.prepare(`DELETE FROM draft_files WHERE site_id = ?`).bind(siteId),
       db.prepare(`DELETE FROM drafts WHERE site_id = ?`).bind(siteId),
+      db
+        .prepare(`DELETE FROM publish_requests WHERE site_id = ? AND status = 'pending'`)
+        .bind(siteId),
     ]);
   }
 
@@ -492,9 +556,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
 
   /** Run the publish checks against the draft (or live when there is no draft). */
   async function checkDraft(siteId: string): Promise<Finding[]> {
+    const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
-    return runChecks(await checkFilesOf(siteId, entries), limits);
+    return runChecks(await checkFilesOf(siteId, entries), limits, abuseContext(site));
   }
+
+  const abuseContext = (site: Site) => ({ anonymous: !site.accountId, slug: site.slug });
 
   // ---- commits ------------------------------------------------------------------------------
 
@@ -524,15 +591,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     return m;
   }
 
-  /**
-   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
-   * and moves the live pointer. If anything changed concurrently the pointer does not move.
-   */
-  async function publish(
-    siteId: string,
-    input: { message: string; author?: Author },
-  ): Promise<{ commit: Commit; warnings: Finding[] }> {
-    const message = validMessage(input.message);
+  /** Everything that must hold before the draft can go live. */
+  async function preflight(siteId: string) {
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const d = await draftRow(siteId);
@@ -545,13 +605,64 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
     const entries = await manifest(siteId, 'draft');
     if (entries.length === 0) throw new CoreError('invalid', 'The site would be empty.');
-    const findings = await runChecks(await checkFilesOf(siteId, entries), limits);
+    const findings = await runChecks(
+      await checkFilesOf(siteId, entries),
+      limits,
+      abuseContext(site),
+    );
     if (hasBlockers(findings)) {
       throw new CoreError(
         'blocked',
         'Publishing is blocked by failed checks. Fix them in the draft and publish again.',
         findings,
       );
+    }
+    return { site, d, findings };
+  }
+
+  /** Ask the owner to publish the draft. It must pass the checks first. */
+  async function requestPublish(siteId: string, input: { message: string }) {
+    const message = validMessage(input.message);
+    const { findings } = await preflight(siteId);
+    const { notify } = await approvals.savePublishRequest(siteId, message);
+    return { notify, warnings: findings };
+  }
+
+  /**
+   * The owner's OK. `rev` is the draft revision the owner looked at: if the agent changed the
+   * draft since, nothing is published and the owner is shown the new one.
+   */
+  async function approvePublish(siteId: string, rev: number) {
+    const request = await approvals.publishRequest(siteId);
+    if (request?.status !== 'pending')
+      throw new CoreError('conflict', 'There is nothing waiting for your OK.');
+    const published = await publish(siteId, {
+      message: request.message,
+      author: 'agent',
+      approvedRev: rev,
+    });
+    return published;
+  }
+
+  /**
+   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
+   * and moves the live pointer. If anything changed concurrently the pointer does not move.
+   * An agent (the default author) is refused on sites that need the owner's OK.
+   */
+  async function publish(
+    siteId: string,
+    input: { message: string; author?: Author; approvedRev?: number },
+  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+    const message = validMessage(input.message);
+    const { site, d, findings } = await preflight(siteId);
+    if (input.approvedRev !== undefined) {
+      if (d.rev !== input.approvedRev)
+        throw new CoreError(
+          'conflict',
+          'The draft changed while you were looking at it. Check the new version and publish again.',
+        );
+    } else if ((input.author ?? 'agent') === 'agent' && needsApproval(site)) {
+      throw new CoreError('blocked', 'The owner has to approve this before it goes live.');
     }
 
     const id = rt.id('c');
@@ -591,6 +702,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       );
     }
     const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
+    // Whatever an agent was waiting to publish is now live (approved, or published by the owner).
+    await approvals.markPublished(siteId, row!.seq);
     return { commit: toCommit(row!), warnings: findings };
   }
 
@@ -631,6 +744,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     if (!target) throw new CoreError('not_found', 'No such version on this site.');
     if (target.id === site.liveCommitId)
       throw new CoreError('invalid', 'That version is already live.');
+    if ((input.author ?? 'agent') === 'agent' && needsApproval(site)) {
+      throw new CoreError(
+        'blocked',
+        'Only the owner can restore a version of this site: it is one button in the dashboard, under Versions.',
+      );
+    }
     const message = validMessage(input.message ?? `Restored version ${target.seq}`);
     const id = rt.id('c');
     const now = rt.now();
@@ -682,10 +801,61 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     return last.includes('.') ? [p] : [p, `${p}.html`, `${p}/index.html`];
   }
 
+  /** What the generators (llms.txt, JSON-LD, Markdown) need to read one version of a site. */
+  function siteSource(
+    siteId: string,
+    entries: FileEntry[],
+    siteName: string,
+    baseUrl: string,
+  ): SiteSource {
+    const byPath = new Map(entries.map((e) => [e.path, e]));
+    const cache = new Map<string, Promise<string>>();
+    return {
+      siteName,
+      baseUrl,
+      paths: entries.map((e) => e.path),
+      read(path) {
+        let text = cache.get(path);
+        if (!text) {
+          const e = byPath.get(path);
+          text = e
+            ? readBlob(siteId, e.hash).then((b) => new TextDecoder().decode(b))
+            : Promise.resolve('');
+          cache.set(path, text);
+        }
+        return text;
+      },
+    };
+  }
+
+  /** Changes whenever anything a generated answer is built from changes. */
+  const versionOf = (entries: FileEntry[], baseUrl: string, pages: boolean) =>
+    shortHash(
+      `${GEO_VERSION}|${baseUrl}|` +
+        entries
+          .filter(
+            (e) =>
+              e.path === 'site.json' ||
+              e.path.startsWith('collections/') ||
+              (pages && /\.html?$/i.test(e.path)),
+          )
+          .map((e) => `${e.path}:${e.hash}`)
+          .join('|'),
+    );
+
   async function serve(
     siteId: string,
     requestPath: string,
-    opts: { ref?: Ref; ifNoneMatch?: string | null } = {},
+    opts: {
+      ref?: Ref;
+      ifNoneMatch?: string | null;
+      /** The request's Accept header: Markdown is served to clients that ask for it. */
+      accept?: string | null;
+      /** Public address of the site root, ending with "/". Enables the files made for AI. */
+      baseUrl?: string;
+      /** Puts a "report abuse" line into pages (for unclaimed sites). */
+      reportUrl?: string;
+    } = {},
   ): Promise<{
     status: 200 | 304 | 404;
     headers: Record<string, string>;
@@ -695,36 +865,130 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const preview = ref === 'draft';
     const base: Record<string, string> = {
       'x-content-type-options': 'nosniff',
-      'referrer-policy': 'strict-origin-when-cross-origin',
+      // A preview address is a secret: it must not travel to other sites in the Referer header.
+      'referrer-policy': preview ? 'no-referrer' : 'strict-origin-when-cross-origin',
       ...(preview ? { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } : {}),
     };
-    const cands = candidates(requestPath).filter((c) => validatePath(c) === null);
+    const caching: Record<string, string> = preview
+      ? {}
+      : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' };
+    const answer = async (
+      etag: string,
+      headers: Record<string, string>,
+      body: () => Promise<Uint8Array>,
+    ) => {
+      const all = { ...base, ...headers, etag, ...caching };
+      if (opts.ifNoneMatch === etag) return { status: 304 as const, headers: all, body: null };
+      return { status: 200 as const, headers: all, body: await body() };
+    };
+    const encode = (text: string) => new TextEncoder().encode(text);
+
+    let cands = candidates(requestPath).filter((c) => validatePath(c) === null);
     const found = await lookup(siteId, ref, [...cands, '404.html']);
-    const hit = cands.map((c) => found.get(c)).find(Boolean);
-    if (hit) {
-      const contentType = contentTypeOf(hit.path);
-      // Extension scripts (cookie banner, ...) go into pages when they are served. The tag changes
-      // the body, so it changes the etag too: a visitor's cached copy must not hide a new banner.
-      const scripts = contentType.startsWith('text/html')
-        ? await headScripts.headScriptsOf(siteId)
-        : [];
-      const etag = `"${hit.hash.slice(0, 32)}${scripts.length ? `-${shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))}` : ''}"`;
-      const headers = {
-        ...base,
-        etag,
-        'content-type': contentType,
-        ...(preview ? {} : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' }),
-      };
-      if (opts.ifNoneMatch === etag) return { status: 304, headers, body: null };
-      const raw = await readBlob(siteId, hit.hash);
-      const body =
-        scripts.length && raw.length <= 5_000_000
-          ? new TextEncoder().encode(injectHeadScripts(new TextDecoder().decode(raw), scripts))
-          : raw;
-      return { status: 200, headers, body };
+    let hit = cands.map((c) => found.get(c)).find(Boolean);
+    let markdown = false;
+
+    // "/about.md" is the Markdown form of "/about.html", unless the site has its own file.
+    const first = cands[0];
+    if (!hit && opts.baseUrl && first?.endsWith('.md')) {
+      const stem = first.slice(0, -3);
+      cands = [`${stem}.html`, `${stem}/index.html`].filter((c) => validatePath(c) === null);
+      const pages = await lookup(siteId, ref, cands);
+      hit = cands.map((c) => pages.get(c)).find(Boolean);
+      markdown = !!hit;
+    }
+
+    const generated = !hit && opts.baseUrl && GENERATED_FILES.find((f) => f === first);
+    if (hit || generated) {
+      const isPage = !!hit && contentTypeOf(hit.path).startsWith('text/html');
+      if (isPage && opts.baseUrl && prefersMarkdown(opts.accept)) markdown = true;
+      if (!generated && !isPage) {
+        return answer(
+          `"${hit!.hash.slice(0, 32)}"`,
+          { 'content-type': contentTypeOf(hit!.path) },
+          () => readBlob(siteId, hit!.hash),
+        );
+      }
+
+      const entries = opts.baseUrl ? await listFiles(siteId, ref) : [];
+      const source = async () =>
+        siteSource(siteId, entries, (await getSite(siteId)).name, opts.baseUrl!);
+
+      if (generated) {
+        const name = generated as GeneratedFile;
+        // No files yet (an unpublished draft): nothing to describe.
+        if (entries.length) {
+          return answer(
+            `"g-${versionOf(entries, opts.baseUrl!, true)}-${name.length}"`,
+            { 'content-type': contentTypeOf(name) },
+            async () => encode(await generatedFile(await source(), name)),
+          );
+        }
+      } else if (markdown && hit!.size <= MAX_CONVERT_BYTES) {
+        const info = readSiteInfo(
+          await (async () => {
+            const e = entries.find((x) => x.path === 'site.json');
+            return e ? new TextDecoder().decode(await readBlob(siteId, e.hash)) : null;
+          })(),
+          '',
+        );
+        const signal = contentSignal(info.ai);
+        const res = await answer(
+          `"${hit!.hash.slice(0, 32)}-md-${versionOf(entries, opts.baseUrl!, false)}"`,
+          {
+            'content-type': 'text/markdown; charset=utf-8',
+            vary: 'Accept',
+            ...(signal ? { 'content-signal': signal } : {}),
+          },
+          async () => {
+            const html = new TextDecoder().decode(await readBlob(siteId, hit!.hash));
+            return encode(await pageMarkdown(await source(), hit!.path, html));
+          },
+        );
+        return res;
+      } else {
+        // Extension scripts (cookie banner, ...) and structured data go into pages when they are
+        // served. Both change the body, so they change the etag too: a visitor's cached copy must
+        // not hide a new banner.
+        const scripts = await headScripts.headScriptsOf(siteId);
+        const extra = [
+          scripts.length
+            ? shortHash(scripts.map((x) => `${x.extensionId}=${x.src}`).join('|'))
+            : '',
+          opts.baseUrl ? versionOf(entries, opts.baseUrl, false) : '',
+          opts.reportUrl ? shortHash(opts.reportUrl) : '',
+        ].filter(Boolean);
+        return answer(
+          `"${hit!.hash.slice(0, 32)}${extra.map((x) => `-${x}`).join('')}"`,
+          {
+            'content-type': contentTypeOf(hit!.path),
+            ...(opts.baseUrl ? { vary: 'Accept' } : {}),
+          },
+          async () => {
+            const raw = await readBlob(siteId, hit!.hash);
+            if (raw.length > 5_000_000 || (!scripts.length && !opts.baseUrl && !opts.reportUrl)) {
+              return raw;
+            }
+            let html = new TextDecoder().decode(raw);
+            const ld = opts.baseUrl ? await pageJsonLd(await source(), hit!.path, html) : '';
+            if (!ld && !scripts.length && !opts.reportUrl) return raw;
+            if (ld) html = injectJsonLd(html, ld);
+            if (scripts.length) html = injectHeadScripts(html, scripts);
+            if (opts.reportUrl) html = injectReportBar(html, opts.reportUrl);
+            return encode(html);
+          },
+        );
+      }
     }
     const nf = found.get('404.html');
     if (nf) {
+      // The error page is a page like any other: it must not be a way around the report line.
+      let body = await readBlob(siteId, nf.hash);
+      if (opts.reportUrl) {
+        body = new TextEncoder().encode(
+          injectReportBar(new TextDecoder().decode(body), opts.reportUrl),
+        );
+      }
       return {
         status: 404,
         headers: {
@@ -732,7 +996,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
           'content-type': contentTypeOf('404.html'),
           'cache-control': 'no-store',
         },
-        body: await readBlob(siteId, nf.hash),
+        body,
       };
     }
     return {
@@ -796,26 +1060,36 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
   }
 
-  const accounts = createAccounts(db, rt, getSite);
+  const accounts = createAccounts(db, rt, getSite, accountLimits.sites);
   const passwords = createPasswords(db, rt, accounts);
 
   return {
     ...accounts,
     ...passwords,
     ...createOAuth(db, rt),
-    ...createForms(db, rt),
+    ...createForms(db, rt, plans),
+    ...createAnalytics(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
+    ...approvals,
+    requestPublish,
+    approvePublish,
+    ...createPages({ listFiles, readFile, writeDraft }),
+    ...createMedia({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
       ...createAdminOps(db, rt),
     },
+    moderation: createModeration(db, rt),
     exportSite,
     importFiles,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
+    deleteSite: (accountId: string, siteId: string) =>
+      deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
+    plans,
     getSite,
     getSiteBySlug,
     setBrief,

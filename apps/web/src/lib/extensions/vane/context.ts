@@ -16,7 +16,7 @@ export async function vaneContext(request: Request): Promise<VaneContext | null>
   const rt = await getExtensionRuntime();
   if (!rt || !rt.vault) return null;
   const account = await accountFromRequest(request, rt.core);
-  if (!account) return { kind: 'redirect', to: '/signin' };
+  if (!account) return { kind: 'redirect', to: '/signin?next=/dashboard/extensions/vane' };
   const conn = await getSecret({ core: rt.core, vault: rt.vault }, account.id, 'vane');
   if (!conn) return { kind: 'redirect', to: '/dashboard/extensions/vane' };
   return { kind: 'ok', account, client: new VaneClient(conn.secret), dash: rt.dash };

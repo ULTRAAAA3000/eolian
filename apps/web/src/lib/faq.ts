@@ -13,22 +13,22 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: 'Can I use it today?',
-    a: 'Only Site Doctor, our free domain diagnostics. The CMS itself is still being built. Join the waitlist and you get one email when it opens.',
+    a: 'Yes. Eolian is in open beta and free. Add https://eolian.app/mcp to your AI agent and ask it to make a site. No account is needed to try it; claim the site within 48 hours to keep it.',
     home: true,
   },
   {
     q: 'Which AI tools work with it?',
-    a: 'Anything that supports the Model Context Protocol (MCP), for example Claude or Cursor. Site Doctor already has an MCP endpoint you can add today.',
+    a: 'Anything that supports remote servers over the Model Context Protocol (MCP), for example Claude, Claude Code or Cursor.',
     home: true,
   },
   {
     q: 'Can I undo a change?',
-    a: 'That is the design. Every edit is a commit, so you can go back to any earlier version.',
+    a: 'Yes. Every publish is saved as a version, and you can make any earlier one live again, from the dashboard with one button. An agent can do it too on a site that publishes without your approval.',
     home: true,
   },
   {
     q: 'Am I locked in?',
-    a: 'No. The site is designed to export as a normal git repository that you can host anywhere. Export is free.',
+    a: 'No. A site is plain files, and you can download the live version from the dashboard as an archive and host it anywhere. Download is free.',
     home: true,
   },
   {
@@ -42,15 +42,15 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: 'Do I need to know how to code?',
-    a: 'No. You describe changes in plain language to your AI agent. Knowing git helps if you want to read the history, but it is optional.',
+    a: 'No. You describe changes in plain language to your AI agent.',
   },
   {
     q: 'What stops an agent from breaking my site?',
-    a: 'Edits are meant to be checked against the Site Spec before publishing, every edit is a commit, and rollback is one request. An agent can still make a bad edit, but it can always be undone.',
+    a: 'Agents work in a draft. On a site in your account nothing an agent changes goes live until you have seen it before and after and said yes, unless you switch that off. Publishing is blocked while the checks fail (broken links, leaked keys, missing titles, size limits and more), a failed live check rolls back on its own, and every version can be restored. An agent can still make a bad edit, but you can undo it.',
   },
   {
     q: 'Where is my site hosted?',
-    a: 'The plan is Cloudflare’s network, with custom domains. Because export is a plain git repository, you are not tied to that.',
+    a: 'On Cloudflare, at your own address under eolian.fyi. Custom domains are planned. You can download the files at any time.',
   },
   {
     q: 'Do you train AI models on my content?',

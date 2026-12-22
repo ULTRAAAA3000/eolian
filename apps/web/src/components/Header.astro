@@ -28,8 +28,11 @@ const isCurrent = (href: string) => path === href || (href !== '/' && path.start
           {l.label}
         </a>
       ))}
-      <a href={`${base}/#waitlist`} class="btn btn-solid !min-h-10 !px-4 !text-sm">
-        Join waitlist
+      <a href={`${base}/signin`} class="text-ink-soft transition-colors hover:text-ink">
+        Sign in
+      </a>
+      <a href={`${base}/#start`} class="btn btn-solid !min-h-10 !px-4 !text-sm">
+        Get started
       </a>
     </nav>
     <button
@@ -68,8 +71,11 @@ const isCurrent = (href: string) => path === href || (href !== '/' && path.start
         {l.label}
       </a>
     ))}
-    <a href={`${base}/#waitlist`} class="btn btn-solid mt-5 w-full">
-      Join the waitlist
+    <a href={`${base}/#start`} class="btn btn-solid mt-5 w-full">
+      Get started
+    </a>
+    <a href={`${base}/signin`} class="btn btn-line mt-3 w-full">
+      Sign in
     </a>
   </nav>
 </header>

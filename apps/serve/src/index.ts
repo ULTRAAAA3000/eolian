@@ -2,23 +2,29 @@ import {
   applyMigrations,
   createCore,
   collectOrphanBlobs,
+  isPreviewLabel,
   purgeAuthData,
   purgeExpiredSites,
   r2BlobStore,
+  scanLive,
   verifyLive,
+  pagePath,
+  purgeAnalytics,
   type Core,
   type LiveResponse,
   type R2BucketLike,
   type Site,
   type SqlDatabase,
 } from '@eolian/core';
-import { slugFromHost } from './host';
+import { sitesDomainOf, slugFromHost } from './host';
 
 export interface Env {
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
-  /** Base domain of user sites, e.g. "eolian.fyi". Without it nothing is served. */
+  /** Overrides the built-in base domain of published sites (host.ts). Optional. */
   SITES_DOMAIN?: string;
+  /** Origin of the main site, where the report page lives. Optional. */
+  SITE_URL?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;
 }
@@ -57,23 +63,95 @@ async function findSiteByHost(core: Core, hostname: string): Promise<Site | null
   return site;
 }
 
-export async function handleFetch(request: Request, env: Env): Promise<Response> {
+/** Addresses with non-Latin letters are stored the way people read them. */
+function readable(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * A person or an AI crawler opening a page. Scripts, images, prefetches and pages shown inside a
+ * frame (the dashboard preview) are not visits.
+ */
+function isPageVisit(request: Request, status: number, type: string | undefined): boolean {
+  if (request.method !== 'GET' || (status !== 200 && status !== 304)) return false;
+  const h = request.headers;
+  const dest = h.get('sec-fetch-dest');
+  if (dest && dest !== 'document') return false;
+  if (/prefetch|prerender/i.test(`${h.get('sec-purpose')} ${h.get('purpose')}`)) return false;
+  return /^text\/(html|markdown)/i.test(type ?? '');
+}
+
+export async function handleFetch(
+  request: Request,
+  env: Env,
+  ctx?: { waitUntil(p: Promise<unknown>): void },
+): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return text(405, 'Method not allowed', { allow: 'GET, HEAD' });
   }
   const url = new URL(request.url);
   const core = coreOf(env);
-  const slug = env.SITES_DOMAIN ? slugFromHost(url.host, env.SITES_DOMAIN) : null;
+  const slug = slugFromHost(url.host, sitesDomainOf(env.SITES_DOMAIN));
+  if (slug && url.protocol === 'http:') {
+    return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
+  }
+  // preview--<token>.<sites domain>: the open draft. Never cached, so publishing ends it at once.
+  if (slug && isPreviewLabel(slug)) {
+    const id = await core.siteIdForPreview(slug);
+    if (!id) return text(404, 'This preview has ended: the draft was published or discarded.');
+    return respond(
+      request,
+      await core.serve(id, url.pathname, {
+        ref: 'draft',
+        ifNoneMatch: request.headers.get('if-none-match'),
+      }),
+    );
+  }
   // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
   const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
-  if (!site || site.status === 'suspended' || !site.liveCommitId) return text(404, 'Not found');
+  // Different words for different causes, so a screenshot is enough to tell what is wrong.
+  if (!site) return text(404, 'There is no site at this address.');
+  if (site.status === 'suspended') return text(404, 'This site is not available.');
+  if (!site.liveCommitId) return text(404, 'This site has not been published yet.');
   if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
     return text(410, 'This unclaimed site has expired.');
   }
 
   const res = await core.serve(site.id, url.pathname, {
     ifNoneMatch: request.headers.get('if-none-match'),
+    accept: request.headers.get('accept'),
+    baseUrl: `https://${url.host}/`,
+    reportUrl:
+      site.accountId === null
+        ? `${(env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '')}/report?site=${site.slug}`
+        : undefined,
   });
+  // The page served when nothing matched is a 404, so only real pages are listed.
+  if (isPageVisit(request, res.status, res.headers['content-type'])) {
+    const counted = core
+      .recordPageView({
+        siteId: site.id,
+        path: pagePath(readable(url.pathname.slice(1)).replace(/\.md$/i, '')),
+        host: url.host,
+        search: url.search,
+        referrer: request.headers.get('referer'),
+        userAgent: request.headers.get('user-agent'),
+        ip: request.headers.get('cf-connecting-ip'),
+        country: request.headers.get('cf-ipcountry'),
+      })
+      // Statistics never break a page (e.g. before the cron has applied the migration).
+      .catch(() => undefined);
+    if (ctx) ctx.waitUntil(counted);
+    else await counted;
+  }
+  return respond(request, res);
+}
+
+function respond(request: Request, res: Awaited<ReturnType<Core['serve']>>): Response {
   return new Response(request.method === 'HEAD' ? null : (res.body as BodyInit | null), {
     status: res.status,
     headers: res.headers,
@@ -127,6 +205,13 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
   );
   await tracked(
     core,
+    'abuse_scan',
+    () => scanLive({ db: env.CMS_DB, blobs }),
+    (r) => r.flagged > 0,
+    { rethrow: false },
+  );
+  await tracked(
+    core,
     'purge_auth_data',
     () => purgeAuthData({ db: env.CMS_DB }),
     () => false,
@@ -135,13 +220,21 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     },
   );
 
-  const http = env.LIVE_CHECK_MODE === 'http' && !!env.SITES_DOMAIN;
+  await tracked(
+    core,
+    'purge_analytics',
+    () => purgeAnalytics({ db: env.CMS_DB }),
+    () => false,
+    { rethrow: false },
+  );
+
+  const http = env.LIVE_CHECK_MODE === 'http';
   const fetchLive = async (
     site: { id: string; slug: string },
     path: string,
   ): Promise<LiveResponse> => {
     if (http) {
-      const r = await fetch(`https://${site.slug}.${env.SITES_DOMAIN}${path}`, {
+      const r = await fetch(`https://${site.slug}.${sitesDomainOf(env.SITES_DOMAIN)}${path}`, {
         redirect: 'manual',
         headers: { 'user-agent': 'eolian-live-check' },
       });
@@ -168,7 +261,8 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
 }
 
 export default {
-  fetch: (request: Request, env: Env) => handleFetch(request, env),
+  fetch: (request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) =>
+    handleFetch(request, env, ctx),
   async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(handleScheduled(env));
   },

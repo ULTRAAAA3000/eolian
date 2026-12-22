@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryBlobStore, applyMigrations, createCore } from '@eolian/core';
+import { BETA_LIMITS, MemoryBlobStore, applyMigrations, createCore } from '@eolian/core';
 import { renderFormNotification } from '../src/lib/forms/email';
 import { handleSubmission, type FormDeps } from '../src/lib/forms/handler';
 import { MemoryStore } from '../src/lib/doctor/store';
@@ -8,10 +8,15 @@ import { sqliteD1 } from './support';
 
 const ORIGIN = 'https://eolian.test';
 
-async function world(opts: { claimed?: boolean; published?: boolean } = {}) {
+async function world(
+  opts: { claimed?: boolean; published?: boolean; formsPerMonth?: number } = {},
+) {
   const db = sqliteD1();
   await applyMigrations(db);
-  const core = createCore({ db, blobs: new MemoryBlobStore() });
+  const core = createCore({ db, blobs: new MemoryBlobStore() }, undefined, {
+    ...BETA_LIMITS,
+    formMessagesPerMonth: opts.formsPerMonth ?? BETA_LIMITS.formMessagesPerMonth,
+  });
   const owner = await core.upsertAccount({ googleSub: 'g', email: 'owner@example.com' });
   const site = await core.createSite({
     name: 'Blue Door',
@@ -26,7 +31,7 @@ async function world(opts: { claimed?: boolean; published?: boolean } = {}) {
         ),
       },
     ]);
-    await core.publish(site.id, { message: 'v1' });
+    await core.publish(site.id, { message: 'v1', author: 'user' });
   }
   const sent: MailMessage[] = [];
   const mailer: Mailer = { send: async (m) => (sent.push(m), { status: 'sent' }) };
@@ -57,6 +62,22 @@ const submit = (
   );
 
 describe('form endpoint', () => {
+  it('warns the owner near the monthly limit and refuses messages past it', async () => {
+    const { site, deps, sent } = await world({ formsPerMonth: 5 });
+    const statuses = [];
+    for (let i = 0; i < 6; i++) {
+      deps.store = new MemoryStore(); // not testing the per-visitor rate limit here
+      statuses.push((await submit(site.slug, 'contact', { message: `m${i}` }, {}, deps)).status);
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    const notices = sent.filter((m) => m.html.includes('Beta limits'));
+    expect(notices.map((m) => m.subject)).toEqual([
+      'Your forms are close to this month’s limit',
+      'Your forms stopped taking messages this month',
+    ]);
+    expect(notices[0]!.html).toContain(`${ORIGIN}/dashboard/account/pro`);
+  });
+
   it('stores the message, emails only the owner with a reply-to, and allows cross-origin posts', async () => {
     const { site, deps, sent, core } = await world();
     const res = await submit(

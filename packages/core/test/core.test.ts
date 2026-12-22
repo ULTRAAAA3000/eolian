@@ -1,10 +1,14 @@
+import { PNG } from './fixtures';
 import { describe, expect, it } from 'vitest';
+import { slugify } from '../src/core';
 import type { CoreError } from '../src';
 import { PAGE, dec, enc, setup } from './helpers';
 
 async function siteWithHome() {
   const s = await setup();
   const site = await s.core.createSite({ name: 'Blue Door Café', accountId: 'acc_1' });
+  // These tests are about drafts and versions; approval has its own file.
+  await s.core.setPublishMode(site.id, 'auto');
   await s.core.writeDraft(site.id, [
     {
       path: 'index.html',
@@ -14,7 +18,7 @@ async function siteWithHome() {
     },
     { path: 'about.html', content: enc(PAGE('About')) },
     { path: 'style.css', content: enc('body{background:url(bg.png)}') },
-    { path: 'bg.png', content: new Uint8Array([1, 2, 3]) },
+    { path: 'bg.png', content: PNG },
     { path: 'site.json', content: enc('{"name":"Blue Door"}') },
   ]);
   return { ...s, site };
@@ -486,5 +490,14 @@ describe('oauth', () => {
     expect(await core.revokeGrant(me.id, g[0]!.id)).toBe(true);
     expect(await core.verifyAccess(t.accessToken)).toBeNull();
     expect(await core.listGrants(me.id)).toHaveLength(0);
+  });
+});
+
+describe('site addresses', () => {
+  it('transliterates Cyrillic names and keeps accents readable', () => {
+    expect(slugify('Кафе Ромашка')).toBe('kafe-romashka');
+    expect(slugify('Kavárna Růže')).toBe('kavarna-ruze');
+    expect(slugify('Йога')).toBe('yoga');
+    expect(slugify('東京')).toBe('site');
   });
 });

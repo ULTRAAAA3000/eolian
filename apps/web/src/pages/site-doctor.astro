@@ -12,12 +12,16 @@ const checks = [
   ['Email records', 'Are SPF and related records present so mail is less likely to land in spam?'],
   ['Indexing', 'Is the site accidentally telling search engines to stay away?'],
   ['Hosting provider', 'Which provider appears to serve the site, from public signals?'],
+  [
+    'AI readiness',
+    'robots.txt for AI assistants, llms.txt, structured data, text without scripts, Markdown.',
+  ],
 ];
 ---
 
 <Page
   title="Site Doctor"
-  description="Site Doctor is a free diagnostic for domains: registration, DNS, redirects, HTTPS and email. Every problem comes with a fix or an agent prompt."
+  description="Site Doctor is a free diagnostic for domains: registration, DNS, redirects, HTTPS, email and AI readiness. Every problem comes with a fix or an agent prompt."
   eyebrow="Free · no account"
   heading="Find out what is wrong with a <em>domain.</em>"
   lede="Type a domain. Get a score, a list of findings, and for every problem the exact fix, or a prompt your AI agent can run."
@@ -76,16 +80,14 @@ const checks = [
         <ul>
           <li>Requests are rate limited to keep the service free for everyone.</li>
           <li>Certificate expiry is not read yet, because Workers cannot inspect certificates.</li>
-          <li>
-            It does not read <code>robots.txt</code> yet.
-          </li>
+          <li>AI checks look at the home page only, not at every page.</li>
           <li>A score is a summary, not a guarantee. Read the findings.</li>
         </ul>
       </div>
     </div>
   </section>
   <Cta
-    heading="Doctor is the start."
-    text="Eolian itself, the CMS your agent edits, is still being built. Join the waitlist to hear when it opens."
+    heading="Doctor is half of it."
+    text="The same MCP connection also builds and publishes sites. Ask your agent for one; the beta is free."
   />
 </Page>

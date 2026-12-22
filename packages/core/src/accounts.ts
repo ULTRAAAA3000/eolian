@@ -1,5 +1,6 @@
 import { CoreError } from './errors';
 import { sha256Hex } from './hash';
+import { BETA_LIMITS, siteLimitMessage } from './plans';
 import type { Runtime, SqlDatabase } from './ports';
 import type { Site } from './types';
 
@@ -20,7 +21,8 @@ export interface SiteTokenInfo {
 }
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const CLAIM_TTL_MS = 60 * 60 * 1000;
+/** Fallback lifetime of a claim code when the site has no expiry (should not happen). */
+const CLAIM_TTL_MS = 48 * 60 * 60 * 1000;
 
 interface AccountRow {
   id: string;
@@ -57,6 +59,7 @@ export function createAccounts(
   db: SqlDatabase,
   rt: Runtime,
   siteById: (id: string) => Promise<Site>,
+  maxSites: number = BETA_LIMITS.sites,
 ) {
   async function upsertAccount(input: {
     googleSub: string;
@@ -134,7 +137,11 @@ export function createAccounts(
       .run();
   }
 
-  /** Mint a one-hour code for taking over an anonymous site. Only the hash is stored. */
+  /**
+   * Mint a code for taking over an anonymous site. It lives as long as the site does, so a
+   * link handed over after publishing still works when the owner opens it hours later.
+   * The code is no more powerful than the site token the agent already holds. Only the hash is stored.
+   */
   async function createClaimCode(siteId: string): Promise<string> {
     const site = await siteById(siteId);
     if (site.status !== 'anonymous')
@@ -145,7 +152,7 @@ export function createAccounts(
       .prepare(
         `INSERT INTO claim_codes (code_hash, site_id, created_at, expires_at) VALUES (?,?,?,?)`,
       )
-      .bind(await hashOf(code), siteId, now, now + CLAIM_TTL_MS)
+      .bind(await hashOf(code), siteId, now, site.expiresAt ?? now + CLAIM_TTL_MS)
       .run();
     return code;
   }
@@ -175,9 +182,10 @@ export function createAccounts(
         .prepare(
           `UPDATE sites SET account_id = ?1, status = 'claimed', expires_at = NULL
            WHERE status = 'anonymous' AND id = (
-             SELECT site_id FROM claim_codes WHERE code_hash = ?2 AND used_at IS NULL AND expires_at > ?3)`,
+             SELECT site_id FROM claim_codes WHERE code_hash = ?2 AND used_at IS NULL AND expires_at > ?3)
+             AND (SELECT COUNT(*) FROM sites WHERE account_id = ?1) < ?4`,
         )
-        .bind(accountId, hash, now),
+        .bind(accountId, hash, now, maxSites),
       db
         .prepare(
           `UPDATE claim_codes SET used_at = ?2
@@ -187,6 +195,13 @@ export function createAccounts(
         .bind(hash, now, accountId),
     ]);
     if ((r?.meta?.changes ?? 0) !== 1) {
+      // A good code that did not claim means the account is full; say that instead.
+      const owned = await db
+        .prepare(`SELECT COUNT(*) AS n FROM sites WHERE account_id = ?`)
+        .bind(accountId)
+        .first<{ n: number }>();
+      if ((owned?.n ?? 0) >= maxSites && (await peekClaimCode(code)))
+        throw new CoreError('limit', siteLimitMessage(maxSites));
       throw new CoreError('conflict', 'This claim link is invalid, expired or already used.');
     }
     const row = await db
@@ -194,6 +209,36 @@ export function createAccounts(
       .bind(hash)
       .first<{ site_id: string }>();
     return siteById(row!.site_id);
+  }
+
+  /**
+   * The account's own site behind a claim link that no longer claims anything: the link was used,
+   * or another link for the same site was. Lets a reopened link lead to the site, not to an error.
+   */
+  async function claimedSiteOf(code: string, accountId: string): Promise<Site | null> {
+    if (!code.startsWith('clm_') || code.length > 100) return null;
+    const row = await db
+      .prepare(
+        `SELECT s.id FROM claim_codes c JOIN sites s ON s.id = c.site_id
+         WHERE c.code_hash = ? AND s.account_id = ? AND s.status = 'claimed'`,
+      )
+      .bind(await hashOf(code), accountId)
+      .first<{ id: string }>();
+    return row ? siteById(row.id) : null;
+  }
+
+  /** Names of the account's sites that were switched off by moderation (hidden everywhere else). */
+  async function suspendedSitesOf(
+    accountId: string,
+  ): Promise<{ id: string; name: string; reason: string | null }[]> {
+    return (
+      await db
+        .prepare(
+          `SELECT id, name, suspended_reason AS reason FROM sites WHERE account_id = ? AND status = 'suspended' ORDER BY name LIMIT 50`,
+        )
+        .bind(accountId)
+        .all<{ id: string; name: string; reason: string | null }>()
+    ).results;
   }
 
   async function listSitesForAccount(accountId: string): Promise<Site[]> {
@@ -260,6 +305,8 @@ export function createAccounts(
     createClaimCode,
     peekClaimCode,
     claimSite,
+    claimedSiteOf,
+    suspendedSitesOf,
     listSitesForAccount,
     siteOfAccount,
     listSiteTokens,

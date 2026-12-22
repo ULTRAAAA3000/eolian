@@ -2,6 +2,7 @@
 import Auth from '../layouts/Auth.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { AUTH_MESSAGES } from '../lib/auth/messages';
+import { query, safeClaim, safeNext } from '../lib/auth/next';
 
 export const prerender = false;
 
@@ -10,6 +11,8 @@ export const prerender = false;
 const deps = await getAuthDeps();
 const token = Astro.url.searchParams.get('token') ?? '';
 const error = Astro.url.searchParams.get('error');
+const next = safeNext(Astro.url.searchParams.get('next'));
+const claim = safeClaim(Astro.url.searchParams.get('claim'));
 ---
 
 <Auth title="Confirm email" heading="Confirm your email">
@@ -23,14 +26,20 @@ const error = Astro.url.searchParams.get('error');
       {deps?.password && token && token.length < 100 && !error ? (
         <form method="post" action="/api/auth/password/verify">
           <input type="hidden" name="token" value={token} />
-          <p class="text-ink-soft">One last click to create your account.</p>
+          {next && <input type="hidden" name="next" value={next} />}
+          {claim && <input type="hidden" name="claim" value={claim} />}
+          <p class="text-ink-soft">
+            {claim
+              ? 'One last click to create your account and add your site to it.'
+              : 'One last click to create your account.'}
+          </p>
           <button type="submit" class="btn btn-solid mt-6">
             Create my account
           </button>
         </form>
       ) : (
         <p class="mt-2">
-          <a href="/signup" class="btn btn-line">
+          <a href={`/signup${query({ next, claim })}`} class="btn btn-line">
             Start again
           </a>
         </p>

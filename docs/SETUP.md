@@ -80,8 +80,8 @@ D1/R2 не привязаны: вернитесь к пунктам 1-2.
    `eolian-serve`, корневая папка `apps/serve`, команда сборки `pnpm build` (остальное как у
    проекта `eolian`). Маршрут `*/*` на зону `eolian.fyi` и cron раз в минуту уже прописаны в
    `apps/serve/cloudflare.config.ts`, руками ничего.
-2. Переменная `SITES_DOMAIN` = `eolian.fyi` (без `https://`, без слэша) на **оба** Worker:
-   `eolian` и `eolian-serve`.
+2. Переменная `SITES_DOMAIN` = `eolian.fyi` (без `https://`, без слэша) на Worker `eolian`.
+   На `eolian-serve` она не нужна: домен там уже задан в коде.
 3. Cloudflare Universal SSL покрывает `имя.eolian.fyi` (первый уровень) сам.
 4. Проверка: опубликуйте тестовый сайт через агента (шаг 3) и откройте `https://<имя>.eolian.fyi/`.
 
@@ -194,6 +194,10 @@ curl -X POST https://eolian.app/api/waitlist/flush -H "Authorization: Bearer $WA
 `ADMIN_TOTP_SECRET` (вход по паролю), затем создайте новый. Любое неверное значение (секрет
 короче 32 символов, битый TOTP) выключает панель целиком: это защита от случайной настройки без пароля.
 
+Модерация (`docs/moderation.md`): жалобы с `eolian.app/report` и подозрительные сайты появляются в
+`/admin/moderation`. Чтобы получать письмо о каждой жалобе, добавьте на Worker `eolian` секрет
+`ABUSE_EMAIL` с вашим ящиком (нужен Resend из 1.5). Заголовок письма: `Abuse report: <сайт>`.
+
 ### 2.2 Расширения: что ввести (3 минуты)
 
 Во вкладке **Extensions** дашборда человек подключает Vane и Gladnod. Их ключи хранятся в базе
@@ -233,7 +237,7 @@ curl -X POST https://eolian.app/api/waitlist/flush -H "Authorization: Bearer $WA
 2. Новых секретов у Gladnod нет. Разрешённые адреса возврата уже включают `eolian.app`,
    `dash.eolian.app`, `eolian.fyi`, `dash.eolian.fyi`. Другой адрес (например, тестовый): переменная
    `EOLIAN_RETURN_ORIGINS` на Worker `gladnod` (через запятую, с `https://`).
-3. Нужны `SITES_DOMAIN` на `eolian` и `eolian-serve` (1.3) и `EXTENSIONS_SECRET` (2.2): баннер
+3. Нужны `SITES_DOMAIN` на `eolian` (1.3) и `EXTENSIONS_SECRET` (2.2): баннер
    привязывается к адресу `имя.домен`; без `SITES_DOMAIN` будет «sites domain is not set up».
 4. Проверка: Extensions → Gladnod → Set up → Allow → Open Gladnod → сайт → Add the banner → в
    исходнике сайта ищите `<script src="https://gladnod.cc/s/…" data-eolian-ext="gladnod">`.
@@ -320,7 +324,8 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
    `https://eolian.app/mcp` (анонимно) или `https://eolian.app/mcp/account` (с входом).
 5. Скажите агенту: «Сделай сайт кофейни и опубликуй». Он создаст сайт и даст ссылку вида
    `https://<имя>.eolian.fyi/` (до шага 1.3 это `eolian.app/s/<имя>/`). Откройте на телефоне тоже.
-6. Попросите ссылку для закрепления (`site_claim_link`), откройте, войдите: сайт в `/dashboard` с
+6. Ссылка для закрепления приходит вместе с публикацией (новую даёт `site_claim_link`); откройте её
+   или вставьте в дашборде в «Add a site with a claim link»: сайт в `/dashboard` с
    версиями, «Restore» и «Edit text».
 7. Попросите добавить форму контакта: сообщение приходит вам на почту и появляется в дашборде.
 8. Сломайте что-то намеренно (ссылка на несуществующую страницу): публикация блокируется
@@ -332,6 +337,15 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
     удаляет аккаунт, сайты, файлы, сообщения форм и домены безвозвратно.
 
 ---
+
+### Подтверждение публикации и превью
+
+Настраивать нечего. У сайта с владельцем агент не публикует сам: он даёт ссылку на экран «до/после»,
+а публикует владелец кнопкой в дашборде (письмо о запросе уходит, когда задан `RESEND_API_KEY`). Отключается
+на странице сайта кнопкой «Let agents publish». Скриншоты для агента делает Cloudflare Browser Run: на
+бесплатном плане 10 минут браузера в день, при исчерпании остаются обычные ссылки.
+
+Проверка: в `dash` откройте свой сайт, попросите агента что-нибудь изменить и опубликовать, затем нажмите Review.
 
 ## 4. Необязательное (после запуска), по полезности
 
@@ -437,6 +451,22 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 
 ---
 
+### 4.8 Eolian Touch: правки дизайна мышкой и пальцем
+
+Редактор страницы, переключатель **Design**. Прямые правки (размер, отступы, цвет, порядок блоков)
+работают сразу, ключи не нужны. Для просьб словами («сделай спокойнее») модели пробуются по очереди:
+
+1. Cloudflare Workers AI (привязка `AI` объявлена в коде). 10 000 нейронов в день бесплатно, сверх
+   этого Cloudflare **списывает деньги** (у вас Workers Paid).
+2. Groq, бесплатный тариф: ключ `GROQ_API_KEY` (console.groq.com → API Keys), Secret.
+3. Claude Haiku: ключ `ANTHROPIC_API_KEY`, Secret, платно. Без него третьим идёт GLM Flash на
+   Cloudflare (платно).
+
+Потолок в коде: 30 просьб в день на аккаунт и 300 на весь сервис (`apps/web/src/lib/touch/actions.ts`).
+Просьба отправляет модели тексты и стили выбранного участка страницы: Groq и Anthropic стоит
+добавить в privacy policy как обработчиков. Качество бесплатных моделей на правках ещё не проверено;
+другую модель Workers AI можно задать переменной `TOUCH_WORKERS_MODEL`.
+
 ## 5. Все переменные и секреты в одном месте
 
 «Secret» после сохранения читать нельзя, только заменить. Привязки `WAITLIST_DB`, `CMS_DB` (D1) и
@@ -460,6 +490,7 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 | `ADMIN_PASSWORD_HASH`                                                         | Secret                       | админка                        | `node scripts/admin-setup.mjs --totp`    | 2.1 |
 | `ADMIN_SESSION_SECRET`                                                        | Secret                       | админка                        | то же                                    | 2.1 |
 | `ADMIN_TOTP_SECRET`                                                           | Secret                       | админка (2FA)                  | то же                                    | 2.1 |
+| `ABUSE_EMAIL`                                                                 | Secret                       | письма о жалобах               | ваш ящик                                 | 2.1 |
 | `EXTENSIONS_SECRET`                                                           | Secret                       | расширения                     | случайная строка, 24+ символа            | 2.2 |
 | `SITE_URL`                                                                    | Variable                     | нет                            | по умолчанию `https://eolian.app`        |     |
 | `DOCTOR_KV`                                                                   | KV bind                      | нет                            | KV `eolian-doctor`                       | 4.2 |
@@ -474,7 +505,7 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 
 | Имя               | Тип      | Нужно для | Значение                              |
 | ----------------- | -------- | --------- | ------------------------------------- |
-| `SITES_DOMAIN`    | Variable | да        | `eolian.fyi` (то же, что у `eolian`)  |
+| `SITES_DOMAIN`    | Variable | нет       | По умолчанию `eolian.fyi` (в коде)    |
 | `LIVE_CHECK_MODE` | Variable | нет       | `http`: проверка по настоящему адресу |
 
 ### Worker `gladnod` и проект Vane (чужие репозитории)
@@ -498,26 +529,26 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 ## 6. Если что-то не работает
 
-| Симптом                                 | Что проверить                                                                                 |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| В `tools/list` только `doctor_*`        | D1/R2 не созданы или не привязаны (1.1), повторите деплой                                     |
-| Деплой `main` красный                   | Лог сборки: **Workers & Pages** → `eolian` → **Deployments**                                  |
-| Деплой `eolian-serve` падает про зону   | Зона `eolian.fyi` должна быть в аккаунте до деплоя (1.2.2), затем перезапуск                  |
-| `/signin` пишет «not switched on»       | Нет `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (1.4); для пароля ещё Turnstile и Resend (1.6)  |
-| Google: `redirect_uri_mismatch`         | Адрес в Google Cloud: `https://dash.eolian.app/api/auth/google/callback`, буква в букву       |
-| Войти могут только вы                   | Consent screen в режиме Testing: **Publish app**                                              |
-| Проверка «вы человек» не проходит       | В Turnstile не добавлен `dash.eolian.app` в Hostnames (1.2.4)                                 |
-| Письма не приходят                      | Домен не Verified в Resend или нет `RESEND_API_KEY`; ищите в спаме                            |
-| `/admin/...` отвечает 404               | Админка выключена: не заданы все `ADMIN_*` и Turnstile, или значение неверное (2.1)           |
-| Вкладка Extensions: подключить нельзя   | Нет `EXTENSIONS_SECRET` (2.2)                                                                 |
-| Gladnod: «sites domain is not set up»   | Нет `SITES_DOMAIN` на `eolian` или `eolian-serve` (1.3)                                       |
-| Gladnod отказывается вернуть назад      | Адрес дашборда не в списке: `EOLIAN_RETURN_ORIGINS` на `gladnod` (2.3)                        |
-| Vane: Allow даёт ошибку                 | Не выполнена `npm run db:migrate:eolian-connect` в `vaneapp` (2.4)                            |
-| Vane: Inbox «module not available»      | Модуль Inbox не открыт в админке Vane (2.4), так и задумано                                   |
-| Сайт не открывается по `имя.eolian.fyi` | Нет wildcard DNS `*` (Proxied), нет `SITES_DOMAIN`, проект `eolian-serve` не создан (1.2-1.3) |
-| Форма сайта отвечает 403                | Сайт ещё не закреплён за владельцем (нужен клейм через `/claim`)                              |
-| Через 48 часов сайт пропал              | Анонимный сайт не закрепили, так и задумано                                                   |
-| Красная «Workers Builds» на ветке с PR  | Нормально для веток; смотрите зелёную «verify» и состояние `main`                             |
+| Симптом                                 | Что проверить                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| В `tools/list` только `doctor_*`        | D1/R2 не созданы или не привязаны (1.1), повторите деплой                                    |
+| Деплой `main` красный                   | Лог сборки: **Workers & Pages** → `eolian` → **Deployments**                                 |
+| Деплой `eolian-serve` падает про зону   | Зона `eolian.fyi` должна быть в аккаунте до деплоя (1.2.2), затем перезапуск                 |
+| `/signin` пишет «not switched on»       | Нет `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (1.4); для пароля ещё Turnstile и Resend (1.6) |
+| Google: `redirect_uri_mismatch`         | Адрес в Google Cloud: `https://dash.eolian.app/api/auth/google/callback`, буква в букву      |
+| Войти могут только вы                   | Consent screen в режиме Testing: **Publish app**                                             |
+| Проверка «вы человек» не проходит       | В Turnstile не добавлен `dash.eolian.app` в Hostnames (1.2.4)                                |
+| Письма не приходят                      | Домен не Verified в Resend или нет `RESEND_API_KEY`; ищите в спаме                           |
+| `/admin/...` отвечает 404               | Админка выключена: не заданы все `ADMIN_*` и Turnstile, или значение неверное (2.1)          |
+| Вкладка Extensions: подключить нельзя   | Нет `EXTENSIONS_SECRET` (2.2)                                                                |
+| Gladnod: «sites domain is not set up»   | Нет `SITES_DOMAIN` на `eolian` (1.3)                                                         |
+| Gladnod отказывается вернуть назад      | Адрес дашборда не в списке: `EOLIAN_RETURN_ORIGINS` на `gladnod` (2.3)                       |
+| Vane: Allow даёт ошибку                 | Не выполнена `npm run db:migrate:eolian-connect` в `vaneapp` (2.4)                           |
+| Vane: Inbox «module not available»      | Модуль Inbox не открыт в админке Vane (2.4), так и задумано                                  |
+| Сайт не открывается по `имя.eolian.fyi` | Нет wildcard DNS `*` (Proxied), проект `eolian-serve` не создан (1.2-1.3)                    |
+| Форма сайта отвечает 403                | Сайт ещё не закреплён за владельцем (нужен клейм через `/claim`)                             |
+| Через 48 часов сайт пропал              | Анонимный сайт не закрепили, так и задумано                                                  |
+| Красная «Workers Builds» на ветке с PR  | Нормально для веток; смотрите зелёную «verify» и состояние `main`                            |
 
 ---
 

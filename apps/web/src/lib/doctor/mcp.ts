@@ -30,9 +30,9 @@ const TOOLS = [
     name: 'doctor_check',
     title: 'Check a domain',
     description:
-      'Diagnose why a website or domain is not working or not reachable: registration status, nameservers, DNS records, redirects, HTTPS, email DNS and indexing. Returns a 0-100 score and per-check results. Read-only, no account needed.',
+      'Diagnose why a website or domain is not working or not reachable: registration status, nameservers, DNS records, redirects, HTTPS, email DNS, indexing, and whether AI assistants can read the site (robots.txt, llms.txt, structured data, Markdown). Returns a 0-100 score and per-check results. Read-only, no account needed.',
     inputSchema: domainSchema,
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
   {
     name: 'doctor_fix_plan',
@@ -40,7 +40,7 @@ const TOOLS = [
     description:
       'Get an ordered, step-by-step plan to fix every failed or warning check for a domain (registrar and DNS steps), plus a ready-to-use prompt. Uses a recent report when available.',
     inputSchema: domainSchema,
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
   {
     name: 'doctor_recheck',
@@ -48,7 +48,7 @@ const TOOLS = [
     description:
       'Run a fresh scan after changes were made and report what was fixed or got worse compared with the previous check. Call it after applying a fix plan.',
     inputSchema: domainSchema,
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
   },
 ] as const;
 
@@ -56,6 +56,8 @@ const TOOLS = [
 export interface McpExtension {
   tools: readonly Record<string, unknown>[];
   instructions?: string;
+  /** Server name shown by the client; default: Site Doctor. */
+  serverInfo?: { name: string; title: string };
   call(
     name: string,
     args: Record<string, unknown>,
@@ -64,7 +66,8 @@ export interface McpExtension {
   ): Promise<unknown>;
 }
 
-const MAX_BODY = 1_000_000;
+/** Fits one 5 MB file (the per-file limit) as base64; more files go in several calls. */
+const MAX_BODY = 8_000_000;
 
 interface RpcRequest {
   jsonrpc?: string;
@@ -156,7 +159,7 @@ async function handleMessage(
       return ok(msg.id, {
         protocolVersion,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: SERVER_INFO,
+        serverInfo: { ...SERVER_INFO, ...ext?.serverInfo },
         instructions:
           'Eolian Site Doctor diagnoses domain and website problems. Start with doctor_check, apply the steps from doctor_fix_plan, then confirm with doctor_recheck.' +
           (ext?.instructions ? ` ${ext.instructions}` : ''),

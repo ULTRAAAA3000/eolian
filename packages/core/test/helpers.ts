@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { MemoryBlobStore } from '../src/adapters';
+import { DEFAULT_LIMITS } from '../src/checks';
 import { createCore } from '../src/core';
+import { BETA_LIMITS, type AccountLimits } from '../src/plans';
 import { applyMigrations } from '../src/schema';
 import type { SqlDatabase, SqlStatement } from '../src/ports';
 import type { ToolContext } from '../src/tools';
@@ -34,17 +36,24 @@ export function sqliteD1(): SqlDatabase {
   };
 }
 
-export async function setup() {
+export async function setup(accountLimits: Partial<AccountLimits> = {}) {
   const db = sqliteD1();
   await applyMigrations(db);
   const blobs = new MemoryBlobStore();
   let t = 1_800_000_000_000;
   let n = 0;
-  const core = createCore({
-    db,
-    blobs,
-    runtime: { now: () => (t += 1000), id: (p) => `${p}_${(++n).toString(16).padStart(10, '0')}` },
-  });
+  const core = createCore(
+    {
+      db,
+      blobs,
+      runtime: {
+        now: () => (t += 1000),
+        id: (p) => `${p}_${(++n).toString(16).padStart(10, '0')}`,
+      },
+    },
+    DEFAULT_LIMITS,
+    { ...BETA_LIMITS, ...accountLimits },
+  );
   return { db, blobs, core };
 }
 
@@ -66,7 +75,7 @@ export function toolCtx(core: ReturnType<typeof createCore>, siteId?: string): T
     },
     urls: {
       live: (s) => `https://${s.slug}.example.site/`,
-      preview: (s) => `https://preview.example.site/${s.slug}/`,
+      preview: async (s) => `https://preview.example.site/${s.slug}/`,
     },
   };
 }

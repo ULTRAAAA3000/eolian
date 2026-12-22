@@ -1,0 +1,28 @@
+---
+import { needsApproval, type Site } from '@eolian/core';
+
+/** Whether agents ask before publishing. Posts to the review page, which holds the handler. */
+interface Props {
+  site: Site;
+}
+const { site } = Astro.props;
+const asks = needsApproval(site);
+---
+
+<form method="post" action={`/dashboard/${site.id}/review`} class="card p-5">
+  <input type="hidden" name="action" value="publish-mode" />
+  <p class="font-medium">{asks ? 'Agents ask before publishing' : 'Agents publish on their own'}</p>
+  <p class="mt-1 text-sm text-ink-soft">
+    {asks
+      ? 'Nothing an agent changes goes live until you have seen it and said yes.'
+      : 'Changes go live as soon as an agent publishes. You can still restore any version.'}
+  </p>
+  <button
+    type="submit"
+    name="mode"
+    value={asks ? 'auto' : 'ask'}
+    class="btn mt-3 min-h-11 w-full justify-center sm:w-auto"
+  >
+    {asks ? 'Let agents publish' : 'Ask me first'}
+  </button>
+</form>

@@ -25,6 +25,11 @@ describe('healthy site', () => {
       'D-008:passed',
       'D-009:passed',
       'D-010:skipped',
+      'D-011:passed',
+      'D-012:passed',
+      'D-013:passed',
+      'D-014:passed',
+      'D-015:passed',
     ]);
     expect(r.score).toBe(100);
     expect(r.grade).toBe('healthy');
@@ -383,7 +388,7 @@ describe('robustness and SSRF through the full pipeline', () => {
       throw new TypeError('network down');
     }) as unknown as typeof fetch;
     const r = await diagnose(D, { fetch: failing, now: () => NOW });
-    expect(r.findings).toHaveLength(10);
+    expect(r.findings).toHaveLength(15);
     expect(r.findings.every((f) => f.status !== 'failed' || f.ruleId === 'D-003')).toBe(true);
   });
   it('a throwing rule is isolated as skipped', async () => {

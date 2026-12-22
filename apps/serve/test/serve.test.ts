@@ -9,7 +9,7 @@ import {
   type SqlStatement,
 } from '@eolian/core';
 import { handleFetch, handleScheduled, type Env } from '../src';
-import { slugFromHost } from '../src/host';
+import { sitesDomainOf, slugFromHost } from '../src/host';
 
 function sqliteD1(): SqlDatabase {
   const sqlite = new DatabaseSync(':memory:');
@@ -75,7 +75,7 @@ async function world() {
       content: enc('<!doctype html><title>Menu</title><meta name="description" content="d">'),
     },
   ]);
-  await core.publish(site.id, { message: 'v1' });
+  await core.publish(site.id, { message: 'v1', author: 'user' });
   return { env, core, db, site, host: `${site.slug}.sites.test` };
 }
 
@@ -92,6 +92,27 @@ describe('slugFromHost', () => {
 });
 
 describe('serve worker', () => {
+  it('serves the open draft at its preview address until it is published', async () => {
+    const { env, core, site, host } = await world();
+    const html = '<!doctype html><title>New</title><meta name="description" content="d">';
+    await core.writeDraft(site.id, [
+      { path: 'index.html', content: new TextEncoder().encode(html) },
+    ]);
+    const url = `https://${await core.previewLabel(site.id)}.sites.test/`;
+    const res = await handleFetch(new Request(url), env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<title>New</title>');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    const live = await handleFetch(new Request(`https://${host}/`), env);
+    expect(await live.text()).toContain('<title>Cafe</title>');
+
+    await core.publish(site.id, { message: 'v2', author: 'user' });
+    const gone = await handleFetch(new Request(url), env);
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain('preview has ended');
+  });
+
   it('serves the live version by hostname, with ETag and HEAD', async () => {
     const { env, host } = await world();
     const res = await handleFetch(new Request(`https://${host}/`), env);
@@ -138,8 +159,10 @@ describe('serve worker', () => {
     expect(r.purged).toBe(0);
     const jobs = await core.admin.listJobs();
     expect(jobs.map((j) => j.job).sort()).toEqual([
+      'abuse_scan',
       'collect_orphan_blobs',
       'live_check',
+      'purge_analytics',
       'purge_auth_data',
       'purge_expired_sites',
     ]);
@@ -154,6 +177,36 @@ describe('serve worker', () => {
           .first<{ verify_state: string }>()
       )?.verify_state,
     ).toBe('ok');
+  });
+});
+
+describe('visitor statistics', () => {
+  it('counts pages a browser opens, not previews, prefetches, missing pages or assets', async () => {
+    const { env, core, site, host } = await world();
+    const open = (path: string, headers: Record<string, string> = {}) =>
+      handleFetch(
+        new Request(`https://${host}${path}`, {
+          headers: {
+            'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0',
+            'cf-connecting-ip': '203.0.113.7',
+            ...headers,
+          },
+        }),
+        env,
+      );
+    await open('/?utm_source=flyer', { 'sec-fetch-dest': 'document' });
+    await open('/menu.html');
+    await open('/', { 'sec-fetch-dest': 'iframe' });
+    await open('/', { 'sec-purpose': 'prefetch' });
+    await open('/nope');
+    await open('/sitemap.xml');
+    const r = await core.analyticsReport(site.id);
+    expect(r.pages).toEqual([
+      { name: '/', count: 1 },
+      { name: '/menu', count: 1 },
+    ]);
+    expect(r.visitors).toBe(1);
+    expect(r.sources).toEqual([{ name: 'flyer', count: 1 }]);
   });
 });
 
@@ -173,4 +226,45 @@ describe('custom domains', () => {
       200,
     );
   }, 15_000);
+});
+
+describe('sites domain setting', () => {
+  it('works without the variable and forgives pasted forms', () => {
+    for (const v of [
+      undefined,
+      '',
+      'nonsense',
+      'eolian.fyi',
+      'https://eolian.fyi/',
+      '*.eolian.fyi',
+    ])
+      expect(sitesDomainOf(v)).toBe('eolian.fyi');
+    expect(sitesDomainOf('sites.test')).toBe('sites.test');
+  });
+
+  it('serves a published site when SITES_DOMAIN is missing, and says why when it cannot', async () => {
+    const db = sqliteD1();
+    await applyMigrations(db);
+    const blobs = new MemoryBlobStore();
+    const core = createCore({ db, blobs });
+    const env = { CMS_DB: db, CMS_FILES: fakeR2(blobs) } as Env;
+    const site = await core.createSite({ name: 'Кафе' });
+    const get = (host: string, scheme = 'https') =>
+      handleFetch(new Request(`${scheme}://${host}/`), env);
+    expect(await (await get('none-000000.eolian.fyi')).text()).toContain('no site at this address');
+    const draft = await core.createSite({ name: 'Draft' });
+    expect(await (await get(`${draft.slug}.eolian.fyi`)).text()).toContain('not been published');
+    const html =
+      '<html lang="en"><title>x</title><meta name="description" content="x"><h1>Hi</h1></html>';
+    await core.writeDraft(site.id, [
+      { path: 'index.html', content: new TextEncoder().encode(html) },
+    ]);
+    await core.publish(site.id, { message: 'v1', author: 'user' });
+    const ok = await get(`${site.slug}.eolian.fyi`);
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toContain('Hi');
+    const plain = await get(`${site.slug}.eolian.fyi`, 'http');
+    expect(plain.status).toBe(301);
+    expect(plain.headers.get('location')).toBe(`https://${site.slug}.eolian.fyi/`);
+  });
 });

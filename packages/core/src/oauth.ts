@@ -233,14 +233,16 @@ export function createOAuth(db: SqlDatabase, rt: Runtime) {
       : null;
   }
 
+  /** Connections that still work: not revoked, and not lapsed after 60 days without use. */
   async function listGrants(accountId: string): Promise<Grant[]> {
     const rows = (
       await db
         .prepare(
           `SELECT g.id, g.site_id, g.created_at, c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
-           WHERE g.account_id = ? AND g.revoked_at IS NULL ORDER BY g.created_at DESC LIMIT 100`,
+           WHERE g.account_id = ? AND g.revoked_at IS NULL AND g.refresh_expires_at > ?
+           ORDER BY g.created_at DESC LIMIT 100`,
         )
-        .bind(accountId)
+        .bind(accountId, rt.now())
         .all<{ id: string; site_id: string | null; created_at: number; name: string }>()
     ).results;
     return rows.map((r) => ({

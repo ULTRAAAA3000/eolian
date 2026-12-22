@@ -348,6 +348,116 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    id: 13,
+    name: 'moderation',
+    statements: [
+      // Reports from the public (docs/moderation.md). No foreign key: a report outlives its site.
+      `CREATE TABLE abuse_reports (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        site_slug TEXT NOT NULL,
+        category TEXT NOT NULL,
+        details TEXT NOT NULL,
+        reporter_email TEXT,
+        page_url TEXT,
+        ip_hash TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','actioned','dismissed')),
+        resolved_at INTEGER
+      )`,
+      `CREATE INDEX abuse_reports_status ON abuse_reports (status, created_at)`,
+      `CREATE INDEX abuse_reports_site ON abuse_reports (site_id)`,
+      // Automatic review queue: at most one entry per site, about its live version.
+      `CREATE TABLE abuse_flags (
+        site_id TEXT PRIMARY KEY,
+        commit_id TEXT NOT NULL,
+        score INTEGER NOT NULL,
+        signals TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','cleared','actioned')),
+        reviewed_at INTEGER
+      )`,
+      `ALTER TABLE commits ADD COLUMN abuse_scanned_at INTEGER`,
+      `CREATE INDEX commits_abuse_unscanned ON commits (created_at) WHERE abuse_scanned_at IS NULL`,
+      `ALTER TABLE sites ADD COLUMN suspended_reason TEXT`,
+      `ALTER TABLE sites ADD COLUMN suspended_at INTEGER`,
+    ],
+  },
+  {
+    // Ids are what applyMigrations tracks. 15 belongs to a branch that was open at the same time.
+    id: 14,
+    name: 'publish_approval',
+    statements: [
+      // 'ask' (default): on a claimed site an agent cannot change live without the owner's OK.
+      `ALTER TABLE sites ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'ask' CHECK (publish_mode IN ('ask','auto'))`,
+      // Capability behind the temporary preview address. It lives and dies with the draft.
+      `ALTER TABLE drafts ADD COLUMN preview_token TEXT`,
+      `CREATE UNIQUE INDEX drafts_preview ON drafts (preview_token)`,
+      // The latest request of an agent to publish, one per site, with the owner's answer.
+      `CREATE TABLE publish_requests (
+        site_id TEXT PRIMARY KEY REFERENCES sites (id),
+        message TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','rejected','published')),
+        note TEXT NOT NULL DEFAULT '',
+        commit_seq INTEGER,
+        created_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        notified_at INTEGER
+      )`,
+    ],
+  },
+  {
+    id: 16,
+    name: 'beta_usage',
+    statements: [
+      `CREATE TABLE usage_monthly (
+        account_id TEXT NOT NULL,
+        month TEXT NOT NULL,
+        forms INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_id, month)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE pro_interest (
+        account_id TEXT PRIMARY KEY,
+        wishes TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+    ],
+  },
+  {
+    // 15 and 17-19 are taken by branches that land around the same time.
+    id: 20,
+    name: 'analytics',
+    statements: [
+      // Cookieless visitor statistics (analytics.ts). kind: 'view' | 'ai' | 'lead'.
+      `CREATE TABLE analytics_daily (
+        site_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        path TEXT NOT NULL,
+        source TEXT NOT NULL,
+        device TEXT NOT NULL,
+        country TEXT NOT NULL,
+        views INTEGER NOT NULL,
+        visitors INTEGER NOT NULL,
+        PRIMARY KEY (site_id, day, kind, path, source, device, country)
+      ) WITHOUT ROWID`,
+      // Today's visitors, as salted hashes. Salt and hashes are deleted the next day.
+      `CREATE TABLE analytics_seen (
+        site_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        PRIMARY KEY (site_id, day, hash)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE analytics_salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL) WITHOUT ROWID`,
+      // Messages already received count as leads from the day they arrived.
+      `INSERT INTO analytics_daily
+        SELECT site_id, strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), 'lead', form, '', '', '', COUNT(*), 0
+        FROM form_submissions GROUP BY 1, 2, 4`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

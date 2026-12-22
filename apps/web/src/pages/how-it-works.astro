@@ -6,31 +6,31 @@ import Roadmap from '../components/Roadmap.astro';
 
 const steps = [
   {
-    t: 'Your site is files in a repository',
-    d: 'Pages, content and settings are plain files, mostly JSON and Markdown, in a git repository that Eolian manages for you. There is no database to administer and no proprietary format to escape from.',
-  },
-  {
-    t: 'A Site Spec describes what is allowed',
-    d: 'A small spec file says which pages exist, which fields each page has, and what shape each field takes. It is how Eolian knows an edit makes sense, and how your agent knows what it is allowed to change.',
+    t: 'Your site is plain files',
+    d: 'Pages, styles, images and settings are ordinary static files that Eolian hosts for you. There is no database to administer and no proprietary format to escape from.',
   },
   {
     t: 'Your agent connects over MCP',
-    d: 'The Model Context Protocol is the standard way AI tools call outside tools. Eolian exposes tools to read a page, edit a page, list history and roll back. Claude, Cursor and other MCP clients can use them.',
+    d: 'The Model Context Protocol is the standard way AI tools call outside tools. Eolian exposes tools to create a site, write files, check them, publish, list history and roll back.',
   },
   {
-    t: 'Edits are validated, then committed',
-    d: 'When the agent proposes a change, Eolian checks it against the spec. If it passes, it becomes a commit with a readable message and the site is republished. If not, the agent gets the reason and can try again.',
+    t: 'Changes go to a draft',
+    d: 'The agent writes to a draft, never straight to the live site. A short brief about your business is saved with the site, so the next chat can carry on where this one stopped.',
+  },
+  {
+    t: 'Checks run, you say yes, it publishes',
+    d: 'Broken links, leaked keys, missing titles, unlisted scripts and size limits block publishing, and the agent gets the reason so it can fix it. There is no way to skip the checks. On a site in your account the agent then asks: you see it before and after and publish with one button.',
   },
   {
     t: 'You can step back at any time',
-    d: 'Because every change is a commit, undoing one is another commit. You can revert a single edit, or ask for the site as it was at a given point.',
+    d: 'Every publish is kept as a version. Restoring one is itself a new version, so even an undo can be undone.',
   },
 ];
 ---
 
 <Page
   title="How it works"
-  description="How Eolian works: a site as files in git, a Site Spec, MCP tools for your AI agent, validated edits and one-step rollback."
+  description="How Eolian works: a site as plain files, MCP tools for your AI agent, checked publishing and one-step rollback."
   eyebrow="How it works"
   heading="A site your agent <em>can edit safely.</em>"
   lede="Eolian takes the usual CMS idea and removes the part you click through. Here is what is underneath."
@@ -45,17 +45,16 @@ const steps = [
           A <em>small</em> set of tools.
         </h2>
         <p class="mt-5 max-w-[38ch] leading-relaxed text-ink-soft">
-          Names and details may change before launch. The shape is what matters: few tools, each one
-          doing one thing.
+          The main tools. There are more for collections and forms, listed in the docs.
         </p>
       </div>
       <ul data-reveal style="--i:1" class="border border-ink bg-white md:col-span-6 md:col-start-7">
         {[
-          ['get_site_spec', 'Read what the site contains and what may change.'],
-          ['get_page', 'Read one page.'],
-          ['edit_page', 'Propose a change. Validated, then committed.'],
-          ['list_history', 'Show recent commits.'],
-          ['rollback', 'Revert a commit or return to an earlier state.'],
+          ['site_create', 'Make a new site and get its address.'],
+          ['draft_write', 'Write or delete files in the draft.'],
+          ['publish', 'Run the checks and put the draft live, after your OK on a site you own.'],
+          ['history', 'List published versions.'],
+          ['rollback', 'Make an earlier version live again.'],
         ].map(([n, d]) => (
           <li class="grid gap-1 border-b border-rule px-5 py-4 last:border-b-0 sm:grid-cols-[11rem_1fr] sm:gap-4">
             <code class="font-mono text-sm text-brand-deep">{n}</code>
@@ -71,10 +70,10 @@ const steps = [
       <div data-reveal class="max-w-3xl">
         <p class="eyebrow">Where this stands</p>
         <h2 class="display mt-4 text-4xl md:text-6xl">
-          Described here, <em>not all built.</em>
+          Live now, <em>and still growing.</em>
         </h2>
         <p class="mt-5 max-w-[56ch] leading-relaxed text-ink-soft">
-          This page explains the design. Only Site Doctor is live today.
+          Everything on this page works today in the open beta.
         </p>
       </div>
       <Roadmap />

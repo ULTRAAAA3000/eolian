@@ -3,17 +3,20 @@ const items = [
   {
     name: 'Gladnod',
     does: 'Cookie consent banner',
-    text: 'A consent banner you would otherwise paste in and forget. The plan is for your agent to add and configure it as part of the site.',
+    state: 'Beta',
+    text: 'Connect it in the dashboard, pick a site, and Eolian adds the banner script to your pages. Nothing to copy.',
   },
   {
     name: 'Vane',
     does: 'Social scheduling',
-    text: 'Scheduled posts for the channels you use. The plan is a new page or product announcement that can turn into a post in one ask.',
+    state: 'Beta',
+    text: 'Connect it in the dashboard to write and schedule posts for the channels you use, without leaving Eolian.',
   },
   {
     name: 'Visora',
     does: 'Images',
-    text: 'Image generation and handling for the pictures a site needs. The plan is for the agent to request an image and place it, with a commit.',
+    state: 'Planned',
+    text: 'Image generation and handling for the pictures a site needs. The plan is for the agent to request an image and place it on the page.',
   },
 ];
 ---
@@ -27,8 +30,7 @@ const items = [
       </h2>
       <p class="mt-6 max-w-[56ch] leading-relaxed text-ink-soft">
         Gladnod, Vane and Visora are separate products from our partners. Eolian does not depend on
-        them and they do not depend on Eolian. We plan to connect them, and none of the connections
-        below exist yet.
+        them and they do not depend on Eolian. Each one is optional and uses its own account.
       </p>
     </div>
     <ul class="mt-12 grid gap-4 md:grid-cols-3">
@@ -43,7 +45,7 @@ const items = [
               {i.does}
             </span>
             <span class="tag text-ink-soft group-hover:!border-white/40 group-hover:!text-night-soft">
-              Planned
+              {i.state}
             </span>
           </p>
           <div>

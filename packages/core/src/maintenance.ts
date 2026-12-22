@@ -2,6 +2,7 @@ import { resolveRef } from './checks';
 import type { Core } from './core';
 import type { BlobStore, Runtime, SqlDatabase } from './ports';
 import { blobKey } from './hash';
+import { REPORT_RETENTION_MS } from './moderation';
 import { systemRuntime } from './ports';
 
 /**
@@ -171,6 +172,25 @@ export async function purgeExpiredSites(deps: {
   return { purged };
 }
 
+/** Owner's "Delete site". Returns its custom hostnames so the caller can release them at the edge. */
+export async function deleteOwnedSite(
+  deps: { db: SqlDatabase; blobs: BlobStore },
+  accountId: string,
+  siteId: string,
+): Promise<{ domains: { hostname: string; providerId: string | null }[] } | null> {
+  const own = await deps.db
+    .prepare(`SELECT id FROM sites WHERE id = ? AND account_id = ? AND status = 'claimed'`)
+    .bind(siteId, accountId)
+    .first<{ id: string }>();
+  if (!own) return null;
+  const { results } = await deps.db
+    .prepare(`SELECT hostname, provider_id FROM custom_domains WHERE site_id = ?`)
+    .bind(siteId)
+    .all<{ hostname: string; provider_id: string | null }>();
+  await deleteSiteData(deps, siteId);
+  return { domains: results.map((r) => ({ hostname: r.hostname, providerId: r.provider_id })) };
+}
+
 /** Removes a site and everything that belongs to it: files in R2 first, then all rows. */
 export async function deleteSiteData(
   deps: { db: SqlDatabase; blobs: BlobStore },
@@ -186,6 +206,7 @@ export async function deleteSiteData(
   await deps.db.batch([
     deps.db.prepare(`DELETE FROM draft_files WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM publish_requests WHERE site_id = ?1`).bind(id),
     deps.db
       .prepare(
         `DELETE FROM commit_files WHERE commit_id IN (SELECT id FROM commits WHERE site_id = ?1)`,
@@ -197,9 +218,21 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM site_tokens WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM analytics_daily WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM analytics_seen WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM site_head_scripts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM custom_domains WHERE site_id = ?1`).bind(id),
-    deps.db.prepare(`UPDATE oauth_grants SET site_id = NULL WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM abuse_flags WHERE site_id = ?1`).bind(id),
+    // Nothing left to act on; the report itself ages out with the other closed ones.
+    deps.db
+      .prepare(
+        `UPDATE abuse_reports SET status = 'actioned', resolved_at = ?2 WHERE site_id = ?1 AND status = 'open'`,
+      )
+      .bind(id, Date.now()),
+    // A grant or pending code limited to this site must go with it. Clearing site_id instead would
+    // turn it into access to every site of the account (NULL means "all sites").
+    deps.db.prepare(`DELETE FROM oauth_codes WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM oauth_grants WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM sites WHERE id = ?1`).bind(id),
   ]);
 }
@@ -239,6 +272,8 @@ export async function deleteAccountData(
       )
       .bind(accountId),
     deps.db.prepare(`DELETE FROM password_credentials WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM usage_monthly WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM pro_interest WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
   ]);
   return { sites: sites.length, domains };
@@ -298,5 +333,8 @@ export async function purgeAuthData(deps: { db: SqlDatabase; runtime?: Runtime }
       .bind(now - 24 * 3600_000),
     deps.db.prepare(`DELETE FROM auth_attempts WHERE at < ?1`).bind(now - 24 * 3600_000),
     deps.db.prepare(`DELETE FROM sessions WHERE expires_at < ?1`).bind(now),
+    deps.db
+      .prepare(`DELETE FROM abuse_reports WHERE status != 'open' AND resolved_at < ?1`)
+      .bind(now - REPORT_RETENTION_MS),
   ]);
 }

@@ -3,6 +3,7 @@ import Dash from '../../../../layouts/Dash.astro';
 import Note from '../../../../components/app/Note.astro';
 import { getExtensionRuntime } from '../../../../lib/cms/runtime';
 import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
 import { isSameOrigin } from '../../../../lib/auth/cookies';
 import { extensionById } from '../../../../lib/extensions/registry';
 import { connectWithKey, disconnect } from '../../../../lib/extensions/flow';
@@ -14,7 +15,7 @@ if (!rt) return new Response('Not found', { status: 404 });
 const def = extensionById(Astro.params.id ?? '');
 if (!def) return new Response('Not found', { status: 404 });
 const account = await accountFromRequest(Astro.request, rt.core);
-if (!account) return Astro.redirect('/signin');
+if (!account) return Astro.redirect(signInPath(`/dashboard/extensions/${def.id}`));
 
 let error: string | null = null;
 const q = Astro.url.searchParams.get('error');
@@ -116,7 +117,7 @@ const input = 'mt-1.5';
           <section class="card p-5 md:p-6">
             <h2 class="display">Install</h2>
             <p class="mt-3 max-w-[64ch] text-ink-soft">
-              You go to {def.provider.name}, sign in (or create an account) and press Allow.
+              You go to {def.provider.name}, sign in (or create an account) and press Allow.{' '}
               {def.provider.name} then sends you straight back, and {def.name} appears as a tab.
             </p>
             <form method="post" action={`/dashboard/extensions/${def.id}/connect`} class="mt-5">
