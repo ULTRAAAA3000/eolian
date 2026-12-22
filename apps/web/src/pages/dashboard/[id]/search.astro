@@ -1,0 +1,138 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { CoreError, type SiteInfo } from '@eolian/core';
+import { ownedSite } from '../../../lib/cms/owned';
+
+export const prerender = false;
+
+const ctx = await ownedSite(Astro.request, Astro.params.id ?? '', 'search');
+if (ctx instanceof Response) return ctx;
+const { core, account, site } = ctx;
+let { unpublished } = ctx;
+const here = `/dashboard/${site.id}/search`;
+let problem: string | null = null;
+let info: SiteInfo | null = null;
+
+try {
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData();
+    const text = (k: string) => String(form.get(k) ?? '');
+    await core.setSiteInfo(site.id, site.name, {
+      description: text('description'),
+      businessType: text('businessType'),
+      telephone: text('telephone'),
+      email: text('email'),
+      address: text('address'),
+      openingHours: text('openingHours'),
+      aiSearch: form.get('aiSearch') === 'on',
+      aiTraining: form.get('aiTraining') === 'on',
+    });
+    return Astro.redirect(`${here}?saved=1`, 303);
+  }
+  info = await core.siteInfo(site.id);
+} catch (e) {
+  if (!(e instanceof CoreError)) throw e;
+  problem = e.message;
+}
+---
+
+<Dash
+  title={`Search and AI for ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  signedIn
+  tab="sites"
+  bare
+>
+  <div class="mx-auto max-w-[46rem] space-y-4 px-5 py-6 md:px-8">
+    <div class="flex items-center gap-3">
+      <a href={`/dashboard/${site.id}`} class="btn btn-sm">
+        ← {site.name}
+      </a>
+      <h1 class="display">Search and AI</h1>
+    </div>
+    <p class="text-ink-soft">
+      Search engines and AI assistants read these facts about you. Page titles and descriptions are
+      under “Page settings” while editing a page.
+    </p>
+    {problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    {unpublished > 0 && (
+      <a href={`/dashboard/${site.id}/editor`} class="note warn rounded-xl">
+        {Astro.url.searchParams.get('saved') ? 'Saved. ' : ''}
+        {unpublished} unpublished {unpublished === 1 ? 'change' : 'changes'}. Review and publish.
+      </a>
+    )}
+    {info && (
+      <form method="post" class="space-y-4">
+        <section class="card space-y-4 p-5">
+          <h2 class="display">About you</h2>
+          <label class="block">
+            <span class="eyebrow">One or two sentences about the site</span>
+            <textarea
+              name="description"
+              rows="3"
+              maxlength="500"
+              class="mt-1.5"
+            >{info.description}</textarea>
+          </label>
+          <label class="block">
+            <span class="eyebrow">Kind of business</span>
+            <input
+              name="businessType"
+              maxlength="80"
+              value={info.businessType}
+              placeholder="CafeOrCoffeeShop"
+              class="mt-1.5"
+            />
+          </label>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="block">
+              <span class="eyebrow">Phone</span>
+              <input
+                name="telephone"
+                type="tel"
+                maxlength="60"
+                value={info.telephone}
+                class="mt-1.5"
+              />
+            </label>
+            <label class="block">
+              <span class="eyebrow">Email</span>
+              <input name="email" type="email" maxlength="200" value={info.email} class="mt-1.5" />
+            </label>
+          </div>
+          <label class="block">
+            <span class="eyebrow">Address</span>
+            <input name="address" maxlength="300" value={info.address} class="mt-1.5" />
+          </label>
+          <label class="block">
+            <span class="eyebrow">Opening hours</span>
+            <input
+              name="openingHours"
+              maxlength="300"
+              value={info.openingHours}
+              placeholder="Mo-Fr 09:00-18:00; Sa 10:00-16:00"
+              class="mt-1.5"
+            />
+          </label>
+        </section>
+        <section class="card space-y-3 p-5">
+          <h2 class="display">AI assistants</h2>
+          <label class="flex gap-3">
+            <input type="checkbox" name="aiSearch" checked={info.aiSearch} />
+            <span>May find and quote this site when answering people</span>
+          </label>
+          <label class="flex gap-3">
+            <input type="checkbox" name="aiTraining" checked={info.aiTraining} />
+            <span>May use this site to train models</span>
+          </label>
+        </section>
+        <button class="btn btn-blue">Save to draft</button>
+      </form>
+    )}
+  </div>
+</Dash>

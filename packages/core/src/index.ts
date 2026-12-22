@@ -110,3 +110,5 @@ export {
   LEGAL_PATHS,
 } from './legal';
 export type { LegalFacts, LegalPath, LegalResult, LegalStatus, SiteFeatures } from './legal';
+export { isImagePath } from './media';
+export type { ImageInfo, SiteInfo } from './media';
