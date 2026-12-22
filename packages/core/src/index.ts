@@ -193,3 +193,6 @@ export { createBuilds, buildSourceKey, BUILD_LIMITS } from './builds';
 export type { Builds, BuildJob, BuildStatus } from './builds';
 export * from './canon';
 export { withFacts } from './booking/config';
+export { etagMatches, type ServingState } from './serving';
+export { readCursor, writeCursor } from './cursors';
+export { copyBlobs, dumpDatabase, expireBackups, type BackupDeps } from './backup';

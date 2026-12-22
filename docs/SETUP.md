@@ -543,6 +543,11 @@ Sending → Settings → Limits, там же можно запросить бо�
 уходит через Resend. Наш собственный потолок: `SLOT_DAILY_EMAILS`, по умолчанию 300, одинаковый на
 обоих Worker. Подробнее: `docs/slot.md`.
 
+### 4.11 Монитор, письма о проблемах и резервные копии (бесплатно)
+
+Всё в [operations.md](operations.md): адрес для монитора `/api/health`, секрет `ALERT_EMAIL` и
+переменная сборки `EOLIAN_BACKUP_BUCKET` на `eolian-serve`.
+
 ## 5. Все переменные и секреты в одном месте
 
 «Secret» после сохранения читать нельзя, только заменить. Привязки `WAITLIST_DB`, `CMS_DB` (D1) и
@@ -579,11 +584,13 @@ Sending → Settings → Limits, там же можно запросить бо�
 
 ### Worker `eolian-serve` (`apps/serve`)
 
-| Имя               | Тип      | Нужно для | Значение                              |
-| ----------------- | -------- | --------- | ------------------------------------- |
-| `SITES_DOMAIN`    | Variable | нет       | По умолчанию `eolian.fyi` (в коде)    |
-| `LIVE_CHECK_MODE` | Variable | нет       | `http`: проверка по настоящему адресу |
-| `RESEND_API_KEY`  | Secret   | нет       | запасной канал писем Slot, см. 4.10   |
+| Имя                    | Тип       | Нужно для | Значение                              |
+| ---------------------- | --------- | --------- | ------------------------------------- |
+| `SITES_DOMAIN`         | Variable  | нет       | По умолчанию `eolian.fyi` (в коде)    |
+| `LIVE_CHECK_MODE`      | Variable  | нет       | `http`: проверка по настоящему адресу |
+| `RESEND_API_KEY`       | Secret    | нет       | запасной канал писем Slot, см. 4.10   |
+| `ALERT_EMAIL`          | Secret    | нет       | письма о проблемах, operations.md     |
+| `EOLIAN_BACKUP_BUCKET` | Build var | нет       | бакет для копий, operations.md        |
 
 ### Worker `gladnod` и проект Vane (чужие репозитории)
 

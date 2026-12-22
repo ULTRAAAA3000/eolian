@@ -166,6 +166,8 @@ describe('admin limits', () => {
       platformStorageBytes: '50',
       sites: '3',
       formMessagesPerMonth: '500',
+      publishesPerSitePerDay: '100',
+      unclaimedSitesPerHour: '200',
     };
     const bad = await runAdminAction(deps, ctx, fd({ ...values, sites: '2.5' }));
     expect(bad.ok).toBe(false);

@@ -45,6 +45,8 @@ describe('upload limits', () => {
       platformStorageBytes: '50',
       sites: '5',
       formMessagesPerMonth: '500',
+      publishesPerSitePerDay: '100',
+      unclaimedSitesPerHour: '200',
     };
     await core.limits.save(form);
     expect((await core.limits.current()).pictureBytes).toBe(6 * 1024 * 1024);
