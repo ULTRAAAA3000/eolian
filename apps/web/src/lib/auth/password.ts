@@ -2,7 +2,7 @@ import { CoreError, type Account } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import { dashOf, redirect, secure, SESSION_COOKIE, type AuthDeps } from './flow';
 import { renderExistsEmail, renderResetEmail, renderVerifyEmail } from './password-emails';
-import { query as q, safeClaim, safeNext } from './next';
+import { claimError, query as q, safeClaim, safeNext } from './next';
 import { verifyTurnstile } from './turnstile';
 
 /**
@@ -93,8 +93,8 @@ async function startSession(
     try {
       const site = await d.core.claimSite(claim, account.id);
       return redirect(`/dashboard/${site.id}?claimed=1`, cookies);
-    } catch {
-      return redirect('/dashboard?claim=failed', cookies);
+    } catch (e) {
+      return redirect(`/dashboard?claim=${claimError(e)}`, cookies);
     }
   }
   return redirect(next ?? '/dashboard', cookies);

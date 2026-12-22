@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryBlobStore, applyMigrations, createCore } from '@eolian/core';
+import { BETA_LIMITS, MemoryBlobStore, applyMigrations, createCore } from '@eolian/core';
 import { renderFormNotification } from '../src/lib/forms/email';
 import { handleSubmission, type FormDeps } from '../src/lib/forms/handler';
 import { MemoryStore } from '../src/lib/doctor/store';
@@ -8,10 +8,15 @@ import { sqliteD1 } from './support';
 
 const ORIGIN = 'https://eolian.test';
 
-async function world(opts: { claimed?: boolean; published?: boolean } = {}) {
+async function world(
+  opts: { claimed?: boolean; published?: boolean; formsPerMonth?: number } = {},
+) {
   const db = sqliteD1();
   await applyMigrations(db);
-  const core = createCore({ db, blobs: new MemoryBlobStore() });
+  const core = createCore({ db, blobs: new MemoryBlobStore() }, undefined, {
+    ...BETA_LIMITS,
+    formMessagesPerMonth: opts.formsPerMonth ?? BETA_LIMITS.formMessagesPerMonth,
+  });
   const owner = await core.upsertAccount({ googleSub: 'g', email: 'owner@example.com' });
   const site = await core.createSite({
     name: 'Blue Door',
@@ -57,6 +62,22 @@ const submit = (
   );
 
 describe('form endpoint', () => {
+  it('warns the owner near the monthly limit and refuses messages past it', async () => {
+    const { site, deps, sent } = await world({ formsPerMonth: 5 });
+    const statuses = [];
+    for (let i = 0; i < 6; i++) {
+      deps.store = new MemoryStore(); // not testing the per-visitor rate limit here
+      statuses.push((await submit(site.slug, 'contact', { message: `m${i}` }, {}, deps)).status);
+    }
+    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    const notices = sent.filter((m) => m.html.includes('Beta limits'));
+    expect(notices.map((m) => m.subject)).toEqual([
+      'Your forms are close to this month’s limit',
+      'Your forms stopped taking messages this month',
+    ]);
+    expect(notices[0]!.html).toContain(`${ORIGIN}/dashboard/account/pro`);
+  });
+
   it('stores the message, emails only the owner with a reply-to, and allows cross-origin posts', async () => {
     const { site, deps, sent, core } = await world();
     const res = await submit(
@@ -195,8 +216,8 @@ describe('spam and notifications', () => {
     for (const body of [
       { message: 'see http://a.test http://b.test http://c.test' },
       { name: 'http://x.test', message: 'hi' },
-      { message: 'Hello' },
-      { message: 'Hello' },
+      { message: 'Hello, do you take group bookings?' },
+      { message: 'Hello, do you take group bookings?' },
     ]) {
       expect((await submit(site.slug, 'contact', body, {}, deps)).status).toBe(200);
     }
@@ -243,5 +264,15 @@ describe('spam and notifications', () => {
     const csv = await core.exportSubmissionsCsv(site.id);
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`);
     expect(csv).not.toContain('CASINO');
+  });
+});
+
+describe('spam and the monthly allowance', () => {
+  it('does not count spam', async () => {
+    const { site, core } = await world();
+    const spam = { message: '<a href="x">buy</a>' };
+    expect((await core.recordSubmission(site.id, 'contact', spam)).usage).toBeNull();
+    const real = await core.recordSubmission(site.id, 'contact', { message: 'Hello' });
+    expect(real.usage).toMatchObject({ used: 1 });
   });
 });

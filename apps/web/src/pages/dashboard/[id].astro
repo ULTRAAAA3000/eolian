@@ -156,6 +156,10 @@ if (cms.saas) {
   }
 }
 const domains = await core.listDomains(site.id);
+/** Agents signed in to the account that may edit this site. */
+const agents = (await core.listGrants(account.id))
+  .filter((g) => !g.siteId || g.siteId === site.id)
+  .map((g) => g.clientName);
 const unpublished = (await core.draftStatus(site.id)).changes.length;
 
 const live = cms.sitesDomain
@@ -239,7 +243,11 @@ const fmt = (ms: number) =>
             <p>Tell your agent what this site should be, and ask it to publish.</p>
           </div>
         )}
-        <Ask about={`my site "${site.name}" (${live})`} />
+        <Ask
+          about={`my site "${site.name}" (id ${site.id}, ${live})`}
+          connector={`${origin}/mcp/account`}
+          agents={agents}
+        />
       </div>
 
       <div class="dock">
