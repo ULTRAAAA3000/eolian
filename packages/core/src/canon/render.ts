@@ -3,8 +3,6 @@
  * and whenever the page is shown or exported the current value is put there. Only the value is
  * swapped, so the author's own way of writing it ("od 450 Kč", "€25") is kept.
  */
-import { WEEKDAYS, type Weekday } from '../booking/time';
-import { clockText } from '../booking/config';
 import {
   attrOf,
   decodeEntities,
@@ -19,6 +17,9 @@ import {
   type Text,
 } from '../html';
 import { digitsOf, isCurrent, parseAmount, untranslated, type CanonDoc, type Fact } from './doc';
+import { formatHours, safeLocale } from './hours';
+
+export { formatHours };
 
 const SKIP = new Set(['svg', 'script', 'style', 'noscript', 'template']);
 
@@ -49,14 +50,6 @@ const SIGNS: [RegExp, string[]][] = [
 const fitsCurrency = (text: string, currency: string) =>
   SIGNS.every(([sign, codes]) => !sign.test(text) || codes.includes(currency));
 
-const safeLocale = (lang: string) => {
-  try {
-    return Intl.DateTimeFormat.supportedLocalesOf(lang).length ? lang : 'en';
-  } catch {
-    return 'en';
-  }
-};
-
 export function formatPrice(amount: number, currency: string, lang: string): string {
   const digits = Number.isInteger(amount) ? 0 : 2;
   try {
@@ -84,43 +77,6 @@ function likeNumber(amount: number, sample: string, lang: string): string {
   const [int = '', frac] = amount.toFixed(fixed).split('.');
   const grouped = group ? int.replace(/\B(?=(\d{3})+$)/g, group) : int;
   return frac ? `${grouped}${mark}${frac}` : grouped;
-}
-
-const CLOSED: Record<string, string> = {
-  en: 'Closed',
-  cs: 'Zavřeno',
-  sk: 'Zatvorené',
-  de: 'Geschlossen',
-  fr: 'Fermé',
-  es: 'Cerrado',
-  it: 'Chiuso',
-  pl: 'Zamknięte',
-  ru: 'Закрыто',
-  uk: 'Зачинено',
-};
-
-const span = (list: [number, number][]) =>
-  list.map(([a, b]) => `${clockText(a)}–${clockText(b)}`).join(', ');
-
-/** "Mon–Fri 09:00–18:00, Sat 10:00–14:00" in the page's language, or the hours of one day. */
-export function formatHours(fact: Fact, lang: string, day?: string): string {
-  const week = fact.hours ?? {};
-  if (day && (WEEKDAYS as readonly string[]).includes(day)) {
-    const list = week[day as Weekday];
-    return list ? span(list) : (CLOSED[lang.slice(0, 2)] ?? '—');
-  }
-  const names = new Intl.DateTimeFormat(safeLocale(lang), { weekday: 'short', timeZone: 'UTC' });
-  // 2024-01-01 was a Monday.
-  const name = (i: number) => names.format(new Date(Date.UTC(2024, 0, 1 + i))).replace(/\.$/, '');
-  const out: string[] = [];
-  let from = 0;
-  for (let i = 1; i <= WEEKDAYS.length; i++) {
-    const here = span(week[WEEKDAYS[from]!] ?? []);
-    if (i < WEEKDAYS.length && span(week[WEEKDAYS[i]!] ?? []) === here) continue;
-    if (here) out.push(`${i - 1 > from ? `${name(from)}–${name(i - 1)}` : name(from)} ${here}`);
-    from = i;
-  }
-  return out.join(', ');
 }
 
 export const textIn = (fact: Fact, lang: string): string =>

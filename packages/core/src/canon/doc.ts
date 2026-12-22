@@ -3,7 +3,8 @@
  * One document per site, kept in the database and never in the site's files: an agent can write
  * any file, but it can only *propose* a change here. A person confirms it.
  */
-import { parseHours, hoursText } from '../booking/config';
+import { parseHours } from '../booking/config';
+import { formatHours } from './hours';
 import { isTimeZone, WEEKDAYS, zonedToUtc, addDays, type Weekday } from '../booking/time';
 import { CoreError } from '../errors';
 import { transliterate } from '../translit';
@@ -189,7 +190,7 @@ export function parseRule(input: unknown, fallbackId: string): Rule {
     ];
     if (!phrases.length || list.length > CANON_LIMITS.phrases)
       throw new CoreError('invalid', `${id}: give 1 to ${CANON_LIMITS.phrases} phrases to ban.`);
-    const words = clean(r.words || `Never say: ${phrases.join(', ')}`, id, 200);
+    const words = clean(r.words || phrases.join(', '), id, 200);
     return { id, kind: 'ban', words, phrases };
   }
   if (r.kind === 'require') {
@@ -203,8 +204,7 @@ export function parseRule(input: unknown, fallbackId: string): Rule {
       .filter((p) => /^[^\s]{1,200}\.html?$/i.test(p))
       .slice(0, 50);
     const words = clean(
-      r.words ||
-        `Always show ${fact ?? `"${text}"`} on ${pages.length ? pages.join(', ') : 'every page'}`,
+      r.words || `${fact ?? `"${text}"`} on ${pages.length ? pages.join(', ') : 'every page'}`,
       id,
       200,
     );
@@ -230,10 +230,7 @@ export function describeRule(rule: Rule, facts: Fact[] = []): string {
 
 export function factText(fact: Fact): string {
   if (fact.type === 'price') return `${fact.value} ${fact.currency}`;
-  if (fact.type !== 'hours') return fact.value;
-  return WEEKDAYS.filter((d) => fact.hours?.[d])
-    .map((d) => `${d} ${hoursText(fact.hours![d])}`)
-    .join('; ');
+  return fact.type === 'hours' ? formatHours(fact, 'en') : fact.value;
 }
 
 /** The moment a fact stops holding: the end of its last day where the business is. */
