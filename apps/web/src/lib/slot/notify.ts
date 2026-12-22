@@ -1,10 +1,10 @@
 /**
- * Sending, within a budget. Email is Slot's scarce resource: one Resend account serves sign-in,
- * forms and bookings, so bookings may only use a fixed share of the day, and one site only a
- * part of that share. Also used by the reminder job in apps/serve, hence no web-only imports.
+ * Sending, within a budget. Every email costs money or a share of a free plan, and a stranger can
+ * ask for some, so bookings get a fixed number a day and one site only a part of that number.
+ * Also used by the reminder job in apps/serve, hence no web-only imports.
  */
 import { formatWhen, unlinked, type Booking, type Core, type SlotConfig } from '@eolian/core';
-import type { Mailer } from '../waitlist/mailer';
+import type { MailMessage, Mailer, SendResult } from '../waitlist/mailer';
 import {
   renderOwnerEmail,
   renderVisitorEmail,
@@ -12,14 +12,14 @@ import {
   type OwnerKind,
   type VisitFacts,
 } from './emails';
+import { RESEND_DAILY_EMAILS } from './transport';
 
-/** Free Resend allows 100 a day for the whole account. */
-export const DEFAULT_DAILY_EMAILS = 80;
 const DAY = 86_400_000;
 
 export interface NotifyDeps {
   core: Core;
   mailer: Mailer;
+  backup?: Mailer;
   /** Public origin of the main site. */
   origin: string;
   dashOrigin?: string;
@@ -41,18 +41,39 @@ export const bookUrl = (d: Pick<NotifyDeps, 'origin'>, slug: string) => `${d.ori
  * will. It stops at 60% of the budget, so that people who already booked, and the owner, still
  * hear about confirmations, moves and cancellations on a busy (or attacked) day.
  */
-export async function takeMailBudget(
+async function takeShare(
   d: NotifyDeps,
+  key: string,
+  total: number,
   siteId: string,
-  fresh = false,
+  fresh: boolean,
 ): Promise<boolean> {
-  const all = Math.max(1, Math.floor((d.dailyEmails ?? DEFAULT_DAILY_EMAILS) * (fresh ? 0.6 : 1)));
+  const all = Math.max(1, Math.floor(total * (fresh ? 0.6 : 1)));
   // The site's share first, so that a site over its share does not use up everyone's budget.
   const share = Math.max(1, Math.floor(all * 0.75));
   return (
-    (await d.core.takeQuota(`mail:${siteId}`, share, DAY)) &&
-    (await d.core.takeQuota('mail', all, DAY))
+    (await d.core.takeQuota(`${key}:${siteId}`, share, DAY)) &&
+    (await d.core.takeQuota(key, all, DAY))
   );
+}
+
+export const takeMailBudget = (d: NotifyDeps, siteId: string, fresh = false): Promise<boolean> =>
+  takeShare(d, 'mail', d.dailyEmails ?? RESEND_DAILY_EMAILS, siteId, fresh);
+
+/** The first provider, then the backup. Null when the budget is spent. */
+async function deliver(
+  d: NotifyDeps,
+  siteId: string,
+  message: MailMessage,
+  fresh = false,
+): Promise<SendResult | null> {
+  if (!(await takeMailBudget(d, siteId, fresh))) return null;
+  const first = await d.mailer.send(message);
+  if (first.status !== 'failed' || first.final || !d.backup) return first;
+  console.error('slot email: using the backup provider', first.reason);
+  // Counted apart: the backup's free plan also carries sign-in and form mail.
+  if (!(await takeShare(d, 'mail-backup', RESEND_DAILY_EMAILS, siteId, fresh))) return first;
+  return d.backup.send(message);
 }
 
 /** The site's name is free text; in mail to a stranger it must not carry a link. */
@@ -74,12 +95,17 @@ export async function mailVisitor(
   kind: CustomerKind,
   url: string,
 ): Promise<boolean> {
-  if (!(await takeMailBudget(d, c.site.id, kind === 'confirm'))) return false;
-  const r = await d.mailer.send({
-    ...renderVisitorEmail(kind, facts(d, c, b), url),
-    to: b.email,
-    idempotencyKey: `slot-${kind}-${b.id}-${b.updatedAt}`,
-  });
+  const r = await deliver(
+    d,
+    c.site.id,
+    {
+      ...renderVisitorEmail(kind, facts(d, c, b), url),
+      to: b.email,
+      idempotencyKey: `slot-${kind}-${b.id}-${b.updatedAt}`,
+    },
+    kind === 'confirm',
+  );
+  if (!r) return false;
   if (r.status === 'failed') console.error('slot email failed', kind, r.reason);
   return r.status === 'sent';
 }
@@ -92,15 +118,15 @@ export async function mailOwner(
   kind: OwnerKind,
 ): Promise<void> {
   const to = await d.core.ownerEmail(c.site.id);
-  if (!to || !(await takeMailBudget(d, c.site.id))) return;
+  if (!to) return;
   const url = `${d.dashOrigin ?? d.origin}/dashboard/extensions/slot/${c.site.id}`;
-  const r = await d.mailer.send({
+  const r = await deliver(d, c.site.id, {
     ...renderOwnerEmail(kind, facts(d, c, b), b, url),
     to,
     replyTo: b.email,
     idempotencyKey: `slot-owner-${kind}-${b.id}-${b.updatedAt}`,
   });
-  if (r.status === 'failed') console.error('slot owner email failed', kind, r.reason);
+  if (r?.status === 'failed') console.error('slot owner email failed', kind, r.reason);
 }
 
 /**
@@ -109,7 +135,7 @@ export async function mailOwner(
  */
 export async function sendReminders(
   d: NotifyDeps,
-  /** Resend refuses more than 10 requests a second for the whole account. */
+  /** Resend refuses more than 10 requests a second; Cloudflare publishes no figure. */
   pauseMs = 250,
 ): Promise<{ sent: number; due: number }> {
   const due = await d.core.dueReminders();

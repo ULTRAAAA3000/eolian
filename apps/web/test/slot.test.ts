@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyMigrations,
   createCore,
@@ -16,6 +16,8 @@ import {
   switchBooking,
   switchOffEverywhere,
 } from '../src/lib/slot/owner';
+import { createCloudflareMailer } from '../src/lib/slot/cloudflare-mailer';
+import { slotMail } from '../src/lib/slot/transport';
 import type { MailMessage, Mailer } from '../src/lib/waitlist/mailer';
 import { sqliteD1 } from './support';
 
@@ -23,7 +25,9 @@ const ORIGIN = 'https://eolian.test';
 const HOURS = { mon: '09:00-17:00', tue: '09:00-17:00', wed: '09:00-17:00', thu: '09:00-17:00' };
 const ALL = { ...HOURS, fri: '09:00-17:00', sat: '09:00-17:00', sun: '09:00-17:00' };
 
-async function world(opts: { dailyEmails?: number; mailFails?: boolean } = {}) {
+async function world(
+  opts: { dailyEmails?: number; mailFails?: boolean; mailer?: Mailer; backup?: Mailer } = {},
+) {
   const db = sqliteD1();
   await applyMigrations(db);
   const clock = { now: Date.parse('2027-03-01T06:00:00Z') };
@@ -59,7 +63,8 @@ async function world(opts: { dailyEmails?: number; mailFails?: boolean } = {}) {
   };
   const deps: SlotDeps = {
     core,
-    mailer,
+    mailer: opts.mailer ?? mailer,
+    backup: opts.backup,
     mailEnabled: true,
     origin: ORIGIN,
     dailyEmails: opts.dailyEmails,
@@ -135,10 +140,12 @@ describe('public booking API', () => {
     expect(w.sent.map((m) => m.to).slice(1)).toEqual(['owner@example.com', 'ann@example.com']);
 
     const moved = await manage(w, { token, action: 'move', start: second });
+    // A move is news to the visitor only.
+    expect(w.sent.slice(3).map((m) => m.to)).toEqual(['ann@example.com']);
     expect(moved.body.booking.start).toBe(second);
     const cancelled = await manage(w, { token, action: 'cancel' });
     expect(cancelled.body.booking.status).toBe('cancelled');
-    expect(w.sent).toHaveLength(7);
+    expect(w.sent).toHaveLength(6);
     expect(await starts(w)).toContain(first);
   });
 
@@ -237,7 +244,7 @@ describe('public booking API', () => {
     }
     expect(codes).toEqual([200, 200, 200, 200, 429]);
     // Resend drops a second mail with the same key.
-    expect(new Set(w.sent.map((m) => m.idempotencyKey)).size).toBe(8);
+    expect(new Set(w.sent.map((m) => m.idempotencyKey)).size).toBe(4);
   });
 
   it('keeps the link of a reminder working after a move made with it', async () => {
@@ -296,6 +303,68 @@ describe('public booking API', () => {
     expect(await sendReminders(w.deps)).toEqual({ sent: 1, due: 1 });
     expect(await sendReminders(w.deps)).toEqual({ sent: 0, due: 0 });
     expect((await manage(w, { token: tokenOf(w.sent[0]!), action: 'view' })).status).toBe(200);
+  });
+});
+
+describe('mail providers', () => {
+  const email = () => ({ send: vi.fn(async () => ({ messageId: 'm1' })) });
+  const failing = (code: string) =>
+    createCloudflareMailer(
+      {
+        send: async () => {
+          throw Object.assign(new Error('ann@example.com refused'), { code });
+        },
+      },
+      'Eolian <hello@eolian.app>',
+    );
+  const backup = () => {
+    const to: string[] = [];
+    return { to, send: async (m: MailMessage) => (to.push(m.to), { status: 'sent' as const }) };
+  };
+
+  it('picks Cloudflare when bound, with Resend behind it', () => {
+    const both = slotMail({ EMAIL: email(), RESEND_API_KEY: 'k' })!;
+    expect(both.backup).toBeDefined();
+    expect(both.dailyEmails).toBe(300);
+    const resend = slotMail({ RESEND_API_KEY: 'k' })!;
+    expect(resend.backup).toBeUndefined();
+    expect(resend.dailyEmails).toBe(80);
+    expect(slotMail({ EMAIL: email(), SLOT_DAILY_EMAILS: '50' })!.dailyEmails).toBe(50);
+    expect(slotMail({})).toBeNull();
+  });
+
+  it('gives the binding the sender and reply address, and logs no recipient', async () => {
+    const binding = email();
+    const message = { to: 'a@b.cz', subject: 's', html: 'h', text: 't', idempotencyKey: 'k' };
+    const ok = createCloudflareMailer(binding, 'Eolian <hello@eolian.app>');
+    expect(await ok.send({ ...message, replyTo: 'v@b.cz' })).toEqual({ status: 'sent', id: 'm1' });
+    expect(binding.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: { name: 'Eolian', email: 'hello@eolian.app' },
+        to: 'a@b.cz',
+        replyTo: 'v@b.cz',
+      }),
+    );
+    expect(await failing('E_DAILY_LIMIT_EXCEEDED').send(message)).toEqual({
+      status: 'failed',
+      reason: 'cloudflare_E_DAILY_LIMIT_EXCEEDED',
+      final: false,
+    });
+  });
+
+  it('falls back when Cloudflare cannot send, but not for a suppressed address', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const [code, status, used] of [
+      ['E_DAILY_LIMIT_EXCEEDED', 200, 1],
+      ['E_RECIPIENT_SUPPRESSED', 503, 0],
+    ] as const) {
+      const second = backup();
+      const w = await world({ mailer: failing(code), backup: second });
+      const [first] = await starts(w);
+      expect((await call(w, 'book', booking(first!))).status).toBe(status);
+      expect(second.to).toHaveLength(used);
+    }
+    vi.restoreAllMocks();
   });
 });
 

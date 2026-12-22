@@ -34,20 +34,31 @@ A built-in extension: installed per account, set up and switched on per site.
 | Unconfirmed holds                    | 30 per site, 2 per email                                                |
 | Upcoming bookings per email and site | 5                                                                       |
 | Bookings per site and month          | 500                                                                     |
-| Booking emails a day, all sites      | `SLOT_DAILY_EMAILS`, default 80; one site gets at most 3/4              |
+| Booking emails a day, all sites      | `SLOT_DAILY_EMAILS`, default 300; one site gets at most 3/4             |
 | Personal data                        | deleted 90 days after the visit; unconfirmed requests after about a day |
 
-A booking costs up to four emails (confirm, booked, owner copy, reminder). Resend's free plan
-allows 100 a day for everything Eolian sends, so about 20 bookings a day across all sites. Mail for
-new requests stops at 60% of the budget; the rest is kept for people who already booked and for
-owners. `SLOT_DAILY_EMAILS` must be the same on both Workers.
+## Email
+
+A booking costs up to four emails (confirm, booked, owner copy, reminder). The owner gets a copy of
+new and cancelled bookings only.
+
+Mail goes through Cloudflare Email Sending (`EMAIL` binding). Workers Paid includes 3000 emails a
+month, then $0.35 per 1000. Cloudflare also sets its own daily quota, which starts small on new
+accounts and grows; it publishes no number (see Email Sending > Settings > Limits). Mail for new
+requests stops at 60% of the Eolian budget; the rest is kept for people who already booked and for
+owners.
+
+Resend is the backup: when Cloudflare cannot send (quota, domain not set up, outage), up to 80
+emails a day go through Resend. An address Cloudflare has suppressed is not retried there. Without
+the binding everything goes through Resend, with a default budget of 80 a day.
 
 ## Setup
 
-- `RESEND_API_KEY` on Worker `eolian` (without it the widget stays hidden).
-- `RESEND_API_KEY` as a secret on Worker `eolian-serve` too, for reminders. Also `WAITLIST_FROM`
-  there if you changed the sender.
-- With a paid Resend plan, set `SLOT_DAILY_EMAILS` on both Workers.
+- Onboard `eolian.app` in Cloudflare Email Sending (docs/SETUP.md 4.10). Both Workers have the
+  `EMAIL` binding in their config.
+- `RESEND_API_KEY` as a secret on `eolian` and, for the backup, on `eolian-serve` too.
+- `WAITLIST_FROM`, if you changed the sender: the same on both Workers, on an onboarded domain.
+- `SLOT_DAILY_EMAILS`, if you change it: the same on both Workers.
 
 ## Not done yet
 

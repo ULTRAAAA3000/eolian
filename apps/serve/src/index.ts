@@ -20,9 +20,9 @@ import {
 import { sitesDomainOf, slugFromHost } from './host';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
-import { createResendMailer } from '../../web/src/lib/waitlist/mailer';
+import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 
-export interface Env {
+export interface Env extends SlotMailEnv {
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
   /** Overrides the built-in base domain of published sites (host.ts). Optional. */
@@ -31,10 +31,6 @@ export interface Env {
   SITE_URL?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;
-  /** Booking reminders are sent only when set (Worker secret, same key as on the main Worker). */
-  RESEND_API_KEY?: string;
-  WAITLIST_FROM?: string;
-  SLOT_DAILY_EMAILS?: string;
 }
 
 const SITE_CACHE_MS = 5_000;
@@ -251,20 +247,17 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     () => false,
     { rethrow: false },
   );
-  if (env.RESEND_API_KEY) {
-    const daily = Number(env.SLOT_DAILY_EMAILS);
+  // Booking reminders go out when either mail provider is set up (same as on the main Worker).
+  const mail = slotMail(env);
+  if (mail) {
     await tracked(
       core,
       'booking_reminders',
       () =>
         sendReminders({
           core,
-          mailer: createResendMailer({
-            apiKey: env.RESEND_API_KEY,
-            from: env.WAITLIST_FROM || 'Eolian <hello@eolian.app>',
-          }),
+          ...mail,
           origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
-          dailyEmails: Number.isInteger(daily) && daily > 0 ? daily : undefined,
         }),
       (r) => r.sent > 0,
       { rethrow: false },

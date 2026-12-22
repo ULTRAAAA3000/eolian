@@ -37,7 +37,7 @@ const HOLDS_PER_VISITOR_DAY = 15;
 /** Confirmation emails one address can be sent per day, across all sites. */
 const CONFIRMS_PER_ADDRESS_DAY = 4;
 const ACTIONS_PER_VISITOR_HOUR = 40;
-/** Each move mails the visitor and the owner. */
+/** Each move mails the visitor. */
 const MOVES_PER_BOOKING_DAY = 4;
 
 /** One mailbox has many spellings ("ann+1@", and dots at Gmail); a quota must see just one. */
@@ -267,7 +267,6 @@ export async function handleManage(request: Request, d: SlotDeps): Promise<Respo
         if (!(await d.core.takeQuota(`mv:${booking.id}`, MOVES_PER_BOOKING_DAY, DAY)))
           return problem(429, 'This booking was moved too often today. Contact the business.');
         booking = await d.core.moveBooking(booking, slot.config, Number(body.start));
-        await mailOwner(d, c, booking, 'moved');
         mailed = await mailVisitor(d, c, booking, 'moved', manageUrl(d, token));
         break;
       }

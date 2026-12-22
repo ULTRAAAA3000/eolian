@@ -112,7 +112,8 @@ export function renderVisitorEmail(kind: CustomerKind, v: VisitFacts, url: strin
   return { subject, html, text };
 }
 
-export type OwnerKind = 'booked' | 'moved' | 'cancelled';
+/** The owner is told of new and cancelled bookings only; moves show in the dashboard. */
+export type OwnerKind = 'booked' | 'cancelled';
 
 export function renderOwnerEmail(
   kind: OwnerKind,
@@ -120,9 +121,7 @@ export function renderOwnerEmail(
   visitor: { name: string; email: string; phone: string; note: string },
   url: string,
 ): RenderedEmail {
-  const title = { booked: 'New booking', moved: 'Booking moved', cancelled: 'Booking cancelled' }[
-    kind
-  ];
+  const title = { booked: 'New booking', cancelled: 'Booking cancelled' }[kind];
   const subject = `${title} · ${v.business}`.slice(0, 120);
   const reason = 'You are getting this because you take bookings on your Eolian site.';
   const rows: [string, string][] = [

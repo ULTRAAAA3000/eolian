@@ -525,11 +525,23 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 ### 4.10 Eolian Slot: онлайн-запись
 
 Extensions → Eolian Slot → Install, затем услуги и часы, «Switch booking on» и блок на страницу.
-Письма с подтверждением уходят через тот же `RESEND_API_KEY` на Worker `eolian`. Чтобы за день до
-визита уходили **напоминания**, добавьте тот же ключ Secret-ом на Worker **`eolian-serve`**.
-Бесплатный Resend даёт 100 писем в день на всё, а одна запись стоит до 4 писем (около 20 записей
-в день на все сайты). Записи по умолчанию берут не больше 80 писем в день; на платном тарифе
-поднимите `SLOT_DAILY_EMAILS` на обоих Worker. Подробнее: `docs/slot.md`.
+Письма Slot уходят через **Cloudflare Email Sending** (привязка `EMAIL` уже объявлена в конфигах
+обоих Worker), Resend остаётся запасным. Что сделать один раз:
+
+1. Нужен тариф Workers Paid: на Free Cloudflare шлёт письма только на подтверждённые адреса.
+2. Cloudflare → **Compute → Email Service → Email Sending → Onboard Domain** → `eolian.app` → Done.
+   Cloudflare сам добавит записи на `cf-bounce.eolian.app` (MX, SPF, DKIM). Если записи `_dmarc` ещё
+   нет, добавит `v=DMARC1; p=reject;`. Если с `@eolian.app` пишет что-то ещё (не Resend и не
+   Cloudflare), замените на `p=none`, иначе эти письма будут отклоняться.
+3. Для запасного канала и напоминаний через него добавьте `RESEND_API_KEY` Secret-ом и на Worker
+   **`eolian-serve`**.
+4. Отправьте тестовую запись и проверьте, что письмо пришло (и не в спам).
+
+Лимиты: в Workers Paid 3000 писем в месяц, дальше $0.35 за 1000. Свою суточную квоту Cloudflare для
+новых аккаунтов держит небольшой и поднимает со временем (число не публикуется, смотрите Email
+Sending → Settings → Limits, там же можно запросить больше). Когда она кончается, до 80 писем в день
+уходит через Resend. Наш собственный потолок: `SLOT_DAILY_EMAILS`, по умолчанию 300, одинаковый на
+обоих Worker. Подробнее: `docs/slot.md`.
 
 ## 5. Все переменные и секреты в одном месте
 
@@ -571,7 +583,7 @@ Extensions → Eolian Slot → Install, затем услуги и часы, «S
 | ----------------- | -------- | --------- | ------------------------------------- |
 | `SITES_DOMAIN`    | Variable | нет       | По умолчанию `eolian.fyi` (в коде)    |
 | `LIVE_CHECK_MODE` | Variable | нет       | `http`: проверка по настоящему адресу |
-| `RESEND_API_KEY`  | Secret   | Slot      | напоминания о записи, см. 4.10        |
+| `RESEND_API_KEY`  | Secret   | нет       | запасной канал писем Slot, см. 4.10   |
 
 ### Worker `gladnod` и проект Vane (чужие репозитории)
 
