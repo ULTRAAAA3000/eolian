@@ -8,6 +8,7 @@ import {
   prepareSite,
   readArchive,
   runChecks,
+  type Builds,
   type Core,
   type Finding,
   type NeedsBuild,
@@ -35,13 +36,17 @@ export interface ImportInput {
   stripExternalScripts?: boolean;
   author?: 'agent' | 'user';
   fetchImpl?: typeof fetch;
+  /** When set, an unbuilt project of a signed-in owner is built in the cloud. */
+  builds?: Builds;
 }
 
 export interface Imported {
   site: Site;
   created: boolean;
-  /** The published version; null while the owner still has to approve it. */
+  /** The published version; null while the owner still has to approve it, or while it builds. */
   version: number | null;
+  /** Id of the cloud build that will publish this upload. */
+  build?: string;
   /** Set with a null version: whether the owner should be told now. */
   notify: boolean;
   /** Commit message of the upload. */
@@ -53,30 +58,72 @@ export interface Imported {
   warnings: Finding[];
 }
 
-async function prepare(input: ImportInput): Promise<{ prepared: PreparedSite; label: string }> {
+async function load(input: ImportInput) {
   const { source } = input;
-  let data: Uint8Array;
-  let label: string;
-  let subdir = input.subdir?.trim() || undefined;
-  if ('gitUrl' in source) {
-    const git = parseGitUrl(source.gitUrl);
-    data = await fetchRepository(git, input.fetchImpl);
-    label = git.repo;
-    subdir ??= git.subdir || undefined;
-  } else {
-    data = source.archive;
-    label = source.label;
-  }
-  const prepared = await prepareSite(await readArchive(data), {
-    subdir,
+  const subdir = input.subdir?.trim() || undefined;
+  if (!('gitUrl' in source)) return { data: source.archive, label: source.label, subdir };
+  const git = parseGitUrl(source.gitUrl);
+  const data = await fetchRepository(git, input.fetchImpl);
+  return { data, label: git.repo, subdir: subdir ?? (git.subdir || undefined) };
+}
+
+/** Queues the project for a cloud build, or returns null when that is not on offer. */
+async function queueBuild(
+  input: ImportInput,
+  upload: Awaited<ReturnType<typeof load>>,
+  framework: string | null,
+): Promise<Imported | null> {
+  const { core, builds } = input;
+  // Builds cost money, so they are for accounts only: a new site's owner, or this site's.
+  const accountId = input.site ? input.site.accountId : input.accountId;
+  if (!builds || !accountId || !(await builds.available())) return null;
+  const site =
+    input.site ??
+    (await core.createSite({
+      name: input.name?.trim().slice(0, 80) || upload.label.replace(/\.(zip|tar|gz|tgz)$/i, ''),
+      accountId,
+    }));
+  const message = `${IMPORT_PREFIX}${upload.label}`.slice(0, 200);
+  const job = await builds.enqueue({
+    accountId,
+    siteId: site.id,
+    archive: upload.data,
+    message,
+    author: input.author ?? 'user',
+    subdir: upload.subdir,
     stripExternalScripts: input.stripExternalScripts,
   });
-  return { prepared, label };
+  return {
+    site,
+    created: !input.site,
+    version: null,
+    build: job.id,
+    notify: false,
+    message,
+    files: 0,
+    framework,
+    notes: [],
+    skipped: [],
+    warnings: [],
+  };
 }
 
 export async function importWebsite(input: ImportInput): Promise<Imported> {
   const { core } = input;
-  const { prepared, label } = await prepare(input);
+  const upload = await load(input);
+  const { label } = upload;
+  let prepared: PreparedSite;
+  try {
+    prepared = await prepareSite(await readArchive(upload.data), {
+      subdir: upload.subdir,
+      stripExternalScripts: input.stripExternalScripts,
+    });
+  } catch (e) {
+    if (!(e instanceof NeedsBuildError)) throw e;
+    const queued = await queueBuild(input, upload, e.build.framework);
+    if (queued) return queued;
+    throw e;
+  }
 
   let site = input.site;
   let created = false;

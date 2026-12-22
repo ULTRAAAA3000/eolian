@@ -4,6 +4,7 @@ import {
   CoreError,
   callTool,
   toolList,
+  type Builds,
   type Core,
   type Site,
   type ToolContext,
@@ -99,6 +100,19 @@ const UPLOAD_KEY = {
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
 
+const BUILD_STATUS = {
+  name: 'build_status',
+  title: 'Cloud build status',
+  description:
+    'How the latest cloud build of a site went. import_site starts one for a source project of a site that has an owner.',
+  inputSchema: {
+    type: 'object',
+    properties: { site: { type: 'string', description: 'Site id or slug.' } },
+    additionalProperties: false,
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+};
+
 const UPLOAD_KEY_TTL_MS = 60 * 60 * 1000;
 
 const TOKEN_PROP = {
@@ -120,6 +134,8 @@ export const SCREENSHOT_POLICY: RateLimitPolicy = {
 
 export interface CmsMcpDeps {
   core: Core;
+  /** Cloud build queue; without it unbuilt projects are only explained. */
+  builds?: Builds;
   /** Public origin of the site, e.g. https://eolian.app */
   origin: string;
   /** Origin of the account area; claim links point there. Default: origin. */
@@ -156,7 +172,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     return compare(deps.browser!, urls, device);
   }
 
-  const anonymousTools = [...toolList(), IMPORT_SITE, UPLOAD_KEY].map((t) => {
+  const anonymousTools = [...toolList(), IMPORT_SITE, UPLOAD_KEY, BUILD_STATUS].map((t) => {
     if (t.name === 'site_create') return t;
     const schema = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return {
@@ -171,7 +187,13 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
   // A signed-in agent works on the account's sites: no site tokens and nothing to claim, except
   // that it can bring in a site published earlier without an account.
   const tools = deps.accountMode
-    ? [...toolList().filter((t) => t.name !== 'site_claim_link'), SITE_ADD, IMPORT_SITE, UPLOAD_KEY]
+    ? [
+        ...toolList().filter((t) => t.name !== 'site_claim_link'),
+        SITE_ADD,
+        IMPORT_SITE,
+        UPLOAD_KEY,
+        BUILD_STATUS,
+      ]
     : anonymousTools;
 
   return {
@@ -330,6 +352,23 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         : (site) => deps.core.issueSiteToken(site.id, 'anonymous publish'),
     };
     if (name === IMPORT_SITE.name) return importTool(ctx, args, access?.accountId, authed);
+    if (name === BUILD_STATUS.name) {
+      const site = await ctx.resolveSite(typeof args.site === 'string' ? args.site : undefined);
+      if ('error' in site) return fail(site.error);
+      const job = await deps.builds?.latestForSite(site.id);
+      if (!job) return fail('This site has had no cloud build.');
+      const message = {
+        queued: 'Waiting to be built. Ask again in a minute.',
+        running: 'Building. Ask again in a minute.',
+        done: `Built and published as version ${job.version}.\nLive: ${siteUrl(site)}`,
+        awaiting_approval: `Built, NOT PUBLISHED YET: the owner has to approve.\nGive the user this review link:\n${reviewUrl(deps, site)}`,
+        failed: `The build failed. ${job.error ?? ''}\n\n${job.log.slice(-3000)}`,
+      }[job.status];
+      return {
+        content: [{ type: 'text', text: message }],
+        structuredContent: { message, status: job.status, build: job.id },
+      };
+    }
     if (name === UPLOAD_KEY.name) {
       const site = await ctx.resolveSite(typeof args.site === 'string' ? args.site : undefined);
       if ('error' in site) return fail(site.error);
@@ -368,7 +407,19 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         stripExternalScripts: args.strip_external_scripts === true,
         author: 'agent',
         fetchImpl: deps.fetchImpl,
+        builds: deps.builds,
       });
+      if (r.build) {
+        const message = `This project has to be built first, so Eolian is building it in the cloud. It takes a few minutes: call build_status for "${r.site.slug}".`;
+        return {
+          content: [{ type: 'text', text: message }],
+          structuredContent: {
+            message,
+            status: 'building',
+            site: { id: r.site.id, slug: r.site.slug },
+          },
+        };
+      }
       const url = siteUrl(r.site);
       const fresh = r.created && !accountId;
       const siteToken = fresh ? await deps.core.issueSiteToken(r.site.id, 'import') : undefined;

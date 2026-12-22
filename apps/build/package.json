@@ -1,0 +1,26 @@
+{
+  "name": "@eolian/build",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Builds uploaded source projects in a Cloudflare Container and publishes the result.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "bundle": "vite build",
+    "dev": "vite dev"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "^0.3.7",
+    "@eolian/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.0",
+    "@types/node": "^22.10.0",
+    "cf": "^1.2.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.3.0",
+    "vitest": "^3.2.0"
+  }
+}

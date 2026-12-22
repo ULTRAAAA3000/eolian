@@ -108,6 +108,9 @@ if (Astro.request.method === 'POST' && cms) {
   }
 }
 
+// Cloud builds are for accounts: tell someone with an unbuilt project where to go.
+const canBuild = !!problem?.build && !!(await cms?.builds.available());
+
 const field =
   'mt-2 w-full min-w-0 border border-rule bg-white px-3 py-3 text-base text-ink placeholder:text-ink-soft/60';
 ---
@@ -222,9 +225,17 @@ const field =
             )}
             {problem.build && (
               <div class="mt-4 grid gap-4">
+                {canBuild && (
+                  <p>
+                    <a href={`${cms?.dashOrigin}/dashboard`} class="underline">
+                      Sign in and upload it in your dashboard
+                    </a>
+                    : Eolian builds it for you.
+                  </p>
+                )}
                 <p>
-                  Eolian does not run builds yet. Let your agent build and upload it (next card), or
-                  let GitHub do it on every push:
+                  Without an account, let your agent build and upload it (next card), or let GitHub
+                  do it on every push:
                 </p>
                 <form method="post">
                   <input type="hidden" name="action" value="setup-github" />
