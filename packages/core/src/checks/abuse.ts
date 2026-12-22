@@ -6,6 +6,8 @@
  * phisher what to avoid) and only puts the site into the owner's moderation queue.
  */
 
+import { decodeEntities } from '../html';
+
 export interface AbuseContext {
   /** Unclaimed sites have no accountable owner, so they may not ask for passwords or cards. */
   anonymous?: boolean;
@@ -24,6 +26,7 @@ export type AbuseCode =
   | 'pressure_text'
   | 'external_form'
   | 'external_redirect'
+  | 'external_frame'
   | 'obfuscated_script';
 
 export interface AbuseSignal {
@@ -124,7 +127,7 @@ const attr = (tag: string, name: string): string => {
   const m = new RegExp(`(?<![\\w-])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(
     tag,
   );
-  return m ? (m[1] ?? m[2] ?? m[3] ?? '') : '';
+  return m ? readable(m[1] ?? m[2] ?? m[3] ?? '') : '';
 };
 
 const fieldTags = (html: string) => html.match(/<(?:input|textarea)\b[^>]*>/gi) ?? [];
@@ -137,7 +140,9 @@ function classifyField(tag: string): 'password' | 'card' | 'wallet' | null {
   if (['hidden', 'submit', 'button', 'checkbox', 'radio', 'search'].includes(type)) return null;
   const label = fieldLabel(tag);
   if (WALLET_WORDS.test(label)) return 'wallet';
-  if (type === 'password') return 'password';
+  if (type === 'password' || PASSWORD_AUTOCOMPLETE.test(label) || PASSWORD_NAME.test(label)) {
+    return 'password';
+  }
   if (CARD_AUTOCOMPLETE.test(label) || CARD_NAME.test(label)) return 'card';
   return null;
 }
@@ -155,9 +160,17 @@ const hostOf = (url: string): string => {
   }
 };
 
+/** Where a page says who it is: title, main headings, and the alternative text of pictures. */
 const headings = (html: string) =>
-  [...html.matchAll(/<(title|h1|h2)\b[^>]*>([^<]*(?:<(?!\/\1>)[^<]*)*)<\/\1>/gi)]
-    .map((m) => m[2]!.replace(/<[^>]*>/g, ' ').slice(0, 300))
+  [
+    ...[...html.matchAll(/<(title|h1|h2)\b[^>]*>([^<]*(?:<(?!\/\1>)[^<]*)*)<\/\1>/gi)].map((m) =>
+      // Tags inside a word ("Pay<span>Pal</span>") do not split it for a reader.
+      readable(
+        m[2]!.replace(/<\/?(?:span|b|i|em|strong|font)\b[^>]*>/gi, '').replace(/<[^>]*>/g, ' '),
+      ).slice(0, 300),
+    ),
+    ...(html.match(/<img\b[^>]*>/gi) ?? []).map((tag) => attr(tag, 'alt').slice(0, 100)),
+  ]
     .join(' \n ')
     .replace(SOCIAL_BUTTON, ' ');
 
@@ -165,6 +178,65 @@ const OBFUSCATED =
   /eval\s*\(\s*(?:atob|unescape)\s*\(|document\.write\s*\(\s*(?:atob|unescape)\s*\(|String\.fromCharCode\s*\((?:\s*\d+\s*,){40,}/;
 const SCRIPT_PASSWORD = /\btype\s*[:=]\s*\\?["'`]password\\?["'`]/i;
 const TEXT_PATH = /\.(?:html?|m?js|svg)$/i;
+
+/** Letters of other alphabets that look like Latin ones: "pаypal" with a Cyrillic "а". */
+const LOOKALIKES: Record<string, string> = {
+  а: 'a',
+  в: 'b',
+  е: 'e',
+  ѕ: 's',
+  і: 'i',
+  ј: 'j',
+  к: 'k',
+  м: 'm',
+  н: 'h',
+  о: 'o',
+  р: 'p',
+  с: 'c',
+  т: 't',
+  у: 'y',
+  х: 'x',
+  ԁ: 'd',
+  ɡ: 'g',
+  ӏ: 'l',
+  α: 'a',
+  ο: 'o',
+  ρ: 'p',
+  ν: 'v',
+  ι: 'i',
+  κ: 'k',
+  ı: 'i',
+};
+
+/** The words a reader sees: entities decoded, invisible characters gone, odd widths folded. */
+const readable = (s: string): string =>
+  decodeEntities(s)
+    .normalize('NFKC')
+    .replace(/[\u00ad\u180e\u200b-\u200f\u2060-\u2064\ufeff]/g, '');
+
+const latinised = (s: string): string =>
+  s.toLowerCase().replace(/[^\x20-\x7e]/g, (c) => LOOKALIKES[c] ?? c);
+
+/** A brand name as written, or as it looks when other alphabets stand in for Latin letters. */
+const brandIn = (s: string): string | undefined =>
+  (brandRe.exec(s) ?? brandRe.exec(latinised(s)))?.[1];
+
+/** A text field that hides what is typed is a password field under another name. */
+const MASKED_BY_CSS = /-(?:webkit|moz)-text-security\s*:\s*(?:disc|circle|square)/i;
+const PASSWORD_AUTOCOMPLETE = /\b(?:current-password|new-password|one-time-code)\b/i;
+const PASSWORD_NAME = /(?<![a-z])(?:password|passwd|pwd|passcode|heslo)(?![a-z])|пароль/i;
+
+/** An iframe that fills the screen shows another site as if it were this one. */
+const fullPageFrame = (markup: string): string | null => {
+  for (const m of markup.matchAll(/<iframe\b[^>]*>/gi)) {
+    const src = attr(m[0], 'src');
+    if (!isExternal(src)) continue;
+    const size = `${attr(m[0], 'style')};width:${attr(m[0], 'width')};height:${attr(m[0], 'height')}`;
+    if (/width\s*:\s*100(?:%|vw)/i.test(size) && /height\s*:\s*100(?:%|d?vh)/i.test(size))
+      return src;
+  }
+  return null;
+};
 
 const decoder = new TextDecoder('utf-8', { fatal: false });
 
@@ -206,7 +278,8 @@ export async function analyzeAbuse(
 
     const markup = text.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
     const kinds = new Set(fieldTags(markup).map(classifyField));
-    const visible = markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+    if (MASKED_BY_CSS.test(text) && /<input\b/i.test(markup)) kinds.add('password');
+    const visible = readable(markup.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
 
     if (
       kinds.has('wallet') ||
@@ -276,7 +349,17 @@ export async function analyzeAbuse(
       }
     }
 
-    const brand = brandRe.exec(headings(markup))?.[1];
+    const framed = fullPageFrame(markup);
+    if (framed) {
+      add({
+        code: 'external_frame',
+        path,
+        detail: `The page is a full-screen frame of ${hostOf(framed)}.`,
+        weight: ctx.anonymous ? 40 : 20,
+      });
+    }
+
+    const brand = brandIn(headings(markup));
     if (brand) {
       brandSeen ??= brand.toLowerCase();
       add({ code: 'brand_heading', path, detail: `Title or heading names ${brand}.`, weight: 15 });
@@ -297,12 +380,13 @@ export async function analyzeAbuse(
       true,
     );
   }
-  const addressBrand = brandRe.exec((ctx.slug ?? '').replace(/-/g, ' '))?.[1];
+  const addressBrand = brandIn((ctx.slug ?? '').replace(/-/g, ' '));
   if (addressBrand) {
     add({
       code: 'brand_address',
       detail: `The site address contains ${addressBrand}.`,
-      weight: 30,
+      // Nobody answers for an unclaimed site, so a brand in its address alone is worth a look.
+      weight: ctx.anonymous ? REVIEW_SCORE : 30,
     });
   }
 

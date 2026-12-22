@@ -1,0 +1,5 @@
+Contact: https://eolian.app/report
+Contact: mailto:hello@eolian.app
+Expires: 2027-12-01T00:00:00Z
+Preferred-Languages: en, cs, ru
+Canonical: https://eolian.app/.well-known/security.txt

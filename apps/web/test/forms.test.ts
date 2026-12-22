@@ -276,3 +276,21 @@ describe('spam and the monthly allowance', () => {
     expect(real.usage).toMatchObject({ used: 1 });
   });
 });
+
+describe('security: secrets sent to a form', () => {
+  it('are refused and not stored', async () => {
+    const { site, deps, sent } = await world();
+    for (const body of [
+      { email: 'a@b.cz', password: 'hunter22' },
+      { message: '4242 4242 4242 4242' },
+      { 'seed phrase': 'one two three' },
+    ] as Record<string, string>[]) {
+      deps.store = new MemoryStore();
+      expect((await submit(site.slug, 'contact', body, {}, deps)).status).toBe(400);
+    }
+    expect(sent).toEqual([]);
+    deps.store = new MemoryStore();
+    const fine = { phone: '+420 777 123 456', message: 'Order 1234567812345678', password: '' };
+    expect((await submit(site.slug, 'contact', fine, {}, deps)).status).toBe(200);
+  });
+});

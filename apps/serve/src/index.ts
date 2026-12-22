@@ -102,6 +102,12 @@ export async function handleFetch(
   const core = coreOf(env);
   const slug = slugFromHost(url.host, sitesDomainOf(env.SITES_DOMAIN));
   const toHttps = () => Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
+  const sitesDomain = sitesDomainOf(env.SITES_DOMAIN);
+  const mainSite = (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '');
+  // The bare sites domain holds no site: whoever types it is looking for Eolian.
+  if (url.hostname === sitesDomain || url.hostname === `www.${sitesDomain}`) {
+    return Response.redirect(`${mainSite}${url.pathname === '/report' ? '/report' : '/'}`, 302);
+  }
   if (slug && url.protocol === 'http:') return toHttps();
   // preview--<token>.<sites domain>: the open draft. Never cached, so publishing ends it at once.
   if (slug && isPreviewLabel(slug)) {
