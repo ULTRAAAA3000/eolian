@@ -1,5 +1,6 @@
 ---
 import Sheet from './Sheet.astro';
+import Icon from './Icon.astro';
 
 /**
  * "Say what you want changed". Eolian has no model of its own: the sentence opens in Claude, which
@@ -18,7 +19,7 @@ interface Props {
   agents: string[];
   placeholder?: string;
 }
-const { about, connector, agents, placeholder = 'Change the opening hours to 9–18' } = Astro.props;
+const { about, connector, agents, placeholder = 'change anything…' } = Astro.props;
 const claude = agents.some((a) => /claude/i.test(a));
 ---
 
@@ -32,18 +33,18 @@ const claude = agents.some((a) => /claude/i.test(a));
   <label class="sr-only" for="ask-text">
     Ask your agent
   </label>
-  <input id="ask-text" name="ask" autocomplete="off" placeholder={`Ask: ${placeholder}`} />
-  <button type="submit" class="btn btn-blue">
-    Ask Claude
-  </button>
-  <button type="button" class="btn" data-ask-copy>
+  <input id="ask-text" name="ask" autocomplete="off" placeholder={`Ask Claude to ${placeholder}`} />
+  <button type="button" class="ask-copy" data-ask-copy>
     Copy
   </button>
+  <button type="submit" class="ask-send" aria-label="Ask Claude">
+    <Icon name="send" />
+  </button>
   {!claude && (
-    <p class="basis-full px-1 text-xs text-ink-soft">
-      Claude is not signed in to your Eolian account yet, so it cannot edit this site.{' '}
+    <p class="ask-note">
+      Claude is not connected yet.{' '}
       <button type="button" class="linkbtn" data-sheet="connect-claude">
-        Connect it first
+        Connect it
       </button>
     </p>
   )}

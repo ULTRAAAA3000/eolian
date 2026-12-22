@@ -5,14 +5,16 @@ import type { Core, Site } from '@eolian/core';
 interface Props {
   core: Core;
   site: Site;
+  /** Only when an agent is waiting; the page shows the plain draft elsewhere. */
+  waitingOnly?: boolean;
 }
-const { core, site } = Astro.props;
+const { core, site, waitingOnly } = Astro.props;
 const draft = await core.draftStatus(site.id);
 const request = draft.exists ? await core.publishRequest(site.id) : null;
 const waiting = request?.status === 'pending';
 ---
 
-{draft.exists && (
+{draft.exists && (waiting || !waitingOnly) && (
   <div
     class:list={[
       'studio-note flex flex-wrap items-center gap-x-4 gap-y-2 border px-4 py-2.5',

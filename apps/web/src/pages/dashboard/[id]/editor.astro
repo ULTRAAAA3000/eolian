@@ -5,6 +5,7 @@ import { CoreError, isPagePath, isTemplatePath, pageUrl } from '@eolian/core';
 import { getCms } from '../../../lib/cms/runtime';
 import { editorDocument } from '../../../lib/cms/editor-frame';
 import { savePage } from '../../../lib/cms/editor-save';
+import Icon from '../../../components/app/Icon.astro';
 import TouchLayer from '../../../components/app/TouchLayer.astro';
 import { touchAsk, touchSave } from '../../../lib/touch/actions';
 import { touchDocument } from '../../../lib/touch/frame';
@@ -120,11 +121,12 @@ const changed = draft.changes.length;
   signedIn
   tab="sites"
   bare
+  focus
 >
   <div class="studio editor" data-editor data-path={path} data-hash={page.hash} data-action={here}>
     <div class="studio-bar">
-      <a href={`/dashboard/${site.id}`} class="btn btn-sm">
-        ← {site.name}
+      <a href={`/dashboard/${site.id}`} class="round" aria-label={`Back to ${site.name}`}>
+        <Icon name="back" />
       </a>
       <label class="min-w-0 flex-1 basis-40">
         <span class="sr-only">Page</span>
@@ -138,17 +140,20 @@ const changed = draft.changes.length;
         </select>
       </label>
       <button type="button" class="btn btn-sm" data-sheet="new-page">
-        New page
+        New<span class="wide-only"> page</span>
       </button>
       <button type="button" class="btn btn-sm" data-sheet="page">
-        Page settings
+        <span class="wide-only">Page </span>
+        <span class="capitalize">settings</span>
       </button>
-      <div class="seg" role="group" aria-label="What you are changing">
+      <div class="seg modes" role="group" aria-label="What you are changing">
         <button type="button" data-mode="text" aria-pressed="true">
           Text
         </button>
         <button type="button" data-mode="design" aria-pressed="false">
-          Design
+          <span>
+            Design <em>Touch</em>
+          </span>
         </button>
       </div>
       <div class="seg device-switch" role="group" aria-label="Preview size">

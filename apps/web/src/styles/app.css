@@ -814,11 +814,6 @@ body:has(> .app) {
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(15 23 41 / 0.1);
 }
-.app .studio-main {
-  display: grid;
-  gap: 0.75rem;
-  min-width: 0;
-}
 .app .canvas {
   display: flex;
   min-width: 0;
@@ -845,69 +840,12 @@ body:has(> .app) {
   color: var(--color-ink-soft);
   text-align: center;
 }
-.app .ask {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.5rem;
-  border: 1px solid var(--color-rule);
-  border-radius: 16px;
-  background: var(--color-card);
-}
-.app .ask input {
-  width: auto;
-  min-width: 0;
-  flex: 1 1 14rem;
-}
-.app .dock {
-  display: grid;
-  gap: 0.75rem;
-  align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
-}
-.app .dock-card {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.75rem 0.875rem;
-  border: 1px solid var(--color-rule);
-  border-radius: 14px;
-  background: var(--color-card);
-  text-align: left;
-  cursor: pointer;
-}
-.app .dock-card:hover {
-  border-color: color-mix(in srgb, #00a6ff 50%, var(--color-rule));
-}
-.app .dock-title {
-  font-size: 0.75rem;
-  color: var(--color-ink-soft);
-}
-.app .dock-value {
-  display: -webkit-box;
-  overflow: hidden;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.app .dock-sub {
-  font-size: 0.75rem;
-  color: var(--color-ink-soft);
-}
 /* Tablet landscape and up: one screen, no page scroll, cards beside the site. */
 @media (min-width: 1000px) {
   .app .studio {
-    height: calc(100vh - 4.0625rem);
-    height: calc(100dvh - 4.0625rem);
+    height: 100vh;
+    height: 100dvh;
     min-height: 32rem;
-  }
-  .app .studio-main {
-    min-height: 0;
-    flex: 1;
-    grid-template-columns: minmax(0, 1fr) 15rem;
-    grid-template-rows: minmax(0, 1fr);
   }
   .app .canvas {
     min-height: 0;
@@ -917,11 +855,6 @@ body:has(> .app) {
     height: auto;
     min-height: 0;
     flex: 1;
-  }
-  .app .dock {
-    min-height: 0;
-    overflow-y: auto;
-    grid-template-columns: 1fr;
   }
 }
 
@@ -1142,23 +1075,6 @@ body:has(> .app) {
   text-decoration: none;
 }
 
-/* A short landscape screen (iPad): the cards beside the site keep to one line each. */
-@media (min-width: 1000px) and (max-height: 800px) {
-  .app .dock {
-    gap: 0.5rem;
-  }
-  .app .dock-card {
-    flex-shrink: 0;
-    padding: 0.25rem 0.75rem;
-  }
-  .app .dock-sub {
-    display: none;
-  }
-  .app .dock-value {
-    -webkit-line-clamp: 1;
-  }
-}
-
 .app .item-card {
   display: block;
   width: 100%;
@@ -1178,4 +1094,287 @@ body:has(> .app) {
   color: var(--color-ink-soft);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+/* The site screen: the site is the screen, one floating dock over it. */
+.app .stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 34rem;
+  padding: 0.625rem 1rem 1rem;
+}
+.app .stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.app .stage-title,
+.app .stage-actions {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+.app .stage-actions {
+  justify-content: flex-end;
+}
+.app .round {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.app .live-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-ink-soft);
+}
+.app .live-dot.on {
+  background: var(--color-ok);
+}
+.app .stage-open,
+.app .stage-publish {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  white-space: nowrap;
+}
+.app .stage-open {
+  color: #0071b3;
+}
+.app .stage-publish {
+  padding: 0 1.25rem;
+  border-radius: 3rem;
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+.app .stage-canvas {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.app .stage-canvas .canvas-screen,
+.app .stage-canvas .canvas-empty {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+  border-radius: 18px;
+  isolation: isolate;
+}
+.app .float-dock {
+  position: absolute;
+  bottom: 1.25rem;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4375rem;
+  border-radius: 3.75rem;
+  background: var(--color-card);
+  box-shadow:
+    0 0 0 1px var(--color-rule),
+    0 24px 50px -14px rgb(16 30 60 / 0.38);
+  transform: translateX(-50%);
+}
+.app .tool {
+  display: inline-flex;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border-radius: 3rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app .tool:hover {
+  background: var(--color-paper-deep);
+}
+.app .tool-touch {
+  background: rgb(0 166 255 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(0 113 179 / 0.45);
+  color: #005a8f;
+  font-weight: 600;
+}
+.app .tool-touch em {
+  font-family: 'Instrument Serif', serif;
+  font-size: 1.125rem;
+  font-weight: 400;
+}
+.app .count {
+  display: inline-grid;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  padding: 0 0.3125rem;
+  border-radius: 1rem;
+  background: #0071b3;
+  color: #fff;
+  font-size: 0.6875rem;
+}
+.app .ask {
+  position: relative;
+  display: flex;
+  width: 25rem;
+  min-width: 0;
+  flex: 0 1 25rem;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0.25rem;
+  padding: 0 0.25rem;
+  border-inline: 1px solid var(--color-rule);
+}
+.app .ask input:not([type='hidden']) {
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  padding: 0 0.5rem;
+  border: 0;
+  background: transparent;
+}
+.app .ask-copy {
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  color: var(--color-ink-soft);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.app .ask-send {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-card);
+  cursor: pointer;
+}
+.app .ask-note {
+  position: absolute;
+  bottom: calc(100% + 0.875rem);
+  left: 50%;
+  padding: 0.3125rem 0.875rem;
+  border-radius: 2rem;
+  background: var(--color-card);
+  box-shadow: 0 0 0 1px var(--color-rule);
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.app .sheet#site {
+  width: min(42rem, 100%);
+}
+.app .site-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  align-content: start;
+  gap: 1.5rem 2.25rem;
+}
+.app .site-groups h3 {
+  padding-bottom: 0.375rem;
+  color: #0071b3;
+  font-family: 'Instrument Serif', serif;
+  font-size: 1.5rem;
+  font-style: italic;
+  font-weight: 400;
+}
+.app .site-groups a,
+.app .site-groups button {
+  display: flex;
+  width: 100%;
+  min-height: 2.875rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--color-rule);
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+.app .site-groups small {
+  color: var(--color-ink-soft);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.app .site-groups small::after {
+  content: ' ›';
+}
+@media (max-width: 899px) {
+  .app .stage-bar .device-switch,
+  .app .stage-open {
+    display: none;
+  }
+  .app .float-dock {
+    right: 0.5rem;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+    max-width: none;
+    flex-wrap: wrap;
+    border-radius: 1.75rem;
+    transform: none;
+  }
+  .app .ask {
+    width: 100%;
+    flex: 1 0 100%;
+    order: -1;
+    margin: 0 0 0.375rem;
+    border: 0;
+    border-radius: 3rem;
+    background: var(--color-paper-deep);
+  }
+  .app .float-dock .tool {
+    flex: 1;
+    justify-content: center;
+    padding: 0 0.5rem;
+  }
+}
+
+/* The editor's two modes; design is Eolian Touch. */
+.app .modes em {
+  font-family: 'Instrument Serif', serif;
+  font-size: 1.125em;
+  font-weight: 400;
+}
+.app .modes button[data-mode='design'] {
+  color: #005a8f;
+  white-space: nowrap;
+}
+.app .modes button[data-mode='design'][aria-pressed='true'] {
+  background: #0071b3;
+  color: #fff;
+}
+:root[data-theme='dark'] .app .modes button[data-mode='design'][aria-pressed='false'],
+:root[data-theme='dark'] .app .tool-touch {
+  color: #7fcbff;
+}
+@media (max-width: 599px) {
+  .app .editor .studio-bar .btn-sm {
+    order: 1;
+  }
+  .app .editor .modes {
+    order: 1;
+    flex: none;
+    width: auto;
+    margin-left: auto;
+  }
+  .app .editor .wide-only {
+    display: none;
+  }
 }

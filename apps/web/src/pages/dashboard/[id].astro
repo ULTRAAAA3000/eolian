@@ -2,6 +2,7 @@
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import Icon from '../../components/app/Icon.astro';
 import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import BuildNote from '../../components/app/BuildNote.astro';
@@ -11,6 +12,7 @@ import {
   challengeRecord,
   CoreError,
   dohTxt,
+  isImagePath,
   needsApproval,
   LEGAL_FIELDS,
   LEGAL_PATHS,
@@ -223,6 +225,10 @@ const live = cms.sitesDomain
 const { commits } = await core.history(site.id, { limit: 30 });
 const tokens = (await core.listSiteTokens(site.id)).filter((t) => !t.revokedAt);
 const { submissions } = await core.listSubmissions(site.id, { limit: 20 });
+const changes = (await core.draftStatus(site.id)).changes.length;
+const pictures = draftFiles.filter(isImagePath).length;
+const dayAgo = Date.now() - 86_400_000;
+const recent = submissions.filter((m) => m.createdAt > dayAgo).length;
 const fmt = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', {
     dateStyle: 'medium',
@@ -231,43 +237,48 @@ const fmt = (ms: number) =>
   }) + ' UTC';
 ---
 
-<Dash title={site.name} eyebrow={account.email} heading={site.name} signedIn tab="sites" bare>
-  <div class="studio">
-    <div class="studio-bar">
-      <a href="/dashboard" class="btn btn-sm" aria-label="All sites">
-        ← Sites
-      </a>
-      <div class="min-w-0 flex-1 basis-40">
-        <h1 class="flex items-center gap-2 text-base font-semibold">
-          <span class="truncate">{site.name}</span>
-          <span class:list={['chip', site.liveCommitId && 'ok']}>
-            <span class="dot" aria-hidden="true" />
-            {site.liveCommitId ? 'Live' : 'Draft'}
-          </span>
-        </h1>
-        <p class="truncate text-xs text-ink-soft">{live.replace(/^https:\/\/|\/$/g, '')}</p>
+<Dash title={site.name} eyebrow={account.email} heading={site.name} signedIn tab="sites" bare focus>
+  <div class="stage">
+    <div class="stage-bar">
+      <div class="stage-title">
+        <a href="/dashboard" class="round" aria-label="All sites">
+          <Icon name="back" />
+        </a>
+        <div class="min-w-0">
+          <h1 class="truncate text-[1.1875rem] leading-tight">{site.name}</h1>
+          <p class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-ink-soft">
+            <span class:list={['live-dot', site.liveCommitId && 'on']} aria-hidden="true" />
+            <span class="truncate">
+              {site.liveCommitId ? live.replace(/^https:\/\/|\/$/g, '') : 'Not published yet'}
+            </span>
+          </p>
+        </div>
       </div>
       {site.liveCommitId && (
-        <Fragment>
-          <div class="seg device-switch" role="group" aria-label="Preview size">
-            <button type="button" data-device="1280" data-target="canvas" aria-pressed="true">
-              Desktop
-            </button>
-            <button type="button" data-device="834" data-target="canvas" aria-pressed="false">
-              Tablet
-            </button>
-            <button type="button" data-device="390" data-target="canvas" aria-pressed="false">
-              Phone
-            </button>
-          </div>
-          <a href={live} target="_blank" rel="noopener" class="btn btn-sm">
-            Open site
-          </a>
-          <a href={`${here}/editor`} class="btn btn-sm btn-blue">
-            Edit on the page
-          </a>
-        </Fragment>
+        <div class="seg device-switch" role="group" aria-label="Preview size">
+          <button type="button" data-device="1280" data-target="canvas" aria-pressed="true">
+            Desktop
+          </button>
+          <button type="button" data-device="834" data-target="canvas" aria-pressed="false">
+            Tablet
+          </button>
+          <button type="button" data-device="390" data-target="canvas" aria-pressed="false">
+            Phone
+          </button>
+        </div>
       )}
+      <div class="stage-actions">
+        {site.liveCommitId && (
+          <a href={live} target="_blank" rel="noopener" class="stage-open">
+            Open site ↗
+          </a>
+        )}
+        {changes > 0 && (
+          <a href={`${here}/review`} class="stage-publish">
+            Publish {changes} {changes === 1 ? 'change' : 'changes'}
+          </a>
+        )}
+      </div>
     </div>
     {notice && (
       <p role="status" class="studio-note border border-ok px-4 py-2.5 text-sm text-ok">
@@ -280,127 +291,147 @@ const fmt = (ms: number) =>
       </p>
     )}
 
-    <PublishNote core={core} site={site} />
+    <PublishNote core={core} site={site} waitingOnly />
     <BuildNote builds={cms.builds} site={site} />
 
-    <div class="studio-main">
-      <div id="canvas-wrap" class="canvas">
-        {site.liveCommitId ? (
-          <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
-            <iframe src={live} title={`Preview of ${site.name}`} sandbox="allow-scripts" />
-          </div>
-        ) : (
-          <div class="canvas-empty">
-            <h2 class="display">Nothing is published yet</h2>
-            <p>Tell your agent what this site should be, and ask it to publish.</p>
-          </div>
+    <div id="canvas-wrap" class="stage-canvas">
+      {site.liveCommitId ? (
+        <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
+          <iframe src={live} title={`Preview of ${site.name}`} sandbox="allow-scripts" />
+        </div>
+      ) : (
+        <div class="canvas-empty">
+          <h2 class="display">Nothing is published yet</h2>
+          <p>Tell your agent what this site should be, and ask it to publish.</p>
+        </div>
+      )}
+
+      <div class="float-dock">
+        {draftFiles.some((f) => f.endsWith('.html')) && (
+          <Fragment>
+            <a href={`${here}/editor?mode=text`} class="tool">
+              <Icon name="text" />
+              <span>Text</span>
+            </a>
+            <a href={`${here}/editor?mode=design`} class="tool tool-touch">
+              <Icon name="touch" />
+              <span>
+                Design <em>Touch</em>
+              </span>
+            </a>
+          </Fragment>
         )}
         <Ask
           about={`my site "${site.name}" (id ${site.id}, ${live})`}
           connector={`${origin}/mcp/account`}
           agents={agents}
+          placeholder="change anything…"
         />
+        <button type="button" class="tool tool-site" data-sheet="site">
+          <Icon name="list" />
+          <span>Site</span>
+          {recent > 0 && (
+            <span class="count" title={`${recent} new messages in the last day`}>
+              {recent}
+            </span>
+          )}
+        </button>
       </div>
+    </div>
+  </div>
 
-      <div class="dock">
-        <button type="button" class="dock-card" data-sheet="visitors">
-          <span class="dock-title">Visitors</span>
-          <span class="dock-value">
-            {week === 0 ? 'None yet' : `${week.toLocaleString('en-GB')} this week`}
-          </span>
-          <span class="dock-sub">Counted without cookies</span>
-        </button>
-        <button type="button" class="dock-card" data-sheet="versions">
-          <span class="dock-title">History</span>
-          <span class="dock-value">{commits[0] ? commits[0].message : 'No versions yet'}</span>
-          <span class="dock-sub">
-            {commits[0]
-              ? `#${commits[0].seq} · ${fmt(commits[0].createdAt)}`
-              : 'Every publish can be undone'}
-          </span>
-        </button>
-        <a class="dock-card" href={`${here}/messages`}>
-          <span class="dock-title">Messages</span>
-          <span class="dock-value">
-            {submissions.length === 0 ? 'Nothing yet' : `${submissions.length} from visitors`}
-          </span>
-          <span class="dock-sub">
-            {submissions[0] ? `Latest ${fmt(submissions[0].createdAt)}` : 'From contact forms'}
-          </span>
+  <Sheet id="site" title="Your site">
+    <div class="site-groups">
+      <section>
+        <h3>Content</h3>
+        <a href={`${here}/content`}>
+          <span>Blog and lists</span>
+          <small>Posts, menu, products</small>
         </a>
-        <a class="dock-card" href={`${here}/content`}>
-          <span class="dock-title">Blog and lists</span>
-          <span class="dock-value">Posts, menu, products</span>
-          <span class="dock-sub">Write and change</span>
+        <a href={`${here}/pictures`}>
+          <span>Pictures</span>
+          <small>{pictures || 'None yet'}</small>
         </a>
-        <button type="button" class="dock-card" data-sheet="languages">
-          <span class="dock-title">Languages</span>
-          <span class="dock-value">
+        <button type="button" data-sheet="languages">
+          <span>Languages</span>
+          <small>
             {translations.languages.length === 0
-              ? 'One language'
-              : `${translations.languages.length + 1} languages`}
-          </span>
-          <span class="dock-sub">
-            {translations.languages.length === 0
-              ? 'Add another'
+              ? 'One'
               : untranslated > 0
                 ? `${untranslated} pages to update`
-                : 'All translated'}
-          </span>
+                : `${translations.languages.length + 1}`}
+          </small>
         </button>
-        <button type="button" class="dock-card" data-sheet="domain">
-          <span class="dock-title">Domain</span>
-          <span class="dock-value">{domains[0]?.hostname ?? 'Eolian address'}</span>
-          <span class="dock-sub">
-            {domains[0]
-              ? domains[0].verifiedAt === null && domains[0].status === 'pending'
-                ? 'unverified'
-                : domains[0].status
-              : 'Add your own'}
-          </span>
-        </button>
-        <button type="button" class="dock-card" data-sheet="agent">
-          <span class="dock-title">Agent access</span>
-          <span class="dock-value">
-            {tokens.length === 0
-              ? 'Account agents only'
-              : `${tokens.length} ${tokens.length === 1 ? 'token' : 'tokens'}`}
-          </span>
-          <span class="dock-sub">
-            {needsApproval(site) ? 'Publishing needs your OK' : 'Agents publish on their own'}
-          </span>
-        </button>
-        <button type="button" class="dock-card" data-sheet="legal">
-          <span class="dock-title">Legal pages</span>
-          <span class="dock-value">
+        <button type="button" data-sheet="legal">
+          <span>Legal pages</span>
+          <small>
             {legalPages.length === 0
-              ? 'Not made yet'
+              ? 'Not made'
               : legalPages.some((p) => p.todo)
                 ? 'Details missing'
                 : legalPages.some((p) => p.draftNotice)
                   ? 'Drafts to check'
                   : 'Checked'}
-          </span>
-          <span class="dock-sub">Privacy, cookies, imprint</span>
+          </small>
         </button>
-        <a class="dock-card" href={`${here}/pictures`}>
-          <span class="dock-title">Pictures</span>
-          <span class="dock-value">Library</span>
-          <span class="dock-sub">Add, reuse, clean up</span>
+      </section>
+      <section>
+        <h3>Visitors</h3>
+        <a href={`${here}/messages`}>
+          <span>Messages</span>
+          <small>
+            {submissions.length === 0
+              ? 'Nothing yet'
+              : submissions.length === 20
+                ? '20+'
+                : submissions.length}
+          </small>
         </a>
-        <a class="dock-card" href={`${here}/search`}>
-          <span class="dock-title">Search and AI</span>
-          <span class="dock-value">How you are found</span>
-          <span class="dock-sub">Description, hours, AI access</span>
-        </a>
-        <button type="button" class="dock-card" data-sheet="files">
-          <span class="dock-title">Files and export</span>
-          <span class="dock-value">The site is yours</span>
-          <span class="dock-sub">Download, import or delete</span>
+        <button type="button" data-sheet="visitors">
+          <span>Visits</span>
+          <small>{week === 0 ? 'None yet' : `${week.toLocaleString('en-GB')} this week`}</small>
         </button>
-      </div>
+      </section>
+      <section>
+        <h3>Being found</h3>
+        <a href={`${here}/search`}>
+          <span>Search and AI</span>
+          <small>Description, hours</small>
+        </a>
+        <button type="button" data-sheet="domain">
+          <span>Domain</span>
+          <small>
+            {domains[0]
+              ? domains[0].status === 'pending'
+                ? `${domains[0].hostname} (waiting)`
+                : domains[0].hostname
+              : 'Eolian address'}
+          </small>
+        </button>
+      </section>
+      <section>
+        <h3>Yours</h3>
+        <button type="button" data-sheet="versions">
+          <span>History</span>
+          <small>{commits[0] ? `Version ${commits[0].seq}` : 'Nothing yet'}</small>
+        </button>
+        <button type="button" data-sheet="agent">
+          <span>Agent access</span>
+          <small>
+            {needsApproval(site)
+              ? 'Asks before publishing'
+              : tokens.length === 0
+                ? 'Account agents'
+                : `${tokens.length} ${tokens.length === 1 ? 'token' : 'tokens'}`}
+          </small>
+        </button>
+        <button type="button" data-sheet="files">
+          <span>Files and export</span>
+          <small />
+        </button>
+      </section>
     </div>
-  </div>
+  </Sheet>
 
   <LegalSheet
     here={here}
