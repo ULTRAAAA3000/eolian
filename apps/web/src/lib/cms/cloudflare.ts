@@ -74,12 +74,24 @@ async function call<T>(cfg: SaasConfig, method: string, path: string, body?: unk
   return json.result as T;
 }
 
+/** Creates the hostname, or takes over the one the zone already has under this name. */
 export async function createHostname(cfg: SaasConfig, hostname: string): Promise<HostnameState> {
-  const r = await call<CfHostname>(cfg, 'POST', '/custom_hostnames', {
-    hostname,
-    ssl: { method: 'http', type: 'dv', settings: { min_tls_version: '1.2' } },
-  });
-  return stateOf(r, cfg);
+  try {
+    const r = await call<CfHostname>(cfg, 'POST', '/custom_hostnames', {
+      hostname,
+      ssl: { method: 'http', type: 'dv', settings: { min_tls_version: '1.2' } },
+    });
+    return stateOf(r, cfg);
+  } catch (e) {
+    const found = await call<CfHostname[]>(
+      cfg,
+      'GET',
+      `/custom_hostnames?hostname=${encodeURIComponent(hostname)}`,
+    ).catch(() => []);
+    const existing = found.find((h) => h.hostname === hostname);
+    if (!existing) throw e;
+    return stateOf(existing, cfg);
+  }
 }
 
 export async function checkHostname(cfg: SaasConfig, id: string): Promise<HostnameState> {
