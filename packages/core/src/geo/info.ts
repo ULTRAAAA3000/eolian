@@ -1,4 +1,5 @@
 import { validateCollection, type Item } from '../collections';
+import { languagesOf, type Languages } from '../i18n';
 
 /**
  * Public facts about a site, read from site.json. Everything here ends up in llms.txt,
@@ -9,6 +10,7 @@ export interface SiteInfo {
   name: string;
   description: string;
   lang: string;
+  languages: Languages;
   currency: string;
   business: Record<string, unknown> | null;
   ai: {
@@ -39,6 +41,7 @@ export function readSiteInfo(siteJson: string | null, fallbackName: string): Sit
     name: str(o.name, 120) || fallbackName,
     description: str(o.description),
     lang: str(o.lang, 20),
+    languages: languagesOf(siteJson),
     currency: /^[A-Z]{3}$/.test(currency) ? currency : '',
     business: rec(o.business),
     ai: { search: flag(ai.search), training: flag(ai.training) },

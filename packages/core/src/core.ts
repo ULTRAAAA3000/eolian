@@ -6,12 +6,14 @@ import { createAdminOps } from './admin-ops';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
+import { languagesOf, localizePage, translationStatus } from './i18n';
 import {
   GENERATED_FILES,
   GEO_VERSION,
   MAX_CONVERT_BYTES,
   contentSignal,
   generatedFile,
+  pageUrl as absoluteUrl,
   injectJsonLd,
   pageJsonLd,
   pageMarkdown,
@@ -772,9 +774,10 @@ export function createCore(
             (e) =>
               e.path === 'site.json' ||
               e.path.startsWith('collections/') ||
-              (pages && /\.html?$/i.test(e.path)),
+              /\.html?$/i.test(e.path),
           )
-          .map((e) => `${e.path}:${e.hash}`)
+          // Without `pages`, only which pages exist matters: language links point at them.
+          .map((e) => (!pages && /\.html?$/i.test(e.path) ? e.path : `${e.path}:${e.hash}`))
           .join('|'),
     );
 
@@ -904,8 +907,18 @@ export function createCore(
               return raw;
             }
             let html = new TextDecoder().decode(raw);
-            const ld = opts.baseUrl ? await pageJsonLd(await source(), hit!.path, html) : '';
-            if (!ld && !scripts.length && !opts.reportUrl) return raw;
+            let ld = '';
+            let localized = html;
+            if (opts.baseUrl) {
+              const src = await source();
+              ld = await pageJsonLd(src, hit!.path, html);
+              const languages = languagesOf(await src.read('site.json'));
+              localized = localizePage(html, hit!.path, new Set(src.paths), languages, (p) =>
+                absoluteUrl(p, opts.baseUrl!),
+              );
+            }
+            if (!ld && localized === html && !scripts.length && !opts.reportUrl) return raw;
+            html = localized;
             if (ld) html = injectJsonLd(html, ld);
             if (scripts.length) html = injectHeadScripts(html, scripts);
             if (opts.reportUrl) html = injectReportBar(html, opts.reportUrl);
@@ -1036,6 +1049,13 @@ export function createCore(
     history,
     rollback,
     serve,
+    /** What is translated, behind or missing in the draft. */
+    translations: async (siteId: string) => {
+      const paths = (await listFiles(siteId, 'draft')).map((f) => f.path);
+      return translationStatus(paths, async (p) =>
+        new TextDecoder().decode(await readFile(siteId, p, 'draft')),
+      );
+    },
   };
 }
 

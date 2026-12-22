@@ -183,3 +183,18 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 4. **Cloudflare plan questions** from spec 6.5 (apex via NS delegation, TLS details in Workers).
 5. **Open-source split** (spec 18): the interfaces here are designed so `packages/core` can be open
    without the cloud adapters.
+
+## Several languages
+
+No new storage. `site.json` has `lang` (main) and `languages` (up to 10 others); a translation has
+the same file name in a folder named like its language (`de/about.html`). The owner's agent
+translates, so Eolian needs no model of its own.
+
+- `translation_status` lists missing and outdated pages and the public `glossary` from `site.json`.
+- A translated page carries `<meta name="eolian-source">`, a fingerprint of the original's words.
+  `draft_write` sets it on pages that are new or reworded, so later edits of the original show up.
+  Edits in the page editor never change it.
+- Served pages get hreflang links, a missing `lang` attribute and the links inside
+  `data-eol-languages`; `sitemap.xml` and `llms.txt` list the versions.
+- Check C-014 (warnings only): missing or outdated translations, links that leave the language.
+- Not covered yet: translated file names, templated blog pages, per-language 404 and form emails.

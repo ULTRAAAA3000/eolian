@@ -1,0 +1,100 @@
+---
+import { languageName, type TranslationStatus } from '@eolian/core';
+import Sheet from './Sheet.astro';
+
+/**
+ * The language versions of a site. The owner does not manage translations here: every button
+ * puts a request into the Ask box, and their agent does the work.
+ */
+interface Props {
+  status: TranslationStatus;
+  /** Live address of the site, ending with "/", or '' when nothing is published. */
+  live: string;
+}
+const { status, live } = Astro.props;
+const common = 'en de fr es it pt nl pl cs sk uk ru tr ar zh ja ko'.split(' ');
+const taken = new Set([status.main, ...status.languages.map((l) => l.lang)]);
+const offer = common
+  .filter((tag) => !taken.has(tag))
+  .map((tag) => ({ tag, name: languageName(tag, 'en') }));
+---
+
+<Sheet id="languages" title="Languages">
+  <p class="max-w-[60ch] text-ink-soft">
+    {languageName(status.main, 'en')} is the main language. Your agent translates, you review the
+    pages and publish.
+  </p>
+  {status.languages.length > 0 && (
+    <div class="card overflow-hidden">
+      <ul>
+        {status.languages.map((l) => {
+          const todo = l.missing.length + l.outdated.length;
+          return (
+            <li class="row">
+              <div class="min-w-0 flex-1 basis-40">
+                <p class="font-medium">{l.name}</p>
+                <p class="mt-1 text-xs text-ink-soft">
+                  {todo === 0
+                    ? `All ${l.current.length} pages translated`
+                    : [
+                        `${l.current.length} up to date`,
+                        l.outdated.length && `${l.outdated.length} behind the original`,
+                        l.missing.length && `${l.missing.length} not translated`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+              </div>
+              {live && (
+                <a class="btn" href={`${live}${l.lang}/`} target="_blank" rel="noopener">
+                  View
+                </a>
+              )}
+              {todo > 0 && (
+                <button
+                  type="button"
+                  class="btn btn-blue"
+                  data-ask-fill={`Bring the ${l.name} version up to date (translation_status shows what is missing or behind)`}
+                >
+                  Update
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  )}
+  <div class="flex flex-wrap items-end gap-3">
+    <label class="min-w-0 flex-1 basis-40">
+      <span class="eyebrow">Add a language</span>
+      <select id="add-language" class="mt-1.5">
+        {offer.map((o) => (
+          <option value={`${o.name} (${o.tag})`}>{o.name}</option>
+        ))}
+      </select>
+    </label>
+    <button type="button" class="btn btn-blue" data-ask-add-language>
+      Ask to translate
+    </button>
+  </div>
+</Sheet>
+
+<script>
+  const ask = (wish: string) => {
+    const form = document.querySelector<HTMLFormElement>('[data-ask]');
+    if (!form) return;
+    (form.elements.namedItem('ask') as HTMLInputElement).value = wish;
+    document.querySelector<HTMLDialogElement>('#languages')?.close();
+    form.requestSubmit();
+  };
+  for (const b of document.querySelectorAll<HTMLElement>('[data-ask-fill]')) {
+    b.addEventListener('click', () => ask(b.dataset.askFill!));
+  }
+  document.querySelector('[data-ask-add-language]')?.addEventListener('click', () => {
+    const { value: lang } = document.getElementById('add-language') as unknown as { value: string };
+    ask(
+      `Add ${lang} to this site: list it in site.json "languages", translate every page and add a language switcher that matches the design`,
+    );
+  });
+</script>

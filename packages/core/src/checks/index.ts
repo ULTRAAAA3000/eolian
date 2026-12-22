@@ -1,6 +1,7 @@
 import { isCollectionPath, validateCollection } from '../collections';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
+import { translationFindings } from './i18n';
 
 /** Publish checks (TZ section 8.2). Deterministic, no network, no AI. */
 
@@ -311,6 +312,8 @@ export async function runChecks(
       });
     }
   }
+
+  out.push(...(await translationFindings(files, resolveRef)));
 
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
   const { blockers } = await analyzeAbuse(files, abuse);
