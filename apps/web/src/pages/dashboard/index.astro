@@ -69,7 +69,7 @@ const address = (slug: string) =>
   cms?.sitesDomain ? `https://${slug}.${cms.sitesDomain}/` : `${deps.origin}/s/${slug}/`;
 const mcp = `${deps.origin}/mcp/account`;
 const short = (slug: string) => address(slug).replace(/^https:\/\/|\/$/g, '');
-const count = ['', 'One thing needs', 'Two things need', 'Three things need'];
+const count = ['', 'One thing', 'Two things', 'Three things'];
 // An editor needs a page to open.
 const editable =
   !!featured &&
@@ -172,12 +172,8 @@ const about = featured
               </Fragment>
             ) : (
               <Fragment>
-                <em>
-                  {needs.length < count.length
-                    ? count[needs.length]
-                    : `${needs.length} things need`}
-                </em>{' '}
-                you.
+                <em>{count[needs.length] ?? `${needs.length} things`}</em>{' '}
+                {needs.length === 1 ? 'needs' : 'need'} you.
               </Fragment>
             )}
           </h1>
