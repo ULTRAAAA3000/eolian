@@ -25,6 +25,7 @@ What you can do:
 
 - Publish static websites (HTML, CSS, JavaScript, images) with hosting included.
 - Keep menus, price lists and products as lists with typed fields, and add a blog with an RSS feed.
+- Keep a site in several languages and see what still needs translating.
 - Add contact forms; messages arrive by email and can be read by Claude.
 - See visitors and leads, counted without cookies.
 - Draft privacy, cookie and imprint pages from your company details.

@@ -66,6 +66,7 @@ export async function generatedFile(src: SiteSource, name: GeneratedFile): Promi
     return sitemapXml(
       pages.map((p) => p.path),
       src.baseUrl,
+      info.languages,
     );
   }
   const collections = [];

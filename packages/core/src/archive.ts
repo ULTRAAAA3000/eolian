@@ -85,7 +85,12 @@ function readStr(b: Uint8Array, off: number, len: number): string {
  * links/devices are ignored, a single top-level folder (GitHub-style archives) is stripped, and
  * ".git/" and other hidden entries are skipped instead of failing the whole import, as are files a site may not hold (files.ts).
  */
-export function readTar(data: Uint8Array, limits: TarLimits): ReadResult {
+export function readTar(
+  data: Uint8Array,
+  limits: TarLimits,
+  /** For callers that run safeFile themselves and want to report refusals their own way. */
+  { keepRefused = false }: { keepRefused?: boolean } = {},
+): ReadResult {
   const raw: { path: string; content: Uint8Array }[] = [];
   const skipped: ReadResult['skipped'] = [];
   let total = 0;
@@ -162,7 +167,7 @@ export function readTar(data: Uint8Array, limits: TarLimits): ReadResult {
       continue;
     }
     try {
-      safeFile(path, f.content);
+      if (!keepRefused) safeFile(path, f.content);
     } catch (e) {
       if (!(e instanceof CoreError)) throw e;
       skipped.push({ path, reason: e.message });

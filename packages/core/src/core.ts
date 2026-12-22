@@ -11,12 +11,14 @@ import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
 import { createForms } from './forms';
+import { languagesOf, localizePage, translationStatus } from './i18n';
 import {
   GENERATED_FILES,
   GEO_VERSION,
   MAX_CONVERT_BYTES,
   contentSignal,
   generatedFile,
+  pageUrl as absoluteUrl,
   injectJsonLd,
   pageJsonLd,
   pageMarkdown,
@@ -39,12 +41,15 @@ import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { validatePath, contentTypeOf } from './paths';
+import type { PreparedSite } from './import';
 import { transliterate } from './translit';
 import { createSocial } from './social';
 import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
 const MAX_OPS_PER_WRITE = 100;
+/** Commit messages of uploads start with this (apps/web/src/lib/import). */
+export const IMPORT_PREFIX = 'Imported ';
 const ANONYMOUS_TTL_MS = 48 * 60 * 60 * 1000;
 const MAX_MESSAGE = 200;
 const MAX_BRIEF = 20_000;
@@ -181,7 +186,7 @@ export function createCore(
   const TOKEN_PREFIX = 'eol_';
 
   /** Mint a token for a site. The raw value is returned once and never stored. */
-  async function issueSiteToken(siteId: string, label = ''): Promise<string> {
+  async function issueSiteToken(siteId: string, label = '', ttlMs?: number): Promise<string> {
     await getSite(siteId);
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
@@ -193,7 +198,7 @@ export function createCore(
         .replace(/=+$/, '');
     await db
       .prepare(
-        `INSERT INTO site_tokens (id, site_id, token_hash, label, created_at) VALUES (?,?,?,?,?)`,
+        `INSERT INTO site_tokens (id, site_id, token_hash, label, created_at, expires_at) VALUES (?,?,?,?,?,?)`,
       )
       .bind(
         rt.id('tok'),
@@ -201,6 +206,7 @@ export function createCore(
         await sha256Hex(new TextEncoder().encode(token)),
         label.slice(0, 80),
         rt.now(),
+        ttlMs ? rt.now() + ttlMs : null,
       )
       .run();
     return token;
@@ -214,9 +220,10 @@ export function createCore(
     const row = await db
       .prepare(
         `SELECT s.* FROM site_tokens t JOIN sites s ON s.id = t.site_id
-         WHERE t.token_hash = ? AND t.revoked_at IS NULL`,
+         WHERE t.token_hash = ? AND t.revoked_at IS NULL
+           AND (t.expires_at IS NULL OR t.expires_at > ?)`,
       )
-      .bind(hash)
+      .bind(hash, rt.now())
       .first<SiteRow>();
     if (!row || row.status === 'suspended') return null;
     // Anonymous sites stop working once expired (cleanup removes them later).
@@ -793,6 +800,8 @@ export function createCore(
     return last.includes('.') ? [p] : [p, `${p}.html`, `${p}/index.html`];
   }
 
+  const isPageAddress = (path: string) => !path.slice(path.lastIndexOf('/') + 1).includes('.');
+
   /** What the generators (llms.txt, JSON-LD, Markdown) need to read one version of a site. */
   function siteSource(
     siteId: string,
@@ -845,9 +854,10 @@ export function createCore(
             (e) =>
               e.path === 'site.json' ||
               e.path.startsWith('collections/') ||
-              (pages && /\.html?$/i.test(e.path)),
+              /\.html?$/i.test(e.path),
           )
-          .map((e) => `${e.path}:${e.hash}`)
+          // Without `pages`, only which pages exist matters: language links point at them.
+          .map((e) => (!pages && /\.html?$/i.test(e.path) ? e.path : `${e.path}:${e.hash}`))
           .join('|'),
     );
 
@@ -922,6 +932,10 @@ export function createCore(
         ? new TextEncoder().encode(await built.get(e.path)!.render())
         : readBlob(siteId, e.hash);
     if (!hit) hit = await findBuilt(cands);
+    // A single-page app draws its own pages. A missing script or image stays a 404.
+    if (!hit && isPageAddress(requestPath) && (await hasFallback(siteId, ref))) {
+      hit = (await lookup(siteId, ref, ['index.html'])).get('index.html');
+    }
 
     // "/about.md" is the Markdown form of "/about.html", unless the site has its own file.
     const first = cands[0];
@@ -1016,8 +1030,18 @@ export function createCore(
               return raw;
             }
             let html = new TextDecoder().decode(raw);
-            const ld = opts.baseUrl ? await pageJsonLd(await source(), hit!.path, html) : '';
-            if (!ld && !scripts.length && !opts.reportUrl) return raw;
+            let ld = '';
+            let localized = html;
+            if (opts.baseUrl) {
+              const src = await source();
+              ld = await pageJsonLd(src, hit!.path, html);
+              const languages = languagesOf(await src.read('site.json'));
+              localized = localizePage(html, hit!.path, new Set(src.paths), languages, (p) =>
+                absoluteUrl(p, opts.baseUrl!),
+              );
+            }
+            if (!ld && localized === html && !scripts.length && !opts.reportUrl) return raw;
+            html = localized;
             if (ld) html = injectJsonLd(html, ld);
             if (scripts.length) html = injectHeadScripts(html, scripts);
             if (opts.reportUrl) html = injectReportBar(html, opts.reportUrl);
@@ -1084,7 +1108,12 @@ export function createCore(
   async function importFiles(
     siteId: string,
     files: { path: string; content: Uint8Array }[],
-    input: { message: string; author?: Author },
+    input: {
+      message: string;
+      author?: Author;
+      /** Live files that stay when the upload does not bring its own version of them. */
+      keep?: (path: string) => boolean;
+    },
   ): Promise<{ commit: Commit; warnings: Finding[] }> {
     if (files.length === 0) throw new CoreError('invalid', 'The archive has no usable files.');
     if (files.length > limits.maxFiles)
@@ -1097,21 +1126,96 @@ export function createCore(
         'There is an open draft. Publish or discard it before importing.',
       );
     }
-    const keep = new Set(files.map((f) => f.path));
-    const ops: DraftOp[] = files.map((f) => ({ path: f.path, content: f.content }));
-    if (site.liveCommitId) {
-      for (const e of await listFiles(siteId, 'live')) {
-        if (!keep.has(e.path)) ops.push({ path: e.path, delete: true });
-      }
-    }
     try {
-      for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE) {
-        await writeDraft(siteId, ops.slice(i, i + MAX_OPS_PER_WRITE));
-      }
+      await stageFiles(site, files, input.keep);
       return await publish(siteId, input);
     } catch (e) {
       await discardDraft(siteId);
       throw e;
+    }
+  }
+
+  /** Writes the files into a fresh draft as the whole new content of the site. */
+  async function stageFiles(
+    site: Site,
+    files: { path: string; content: Uint8Array }[],
+    keepLive?: (path: string) => boolean,
+  ): Promise<void> {
+    const keep = new Set(files.map((f) => f.path));
+    const ops: DraftOp[] = files.map((f) => ({ path: f.path, content: f.content }));
+    if (site.liveCommitId) {
+      for (const e of await listFiles(site.id, 'live')) {
+        if (!keep.has(e.path) && !keepLive?.(e.path)) ops.push({ path: e.path, delete: true });
+      }
+    }
+    for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE) {
+      await writeDraft(site.id, ops.slice(i, i + MAX_OPS_PER_WRITE));
+    }
+  }
+
+  const madeHere = (path: string) => isCollectionPath(path) || isTemplatePath(path);
+
+  /**
+   * Publishes an uploaded site (see import.ts) over the current one. Files come from the upload,
+   * but what was made on Eolian and is not in it stays: collections, their templates and site.json.
+   *
+   * An agent's upload to a site that needs the owner's OK stops at the draft and asks for it:
+   * `commit` is then null and `notify` says whether the owner should be told.
+   */
+  async function importSite(
+    siteId: string,
+    prepared: PreparedSite,
+    input: { message: string; author?: Author },
+  ): Promise<{ commit: Commit | null; warnings: Finding[]; notify?: boolean }> {
+    let files = prepared.files;
+    const live = prepared.generatedSiteJson
+      ? (await lookup(siteId, 'live', ['site.json'])).get('site.json')
+      : undefined;
+    if (live) {
+      // A published site.json passed the checks, so it is a JSON object.
+      const json = JSON.parse(
+        new TextDecoder().decode(await readBlob(siteId, live.hash)),
+      ) as Record<string, unknown>;
+      if (prepared.spa) json.fallback = 'index.html';
+      else delete json.fallback;
+      const content = new TextEncoder().encode(`${JSON.stringify(json, null, 2)}\n`);
+      files = files.map((f) => (f.path === 'site.json' ? { path: f.path, content } : f));
+    }
+    const site = await getSite(siteId);
+    if ((input.author ?? 'agent') !== 'agent' || !needsApproval(site)) {
+      return importFiles(siteId, files, { ...input, keep: madeHere });
+    }
+    if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    if ((await draftStatus(siteId)).exists) {
+      // A newer upload replaces one the owner has not answered yet; other drafts are left alone.
+      const waiting = await approvals.publishRequest(siteId);
+      if (waiting?.status !== 'pending' || !waiting.message.startsWith(IMPORT_PREFIX)) {
+        throw new CoreError(
+          'conflict',
+          'There is an open draft. Publish or discard it before importing.',
+        );
+      }
+      await discardDraft(siteId);
+    }
+    try {
+      await stageFiles(site, files, madeHere);
+      const asked = await requestPublish(siteId, input);
+      return { commit: null, ...asked };
+    } catch (e) {
+      await discardDraft(siteId);
+      throw e;
+    }
+  }
+
+  /** True when site.json asks for index.html at unknown page addresses (single-page apps). */
+  async function hasFallback(siteId: string, ref: Ref): Promise<boolean> {
+    const e = (await lookup(siteId, ref, ['site.json'])).get('site.json');
+    if (!e || e.size > 100_000) return false;
+    try {
+      const json = JSON.parse(new TextDecoder().decode(await readBlob(siteId, e.hash)));
+      return (json as { fallback?: unknown } | null)?.fallback === 'index.html';
+    } catch {
+      return false;
     }
   }
 
@@ -1141,6 +1245,7 @@ export function createCore(
     moderation: createModeration(db, rt),
     exportSite,
     importFiles,
+    importSite,
     deleteAccount: (accountId: string) => deleteAccountData({ db, blobs }, accountId),
     deleteSite: (accountId: string, siteId: string) =>
       deleteOwnedSite({ db, blobs }, accountId, siteId),
@@ -1163,6 +1268,13 @@ export function createCore(
     history,
     rollback,
     serve,
+    /** What is translated, behind or missing in the draft. */
+    translations: async (siteId: string) => {
+      const paths = (await listFiles(siteId, 'draft')).map((f) => f.path);
+      return translationStatus(paths, async (p) =>
+        new TextDecoder().decode(await readFile(siteId, p, 'draft')),
+      );
+    },
   };
 }
 
