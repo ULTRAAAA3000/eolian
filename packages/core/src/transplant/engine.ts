@@ -8,7 +8,15 @@ import type { Core } from '../core';
 import { bareHost, canonicalPage, isPageLink, parseSiteUrl, placeFor, sameSite } from './address';
 import { rewriteCss } from './css';
 import { transformPage, type AssetKind, type FormInfo, type PageHooks } from './html';
-import { describe, discover, MAX_PAGES, pageAt, type Download, type ScanResult } from './scan';
+import {
+  describe,
+  discover,
+  MAX_PAGES,
+  pageAt,
+  pageText,
+  type Download,
+  type ScanResult,
+} from './scan';
 import { type Job, type JobAsset, type JobData, type JobPage } from './store';
 import { checkProof } from './verify';
 
@@ -22,6 +30,8 @@ export const MAX_COPY_BYTES = 40 * 1024 * 1024;
 const MAX_CSS_BYTES = 1024 * 1024;
 const MAX_IMPORT_DEPTH = 3;
 const ASSETS_PER_STEP = 6;
+const MAX_TRIES = 3;
+const MAX_FORM_NAMES = 30;
 const ASSET_DIR = 'moved-assets';
 
 export interface Rendered {
@@ -32,7 +42,15 @@ export interface Rendered {
 /** The page as a browser shows it. Throw `RenderBusy` when it should simply be tried later. */
 export type Render = (url: URL) => Promise<Rendered>;
 
-export class RenderBusy extends Error {}
+export class RenderBusy extends Error {
+  /** `free`: turned away before a browser was opened, so the try does not count. */
+  constructor(
+    message: string,
+    readonly free = false,
+  ) {
+    super(message);
+  }
+}
 
 export interface EngineDeps {
   core: Core;
@@ -56,7 +74,7 @@ const startPage = async (input: string, download: Download) => {
     );
   if (res.status !== 200 || !/html/i.test(res.contentType))
     throw new CoreError('invalid', 'No web page answers at that address.');
-  return { url: res.url, html: decoder.decode(res.bytes) };
+  return { url: res.url, html: pageText(res) };
 };
 
 export async function scanSite(input: string, download: Download): Promise<ScanResult> {
@@ -188,7 +206,11 @@ async function renderStep(job: Job, deps: EngineDeps): Promise<void> {
   const page = data.pages[i]!;
   const start = new URL(job.startUrl);
   const url = new URL(page.url);
+  // Counted before the browser opens: a page that kills the step must not be opened for ever.
+  page.tries = (page.tries ?? 0) + 1;
+  await deps.core.transplant.noteJob(job);
   try {
+    if (page.tries > MAX_TRIES) throw new CoreError('invalid', 'It did not finish loading.');
     const res = await deps.render(url);
     // A forwarding page could otherwise make us copy somebody else's site.
     if (!sameSite(res.finalUrl, start))
@@ -197,6 +219,8 @@ async function renderStep(job: Job, deps: EngineDeps): Promise<void> {
     const links: URL[] = [];
     const { facts } = transformPage(res.html, res.finalUrl, hooks(start, data, links));
     await deps.core.transplant.stage(job.id, `p${i}`, encoder.encode(res.html));
+    if (res.finalUrl.toString() !== page.url && res.finalUrl.toString().length <= 2000)
+      page.base = res.finalUrl.toString();
     page.status = 'copied';
     addPages(data, start, links);
     page.title = facts.title;
@@ -210,7 +234,10 @@ async function renderStep(job: Job, deps: EngineDeps): Promise<void> {
     if (facts.forms.some((f) => f.type === 'login' || f.type === 'payment'))
       page.notes.push('A sign-in or payment form was removed');
   } catch (e) {
-    if (e instanceof RenderBusy) throw e;
+    if (e instanceof RenderBusy) {
+      if (e.free) page.tries--;
+      throw e;
+    }
     page.status = 'failed';
     page.notes.push(e instanceof CoreError ? e.message : 'It could not be opened.');
     if (i === 0) {
@@ -303,6 +330,8 @@ async function assetStep(job: Job, deps: EngineDeps): Promise<void> {
         return url.toString();
       });
       a.kind = 'css';
+      if (res.url.toString() !== a.url && res.url.toString().length <= 2000)
+        a.base = res.url.toString();
     } else {
       try {
         ops.push({ path, content: safeFile(path, res.bytes) });
@@ -323,6 +352,7 @@ const formName = (data: JobData, address: string, info: FormInfo): string => {
   const key = info.fields.join(',');
   const same = data.forms.find((f) => f.fields.join(',') === key);
   if (same) return same.name;
+  if (data.forms.length >= MAX_FORM_NAMES) return data.forms.at(-1)!.name;
   const name = data.forms.length ? `contact-${data.forms.length + 1}` : 'contact';
   data.forms.push({ name, page: address, fields: info.fields });
   return name;
@@ -355,7 +385,7 @@ async function buildStep(job: Job, deps: EngineDeps): Promise<void> {
     if (a.status !== 'done' || extensionOf(a.path!) !== 'css') continue;
     const bytes = await deps.core.transplant.staged(job.id, `c${i}`);
     if (!bytes) continue;
-    const css = rewriteCss(decoder.decode(bytes), new URL(a.url), (url) => local(url));
+    const css = rewriteCss(decoder.decode(bytes), new URL(a.base ?? a.url), (url) => local(url));
     ops.push({ path: a.path!, content: encoder.encode(css) });
   }
   data.forms = [];
@@ -363,7 +393,7 @@ async function buildStep(job: Job, deps: EngineDeps): Promise<void> {
     if (page.status !== 'copied') continue;
     const bytes = await deps.core.transplant.staged(job.id, `p${i}`);
     if (!bytes) throw new Error(`staged page ${i} is missing`);
-    const { html } = transformPage(decoder.decode(bytes), new URL(page.url), {
+    const { html } = transformPage(decoder.decode(bytes), new URL(page.base ?? page.url), {
       asset: (url) => local(url),
       link: (url) => {
         if (sameSite(url, start)) {
@@ -425,7 +455,8 @@ export async function stepCopy(accountId: string, jobId: string, deps: EngineDep
       await discardSite(core, job);
       return job;
     }
-    // Keep what the step did not finish for the next call.
+    // Keep what the step did not finish for the next call, but not forget the tries.
+    for (const [i, p] of before.data.pages.entries()) p.tries = job.data.pages[i]?.tries;
     await core.transplant.saveJob(before);
     throw e;
   }

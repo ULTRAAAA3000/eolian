@@ -22,6 +22,10 @@ export interface JobPage {
   address: string;
   status: 'waiting' | 'copied' | 'failed';
   title?: string;
+  /** Where the browser ended up, when not at `url`: relative addresses count from there. */
+  base?: string;
+  /** Times it was opened. Browser time is paid for, so a page that never answers is given up. */
+  tries?: number;
   notes: string[];
 }
 export interface JobAsset {
@@ -31,6 +35,8 @@ export interface JobAsset {
   /** Path in the site. */
   path?: string;
   reason?: string;
+  /** Where a stylesheet really came from, when it was forwarded. */
+  base?: string;
   /** Stylesheets importing stylesheets are followed only so far. */
   depth: number;
 }
@@ -222,6 +228,16 @@ export function createTransplants(db: SqlDatabase, rt: Runtime, blobs: BlobStore
       .run();
   }
 
+  /** Writes down what a step is about to do, and keeps the lease. */
+  async function noteJob(job: Job): Promise<void> {
+    await db
+      .prepare(
+        `UPDATE transplant_jobs SET data = ? WHERE id = ? AND status IN ('rendering','assets','building')`,
+      )
+      .bind(JSON.stringify(job.data), job.id)
+      .run();
+  }
+
   async function endJob(job: Job, status: 'failed' | 'cancelled', error?: string): Promise<void> {
     job.status = status;
     if (error) job.data.error = error;
@@ -247,6 +263,7 @@ export function createTransplants(db: SqlDatabase, rt: Runtime, blobs: BlobStore
     listJobs,
     leaseJob,
     saveJob,
+    noteJob,
     endJob,
     purge,
     stage: (jobId: string, name: string, bytes: Uint8Array) =>

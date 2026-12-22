@@ -49,6 +49,20 @@ export interface Discovery {
 
 const decoder = new TextDecoder();
 
+/** Text of a page in the encoding it declares: many older sites are not UTF-8. */
+export function pageText(res: Pick<Downloaded, 'contentType' | 'bytes'>): string {
+  const named =
+    /charset\s*=\s*["']?([\w-]+)/i.exec(res.contentType)?.[1] ??
+    /<meta[^>]{0,200}charset\s*=\s*["']?([\w-]+)/i.exec(
+      decoder.decode(res.bytes.subarray(0, 2048)),
+    )?.[1];
+  try {
+    return new TextDecoder(named ?? 'utf-8').decode(res.bytes);
+  } catch {
+    return decoder.decode(res.bytes);
+  }
+}
+
 async function sitemapUrls(origin: URL, download: Download): Promise<URL[]> {
   const out: URL[] = [];
   const queue = [new URL('/sitemap.xml', origin)];
@@ -130,7 +144,7 @@ const BUILDERS: [string, RegExp][] = [
 ];
 
 const BUILDER_FONTS =
-  /static\.wixstatic\.com\/ufonts|static\.parastorage\.com\/.*fonts|use\.typekit\.net|p\.typekit\.net|fonts\.squarespace-cdn|static1\.squarespace\.com\/static\/fonts|fast\.fonts\.net/i;
+  /static\.wixstatic\.com\/ufonts|static\.parastorage\.com\/[^\s"'<>]{0,300}fonts|use\.typekit\.net|p\.typekit\.net|fonts\.squarespace-cdn|static1\.squarespace\.com\/static\/fonts|fast\.fonts\.net/i;
 
 export interface ScanResult {
   url: string;

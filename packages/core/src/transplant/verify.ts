@@ -1,5 +1,6 @@
 import type { LookupTxt } from '../dns';
 import { sameSite } from './address';
+import { parsePage } from './html';
 import type { Download } from './scan';
 
 /**
@@ -20,14 +21,22 @@ const decoder = new TextDecoder();
 
 /** The tag counts only inside <head>: comment boxes and user content live in the body. */
 export function hasProofTag(html: string, token: string): boolean {
-  const clean = html.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
-  const head = /<head\b[^>]*>([\s\S]*?)(?:<\/head>|<body\b)/i.exec(clean)?.[1];
-  if (!head) return false;
-  const tags = head.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').match(/<meta\b[^>]*>/gi) ?? [];
-  return tags.some(
-    (t) =>
-      /\bname\s*=\s*["']eolian-verify["']/i.test(t) &&
-      new RegExp(`\\bcontent\\s*=\\s*["']${token}["']`, 'i').test(t),
+  let page: ReturnType<typeof parsePage>;
+  try {
+    page = parsePage(html);
+  } catch {
+    return false;
+  }
+  const root = page.childNodes.find((n) => n.nodeName === 'html');
+  const head =
+    root && 'childNodes' in root ? root.childNodes.find((n) => n.nodeName === 'head') : undefined;
+  if (!head || !('childNodes' in head)) return false;
+  return head.childNodes.some(
+    (n) =>
+      n.nodeName === 'meta' &&
+      'attrs' in n &&
+      n.attrs.some((a) => a.name === 'name' && a.value.trim() === 'eolian-verify') &&
+      n.attrs.some((a) => a.name === 'content' && a.value.trim() === token),
   );
 }
 

@@ -25,11 +25,20 @@ on (docs/SETUP.md); the move works without it. Zip and git imports stay as they 
 
 - The old site is hostile input. Pages are parsed (parse5) and written out again: no scripts, event
   handlers, `javascript:` links, plug-ins, meta refresh, `<base>`, or frames except YouTube, Vimeo
-  and maps. Stylesheets load only copied files. Files go through `safeFile` like any upload.
+  and maps. The finished page is parsed once more and refused if anything active came back.
+- Stylesheets are read token by token (`css.ts`), so escaped or unusual spellings of `url()` and
+  `@import` cannot load from other hosts. Files go through `safeFile` like any upload.
 - Sign-in and payment forms are removed. Other forms post to Eolian forms.
 - Requests: public addresses on ports 80/443 only, checked on every redirect; Eolian's own hosts
-  are refused; size and time caps.
-- A page that forwards to another site is not copied.
+  are refused; size and time caps. DNS is checked before the request, not pinned to it. A name that
+  changes in between gains nothing: Cloudflare blocks `fetch()` from a Worker to private, loopback
+  and link-local addresses, and this Worker has no private network attached.
+- A page that forwards to another site is not copied. When our script could not run in the page (a
+  strict content security policy), the browser's answer is dropped and the plain source is used,
+  because only then is it certain whose page it is.
+- A page is opened at most three times. The try is written down before the browser starts, so a page
+  that crashes the step cannot use up browser time.
+- Fonts are sent with `access-control-allow-origin: *`. They are public files, without cookies.
 - Jobs are readable only by their account and are deleted with it.
 
 ## Limits

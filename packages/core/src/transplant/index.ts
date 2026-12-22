@@ -1,7 +1,7 @@
 export { parseSiteUrl, placeFor, sameSite } from './address';
 export { rewriteCss } from './css';
 export { transformPage, MAX_PAGE_CHARS, type FormInfo, type PageHooks } from './html';
-export { MAX_PAGES, type Download, type Downloaded, type ScanResult } from './scan';
+export { MAX_PAGES, pageText, type Download, type Downloaded, type ScanResult } from './scan';
 export { checkProof, proofRecord, hasProofTag, type ProofMethod } from './verify';
 export {
   createTransplants,

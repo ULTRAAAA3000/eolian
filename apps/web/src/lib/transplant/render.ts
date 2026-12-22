@@ -1,6 +1,14 @@
-import { CoreError, MAX_PAGE_CHARS, RenderBusy, type Render } from '@eolian/core';
+import {
+  CoreError,
+  MAX_PAGE_CHARS,
+  pageText,
+  RenderBusy,
+  sameSite,
+  type Download,
+  type Render,
+} from '@eolian/core';
 import type { BrowserBinding } from '../cms/screenshot';
-import { isOwnHost } from './net';
+import { readCapped } from '../import/git';
 
 /**
  * A page as a visitor's browser shows it, through Cloudflare Browser Run. The script below runs
@@ -47,7 +55,10 @@ interface ContentAnswer {
   meta?: { finalUrl?: string; status?: number };
 }
 
-export function browserRender(browser: BrowserBinding, ownHosts: string[]): Render {
+/** The answer is JSON in UTF-8, so it is longer than the page in it. */
+const MAX_ANSWER_BYTES = MAX_PAGE_CHARS * 6;
+
+export function browserRender(browser: BrowserBinding, download: Download): Render {
   return async (url) => {
     let res: Response;
     try {
@@ -65,14 +76,19 @@ export function browserRender(browser: BrowserBinding, ownHosts: string[]): Rend
     }
     if (res.status === 429 || res.status >= 500) {
       await res.body?.cancel();
-      throw new RenderBusy('The browser is busy.');
+      throw new RenderBusy('The browser is busy.', res.status === 429);
     }
     if (!res.ok) {
       await res.body?.cancel();
       throw new CoreError('invalid', 'The browser could not open it.');
     }
-    const text = await res.text();
-    if (text.length > MAX_PAGE_CHARS * 2) throw new CoreError('limit', 'This page is too large.');
+    let text: string;
+    try {
+      text = new TextDecoder().decode(await readCapped(res.body, MAX_ANSWER_BYTES));
+    } catch (e) {
+      if (e instanceof CoreError) throw new CoreError('limit', 'This page is too large.');
+      throw e;
+    }
     let answer: ContentAnswer = { result: text };
     if (/json/i.test(res.headers.get('content-type') ?? '')) {
       answer = JSON.parse(text) as ContentAnswer;
@@ -80,15 +96,24 @@ export function browserRender(browser: BrowserBinding, ownHosts: string[]): Rend
         throw new CoreError('invalid', 'The browser could not open it.');
     }
     const html = answer.result!;
-    // Where the browser ended up, by its own account and by the page's: either one leaving the
-    // site is enough to refuse.
     const reported = /<meta name="transplant-ready" content="([^"]*)"/i.exec(html)?.[1];
-    let finalUrl = url;
-    for (const raw of [answer.meta?.finalUrl, reported?.replace(/&amp;/g, '&')]) {
-      if (!raw) continue;
-      const next = new URL(raw, url);
-      if (isOwnHost(next.hostname, ownHosts) || next.hostname !== url.hostname) finalUrl = next;
+    if (reported === undefined) {
+      // Our script did not run: a strict content security policy, or a page that never settled.
+      // Then nobody can say whose page the browser is showing, because a script may have moved it
+      // on to another site. The plain source has an address that is certain.
+      const plain = await download(url, 2 * 1024 * 1024);
+      if (plain.status === 200 && !/html/i.test(plain.contentType))
+        throw new CoreError('invalid', 'It is not a web page.');
+      return { html: pageText(plain), finalUrl: plain.url, status: plain.status };
     }
-    return { html, finalUrl, status: answer.meta?.status ?? 200 };
+    // Where the browser ended up, by the page's account and by Cloudflare's: either one leaving
+    // the site is enough to refuse (engine.ts).
+    const shown = new URL(reported.replace(/&amp;/g, '&'), url);
+    const served = new URL(answer.meta?.finalUrl ?? shown, url);
+    return {
+      html,
+      finalUrl: sameSite(served, url) ? shown : served,
+      status: answer.meta?.status ?? 200,
+    };
   };
 }

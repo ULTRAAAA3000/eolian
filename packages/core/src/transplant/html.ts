@@ -10,6 +10,11 @@ import { rewriteCss, type MapRef } from './css';
 
 export const MAX_PAGE_CHARS = 1_500_000;
 const MAX_TAGS = 25_000;
+/** Closing tags count too: a page of nothing else is slow to read. */
+const MAX_MARKS = 60_000;
+const MAX_DEPTH = 1_000;
+const MAX_FORMS = 50;
+const MAX_FIELDS = 100;
 
 export type AssetKind = 'css' | 'image' | 'font' | 'media' | 'file';
 
@@ -42,13 +47,13 @@ export interface PageFacts {
 }
 
 const DROP = new Set(
-  'script noscript base object embed applet frame frameset portal template math animate animatemotion animatetransform set handler listener foreignobject'.split(
+  'script noscript base object embed applet frame frameset portal template math animate animatemotion animatetransform set handler listener foreignobject xmp noembed noframes plaintext'.split(
     ' ',
   ),
 );
 /** Frames that only show a video or a map. */
 const FRAME_HOSTS =
-  /^(www\.)?(youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|google\.[a-z.]{2,6}\/maps\/embed|openstreetmap\.org\/export\/embed)/i;
+  /^(www\.)?(youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|google\.(com|[a-z]{2}|com?\.[a-z]{2})\/maps\/embed|openstreetmap\.org\/export\/embed)/i;
 const LINK_RELS = new Set(['stylesheet', 'icon', 'shortcut icon', 'apple-touch-icon']);
 /** Lazy loaders keep the real address in an attribute of their own. */
 const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original'];
@@ -59,6 +64,14 @@ const SAFE_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 
 type Node = T.Node;
 type Element = T.Element;
+
+const HTML_NS = 'http://www.w3.org/1999/xhtml' as Element['namespaceURI'];
+const VOID = new Set(
+  'area base br col embed hr img input link meta source track wbr p li option dt dd tr td th thead tbody tfoot path circle rect line polygon polyline ellipse use stop'.split(
+    ' ',
+  ),
+);
+const MAX_OPEN = 5_000;
 
 const isElement = (n: Node): n is Element => 'tagName' in n;
 const isText = (n: Node): n is T.TextNode => n.nodeName === '#text';
@@ -80,10 +93,36 @@ function element(tagName: string, attrs: Record<string, string>, parent: T.Paren
     nodeName: tagName,
     tagName,
     attrs: Object.entries(attrs).map(([name, value]) => ({ name, value })),
-    namespaceURI: 'http://www.w3.org/1999/xhtml' as Element['namespaceURI'],
+    namespaceURI: HTML_NS,
     childNodes: [],
     parentNode: parent,
   };
+}
+
+/** Refuses a page before anything slow is done with it. */
+export function parsePage(source: string): T.Document {
+  if (
+    source.length > MAX_PAGE_CHARS ||
+    (source.match(/<[a-z]/gi)?.length ?? 0) > MAX_TAGS ||
+    (source.match(/<\/?[a-z]/gi)?.length ?? 0) > MAX_MARKS
+  )
+    throw new CoreError('limit', 'This page is too large to copy.');
+  // Nesting costs the parser time, so it is estimated before and measured after.
+  let open = 0;
+  for (const m of source.matchAll(/<(\/?)([a-z][a-z0-9]*)/gi)) {
+    if (VOID.has(m[2]!.toLowerCase())) continue;
+    open += m[1] ? -1 : 1;
+    if (open < 0) open = 0;
+    if (open > MAX_OPEN) throw new CoreError('limit', 'This page is nested too deeply to copy.');
+  }
+  const doc = parse(source);
+  const stack: [T.ParentNode, number][] = [[doc, 0]];
+  while (stack.length) {
+    const [node, depth] = stack.pop()!;
+    if (depth > MAX_DEPTH) throw new CoreError('limit', 'This page is nested too deeply to copy.');
+    for (const c of node.childNodes) if (isElement(c)) stack.push([c, depth + 1]);
+  }
+  return doc;
 }
 
 /** Every element below `root`, in document order, without recursion. */
@@ -139,9 +178,7 @@ export function transformPage(
   pageUrl: URL,
   hooks: PageHooks,
 ): { html: string; facts: PageFacts } {
-  if (source.length > MAX_PAGE_CHARS || (source.match(/<[a-z]/gi)?.length ?? 0) > MAX_TAGS)
-    throw new CoreError('limit', 'This page is too large to copy.');
-  const doc = parse(source);
+  const doc = parsePage(source);
   const all = elements(doc);
   const baseHref = all.find((e) => e.tagName === 'base' && attr(e, 'href'));
   const base = (baseHref && resolve(attr(baseHref, 'href')!, pageUrl)) || pageUrl;
@@ -166,24 +203,31 @@ export function transformPage(
   };
   const srcset = (value: string): string | null => {
     const out: string[] = [];
-    // "url 2x, url 640w": addresses may contain commas, so split at a comma followed by space
-    // or a descriptor.
-    for (const m of value.matchAll(
-      /\s*([^\s]+?)(?:\s+([\d.]+[wx]))?\s*(?:,\s+|,(?=https?:|\/)|$)/g,
-    )) {
-      if (!m[1]) continue;
-      const to = load(m[1], 'image');
-      if (to && !to.startsWith('data:')) out.push(m[2] ? `${to} ${m[2]}` : to);
+    // "url 2x, url 640w": an address may contain commas, so it ends at white space.
+    let rest = value;
+    while ((rest = rest.replace(/^[\s,]+/, '')) && out.length < 50) {
+      const word = /^\S+/.exec(rest)![0];
+      rest = rest.slice(word.length);
+      const address = word.replace(/,+$/, '');
+      let size = '';
+      if (address === word) {
+        const comma = rest.indexOf(',');
+        size = (comma < 0 ? rest : rest.slice(0, comma)).trim();
+        rest = comma < 0 ? '' : rest.slice(comma + 1);
+      }
+      const to = address && load(address, 'image');
+      if (to && !to.startsWith('data:'))
+        out.push(/^[\d.]+[wxh]$/.test(size) ? `${to} ${size}` : to);
     }
     return out.length ? out.join(', ') : null;
   };
 
   const removed = new Set<Node>();
   const remove = (el: Element) => removed.add(el);
-  const gone = (n: Node): boolean => {
-    for (let p: Node | null = n; p; p = 'parentNode' in p ? (p.parentNode as Node | null) : null)
-      if (removed.has(p)) return true;
-    return false;
+  /** Asked in document order, so what is known about the parent is enough. */
+  const gone = (el: Element): boolean => {
+    if (el.parentNode && removed.has(el.parentNode as Node)) removed.add(el);
+    return removed.has(el);
   };
   const jsonLd: Element[] = [];
 
@@ -292,6 +336,11 @@ export function transformPage(
       else a.value = to;
     }
 
+    // fill="url(...)" and the like are stylesheets in small.
+    if (el.namespaceURI !== HTML_NS)
+      for (const a of el.attrs)
+        if (a.name !== 'style' && /url|src|image-set|\\/i.test(a.value) && a.value.includes('('))
+          a.value = rewriteCss(a.value, base, mapCss);
     const style = attr(el, 'style');
     if (style !== undefined) setAttr(el, 'style', rewriteCss(style, base, mapCss));
     if (tag === 'style') {
@@ -300,6 +349,8 @@ export function transformPage(
     }
 
     if (tag === 'form') {
+      if (facts.forms.length >= MAX_FORMS)
+        throw new CoreError('limit', 'This page has too many forms to copy.');
       const inside = elements(el);
       const type = formType(el, inside);
       const fields: string[] = [];
@@ -324,7 +375,7 @@ export function transformPage(
               .replace(/^_+/, '') || `field${++n}`;
         }
         setAttr(f, 'name', name);
-        if (!fields.includes(name)) fields.push(name);
+        if (fields.length < MAX_FIELDS && !fields.includes(name)) fields.push(name);
       }
       const info: FormInfo = { fields, type };
       facts.forms.push(info);
@@ -348,7 +399,9 @@ export function transformPage(
     if (gone(el)) continue;
     el.attrs = el.attrs.filter(
       (a) =>
-        !BAD_ATTR.test(attrName(a)) && !/^\s*(javascript|vbscript|data:text\/html)/i.test(a.value),
+        !BAD_ATTR.test(attrName(a)) &&
+        // eslint-disable-next-line no-control-regex
+        !/^(javascript|vbscript|data:text)/i.test(a.value.replace(/[\u0000-\u0020]/g, '')),
     );
     const action = (el as Element & { eolian?: string | null }).eolian;
     if (action) setAttr(el, 'action', action);
@@ -388,9 +441,31 @@ export function transformPage(
       parentNode: doc,
     });
   }
-  try {
-    return { html: serialize(doc), facts };
-  } catch {
-    throw new CoreError('limit', 'This page is nested too deeply to copy.');
-  }
+  const html = serialize(doc);
+  assertInert(html);
+  return { html, facts };
+}
+
+/**
+ * Reads the finished page once more, as a browser will. Broken markup can turn into something
+ * else when it is written out and read again; a page where that brings code back is refused.
+ */
+function assertInert(html: string): void {
+  const live = elements(parse(html)).some((el) => {
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'script') return attr(el, 'type') !== 'application/ld+json' || el.attrs.length > 1;
+    if (DROP.has(tag)) return true;
+    return el.attrs.some((a) => {
+      const name = attrName(a);
+      if (name === 'action' && tag === 'form') return !/^https?:\/\//i.test(a.value);
+      if (tag === 'iframe' && name === 'src')
+        return !FRAME_HOSTS.test(a.value.replace(/^https:\/\//, ''));
+      return (
+        BAD_ATTR.test(name) ||
+        // eslint-disable-next-line no-control-regex
+        /^(javascript|vbscript|data:text)/i.test(a.value.replace(/[\u0000-\u0020]/g, ''))
+      );
+    });
+  });
+  if (live) throw new CoreError('invalid', 'This page could not be made safe to copy.');
 }

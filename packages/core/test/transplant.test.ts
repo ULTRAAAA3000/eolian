@@ -3,6 +3,8 @@ import {
   cancelCopy,
   MAX_PAGES,
   checkProof,
+  pageText,
+  RenderBusy,
   parseSiteUrl,
   placeFor,
   rewriteCss,
@@ -128,6 +130,69 @@ describe('a hostile page', () => {
   });
 });
 
+describe('hidden ways to load or run something', () => {
+  it('finds every address a stylesheet can load, however it is written', () => {
+    for (const css of [
+      'a{background:\\75rl(http://evil.example/a)}',
+      'a{background:u\\72 l("http://evil.example/a")}',
+      '@\\69mport "http://evil.example/a.css";',
+      '@import"http://evil.example/a.css";',
+      '@import/**/url( http://evil.example/a.css ) screen;',
+      'a{background:image-set("http://evil.example/a.png" 1x)}',
+      ':root{--x:"//evil.example/a.png"} a{background:image-set(var(--x) 1x)}',
+      'a{background:url(http://evil.example/a b)}',
+      'a{background:url("http://evil.example/a',
+      'a{content:"\\\n";background:url(http:\\/\\/evil.example/a)}',
+    ])
+      expect(
+        rewriteCss(css, BASE, () => null),
+        css,
+      ).not.toContain('evil.example');
+  });
+
+  it('leaves ordinary styles as they are', () => {
+    const css =
+      '@charset "utf-8";@namespace svg url(http://www.w3.org/2000/svg);html{scroll-behavior:smooth}a[href^="http://"]::after{content:"\\2197 a/b"}.a\\:b{fill:url(#g);width:calc(1px + 2%)}';
+    expect(rewriteCss(css, BASE, () => null)).toBe(css.replace('url(#g)', 'url("#g")'));
+    expect(rewriteCss('@import url(b.css) screen;', BASE, (u) => u.pathname)).toMatch(
+      /^@import\s+"\/about\/b\.css"\s+screen;$/,
+    );
+  });
+
+  it('keeps frames to the real video and map hosts, and SVG paint inside the page', () => {
+    const { html } = transformPage(
+      `<iframe src="https://google.xy.tk/maps/embed"></iframe><iframe src="https://www.google.cz/maps/embed?pb=1"></iframe>
+       <svg><rect fill="url(http://evil.example/a)" stroke="url(#g)"/></svg>
+       <svg><xmp>&lt;img src=x onerror=1&gt;</xmp></svg><a href="java&#10;script:alert(1)">x</a>`,
+      BASE,
+      { ...keep, asset: () => null },
+    );
+    expect(html).not.toMatch(/xy\.tk|evil\.example|onerror|script:/);
+    expect(html).toContain('www.google.cz/maps/embed');
+    expect(html).toContain('stroke="url(&quot;#g&quot;)"');
+  });
+
+  it('gives up on hostile input quickly', () => {
+    const start = performance.now();
+    rewriteCss('url('.repeat(200_000), BASE, () => null);
+    rewriteCss(`a{b:"${'\\'.repeat(500_000)}`, BASE, () => null);
+    transformPage(`<img srcset="a${' '.repeat(900_000)}b">`, BASE, keep);
+    expect(() => transformPage('<div>'.repeat(20_000), BASE, keep)).toThrow(/nested/);
+    expect(() =>
+      transformPage('<p></p>'.repeat(24_000) + '</a>'.repeat(40_000), BASE, keep),
+    ).toThrow(/too large/);
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  it('keeps the sizes of a srcset', () => {
+    const { html } = transformPage('<img srcset="a.png 1x, /b,c.png 2x,d.png">', BASE, {
+      ...keep,
+      asset: (u) => u.pathname,
+    });
+    expect(html).toContain('srcset="/about/a.png 1x, /b,c.png 2x, /about/d.png"');
+  });
+});
+
 const PNG = Uint8Array.from(
   atob(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -210,6 +275,12 @@ describe('proof of ownership', () => {
       expect(await checkProof(origin, 't1', { lookupTxt: none, download: fake(html) })).toBeNull();
   });
 
+  it('reads the page in its own encoding', () => {
+    const bytes = Uint8Array.from([0xcf, 0xf0, 0xe8]);
+    expect(pageText({ contentType: 'text/html; charset=windows-1251', bytes })).toBe('При');
+    expect(pageText({ contentType: 'text/html; charset=nonsense', bytes: enc('ž') })).toBe('ž');
+  });
+
   it('will not copy without it', async () => {
     const { deps, account, core } = await site(HOME.replace('TOKEN', 'somebody-else'));
     await expect(startCopy('shop.example', account.id, deps)).rejects.toThrow(/proof/);
@@ -284,6 +355,62 @@ describe('copying', () => {
     const job = await run(deps, account.id, started.id);
     expect(job.status).toBe('failed');
     expect(await core.listSitesForAccount(account.id)).toHaveLength(0);
+  });
+
+  it('opens a page that never answers three times, not for ever', async () => {
+    const { deps, account } = await site();
+    const started = await startCopy('shop.example', account.id, deps);
+    let opened = 0;
+    let free = true;
+    deps.render = async () => {
+      if (!free) opened++;
+      throw new RenderBusy('later', free);
+    };
+    // Turned away before the browser opened: that costs nothing and is not counted.
+    for (let i = 0; i < 5; i++)
+      await expect(stepCopy(account.id, started.id, deps)).rejects.toBeInstanceOf(RenderBusy);
+    free = false;
+    for (let i = 0; i < 3; i++)
+      await expect(stepCopy(account.id, started.id, deps)).rejects.toBeInstanceOf(RenderBusy);
+    expect((await stepCopy(account.id, started.id, deps)).status).toBe('failed');
+    expect(opened).toBe(3);
+  });
+
+  it('counts relative addresses from where the old site forwarded to', async () => {
+    const { deps, account, core } = await site();
+    const { download, render } = deps;
+    deps.render = async (url) =>
+      url.pathname === '/about'
+        ? {
+            html: '<title>A</title><img src="logo.png"><link rel="stylesheet" href="/s.css">',
+            finalUrl: new URL('https://www.shop.example/about/'),
+            status: 200,
+          }
+        : render(url);
+    deps.download = async (url) => {
+      if (url.pathname === '/about/logo.png')
+        return { url, status: 200, contentType: 'image/png', bytes: PNG };
+      if (url.pathname === '/s.css')
+        return {
+          url: new URL('https://cdn.example/v2/s.css'),
+          status: 200,
+          contentType: 'text/css',
+          bytes: enc('a{background:url(logo.png)}'),
+        };
+      if (url.href === 'https://cdn.example/v2/logo.png')
+        return { url, status: 200, contentType: 'image/png', bytes: PNG };
+      return download(url, 1e6);
+    };
+    const started = await startCopy('shop.example', account.id, deps);
+    const job = await run(deps, account.id, started.id);
+    expect(job.status).toBe('done');
+    expect(dec(await core.readFile(job.siteId, 'about/index.html', 'draft'))).toMatch(
+      /<img src="\/moved-assets\/\d+-logo\.png">/,
+    );
+    const css = job.data.assets.find((a) => a.path?.endsWith('.css'))!;
+    expect(dec(await core.readFile(job.siteId, css.path!, 'draft'))).toMatch(
+      /url\("\/moved-assets\/\d+-logo\.png"\)/,
+    );
   });
 
   it('can be cancelled, and goes with the account', async () => {

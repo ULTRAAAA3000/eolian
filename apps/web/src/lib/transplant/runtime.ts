@@ -15,15 +15,19 @@ export const allowed = async (accountId: string, policy: RateLimitPolicy) =>
 
 const hostOf = (origin: string) => new URL(origin).hostname;
 
-/** Null when this server has no browser to copy with. */
+/**
+ * Null when this server cannot copy: it needs a browser, and a domain for sites, because copied
+ * pages use addresses from the site root.
+ */
 export function transplantDeps(cms: CmsRuntime): EngineDeps | null {
-  if (!cms.browser) return null;
-  const own = [hostOf(cms.origin), hostOf(cms.dashOrigin), cms.sitesDomain ?? ''].filter(Boolean);
+  if (!cms.browser || !cms.sitesDomain) return null;
+  const own = [hostOf(cms.origin), hostOf(cms.dashOrigin), cms.sitesDomain];
+  const download = guardedDownload({ ownHosts: own });
   return {
     core: cms.core,
-    download: guardedDownload({ ownHosts: own }),
+    download,
     lookupTxt: dohTxt(),
-    render: browserRender(cms.browser, own),
+    render: browserRender(cms.browser, download),
     formUrl: (site, name) => `${cms.origin}/f/${site.slug}/${name}`,
   };
 }
