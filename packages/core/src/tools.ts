@@ -256,6 +256,28 @@ function localMoment(value: unknown, timezone: string, endOfDay: boolean): numbe
   return zonedToUtc(m[1]!, minutes, timezone);
 }
 
+/** Booking services name a members' group; the settings keep its id. */
+async function withMemberGroups(
+  ctx: ToolContext,
+  site: Site,
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (!Array.isArray(input.services)) return input;
+  const groups = (await ctx.core.circle.get(site.id))?.config.groups ?? [];
+  return {
+    ...input,
+    services: input.services.map((s) => {
+      const name = (s as { members?: unknown } | null)?.members;
+      if (typeof name !== 'string' || !name) return s;
+      const wanted = name.trim().toLowerCase();
+      const group = groups.find((g) => g.name.toLowerCase() === wanted);
+      if (wanted !== 'all' && !group)
+        throw new CoreError('invalid', `There is no group "${name}" (see circle_get).`);
+      return { ...(s as object), members: group?.id ?? '*' };
+    }),
+  };
+}
+
 /** Circle tools work only for an owner who installed the extension. */
 async function withCircle(
   ctx: ToolContext,
@@ -407,6 +429,11 @@ const TOOLS: ToolDef[] = [
                 description: 'Above 1: the visitor says how many are coming, up to this.',
               },
               order: { type: 'boolean', description: 'The visitor picks items, then the time.' },
+              members: {
+                type: 'string',
+                description:
+                  'Only for signed-in members (Circle extension): "all" or a group name. "" opens it again. Leave out to keep.',
+              },
               priceFact: {
                 type: 'string',
                 description: 'Id of a price fact (canon_get): the price then follows it.',
@@ -479,7 +506,10 @@ const TOOLS: ToolDef[] = [
       withSlot(ctx, args, async (site, links) => {
         const current = await ctx.core.getSlot(site.id);
         const rest = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'site'));
-        const input = withKnownIds(rest, current?.proposed ?? current?.config ?? null);
+        const input = withKnownIds(
+          await withMemberGroups(ctx, site, rest),
+          current?.proposed ?? current?.config ?? null,
+        );
         const banned = await bannedIn(ctx, site, rest);
         if (banned) return fail(banned);
         if (current?.enabled && needsApproval(site)) {

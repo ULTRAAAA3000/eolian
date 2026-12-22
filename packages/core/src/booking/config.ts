@@ -26,6 +26,8 @@ export interface SlotService {
   order: boolean;
   /** A Canon price fact that decides `price`. */
   priceFact?: string;
+  /** Only for members of the site's closed part: "*" for any member, or one group's id. */
+  members?: string;
 }
 
 export interface SlotItem {
@@ -119,6 +121,13 @@ function picture(value: unknown, what: string): string {
   if (!isItemPicture(s))
     throw new CoreError('invalid', `${what}: give a picture of the site, like images/a.jpg.`);
   return s;
+}
+
+function membersOnly(value: unknown, name: string): { members?: string } {
+  if (value === undefined || value === null || value === '') return {};
+  if (typeof value !== 'string' || !/^(\*|g[0-9a-f]{12})$/.test(value))
+    throw new CoreError('invalid', `Choose who may book "${name}" again.`);
+  return { members: value };
 }
 
 /** A link to a Canon fact: `{ priceFact: id }`, or nothing. */
@@ -288,6 +297,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
       ...sizes(s, name),
       order,
       ...factRef('priceFact', s.priceFact),
+      ...membersOnly(s.members, name),
     };
   });
 
@@ -443,6 +453,7 @@ export function describeSlotConfig(c: SlotConfig): string {
         s.order ? 'pre-order of items' : '',
         s.capacity > 1 ? `${s.capacity} at once` : '',
         s.maxPeople > 1 ? `up to ${s.maxPeople} per booking` : '',
+        s.members ? 'members only' : '',
       ]
         .filter(Boolean)
         .join(', '),

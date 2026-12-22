@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyMigrations, callTool, createCore, r2BlobStore, type ToolContext } from '@eolian/core';
 import { handleFetch, type Env } from '../../serve/src/index';
+import { announce, ownerLook, type OwnerDeps } from '../src/lib/circle/owner';
+import { handleSlot } from '../src/lib/slot/api';
 import { sqliteD1 } from './support';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -191,6 +193,127 @@ describe('the members area on a site', () => {
     await w.core.removeExtensionConnection(w.owner.id, 'circle');
     expect((await w.call('/members/lesson')).status).toBe(401);
     expect((await w.call('/_circle/signin')).status).toBe(404);
+  });
+
+  it('books members-only times with a one-time proof, for the proven address', async () => {
+    const w = await world();
+    await w.core.setExtensionConnection(w.owner.id, 'slot', { sealed: 'builtin' });
+    const all = Object.fromEntries(
+      ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, '00:00-23:00']),
+    );
+    const group = (await w.core.circle.get(w.site.id))!.config.groups[0]!.id;
+    const config = await w.core.saveSlotConfig(w.site.id, {
+      timezone: 'Europe/Prague',
+      step: 60,
+      services: [{ name: 'Club hour', minutes: 60, members: group }],
+      staff: [{ name: 'Jana', hours: all }],
+    });
+    await w.core.setSlotEnabled(w.site.id, true);
+    const sent: string[] = [];
+    const deps = {
+      core: w.core,
+      mailer: { send: async (m: { to: string }) => (sent.push(m.to), { status: 'sent' as const }) },
+      mailEnabled: true,
+      origin: 'https://eolian.app',
+    };
+    const service = config.services[0]!.id;
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const days = await w.core.freeTimes(w.site.id, config, { serviceId: service, from: day, days: 1 });
+    const start = Object.values(days).flat()[0]!.start;
+    const book = (ticket?: string) =>
+      handleSlot(
+        new Request(`https://eolian.app/api/slot/${w.site.slug}/book`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ service, start, name: 'Ann', email: 'eve@evil.example', ticket }),
+        }),
+        w.site.slug,
+        'book',
+        deps,
+      );
+    expect((await book()).status).toBe(403);
+    const ann = await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
+    const { cookie } = await w.signIn('ann@example.com');
+    const ticket = async () =>
+      ((await (await w.call('/_circle/ticket', { form: {}, cookie })).json()) as { ticket: string })
+        .ticket;
+    // Not in the group yet.
+    expect((await book(await ticket())).status).toBe(403);
+    await w.core.circle.updateMember(w.site.id, ann.id, { groups: [group] });
+    const proof = await ticket();
+    expect((await book(proof)).status).toBe(200);
+    expect(sent).toEqual(['ann@example.com']);
+    expect((await book(proof)).status).toBe(403);
+    expect((await w.call('/_circle/ticket', { form: {} })).status).toBe(401);
+  });
+
+  it('tells only members who signed in and left mail on, once a day', async () => {
+    const w = await world();
+    const group = (await w.core.circle.get(w.site.id))!.config.groups[0]!.id;
+    await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
+    await w.core.circle.addMember(w.site.id, { email: 'never@example.com' });
+    await w.core.circle.addMember(w.site.id, { email: 'quiet@example.com', groups: [group] });
+    await w.signIn('ann@example.com');
+    const quiet = (await w.core.circle.memberByEmail(w.site.id, 'quiet@example.com'))!;
+    await w.signIn('quiet@example.com');
+    await w.core.circle.setNews(w.site.id, quiet.id, false);
+    const sent: { to: string; unsubscribeUrl?: string }[] = [];
+    const deps: OwnerDeps = {
+      core: w.core,
+      mail: { mailer: { send: async (m) => (sent.push(m), { status: 'sent' }) } },
+      origin: 'https://eolian.app',
+      siteUrl: `${w.host}/`,
+    };
+    const site = await w.core.getSite(w.site.id);
+    const r = await announce(deps, site, 'members/lesson.html');
+    expect(await r.started).toBe(1);
+    expect(sent.map((m) => m.to)).toEqual(['ann@example.com']);
+    await expect(announce(deps, site, 'members/lesson.html')).rejects.toThrow(/already/);
+    await expect(announce(deps, site, 'index.html')).rejects.toThrow();
+    // One press in the mail turns it off, even without an Origin header.
+    const path = sent[0]!.unsubscribeUrl!.slice(w.host.length);
+    const res = await handleFetch(
+      new Request(`${w.host}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: 'List-Unsubscribe=One-Click',
+      }),
+      { CMS_DB: w.db, CMS_FILES: w.r2 },
+    );
+    expect(res.status).toBe(200);
+    expect((await w.core.circle.memberByEmail(w.site.id, 'ann@example.com'))!.news).toBe(false);
+  });
+
+  it('shows the sign-in page in a draft preview and lets the owner look', async () => {
+    const w = await world();
+    await w.core.writeDraft(w.site.id, [
+      { path: 'members/new.html', content: enc(page('DRAFTSECRET')) },
+    ]);
+    const label = await w.core.previewLabel(w.site.id);
+    const preview = `https://${label}.eolian.fyi`;
+    const env: Env = { CMS_DB: w.db, CMS_FILES: w.r2 };
+    const r = await handleFetch(new Request(`${preview}/members/new`), env);
+    expect(r.status).toBe(401);
+    expect(await r.text()).not.toContain('DRAFTSECRET');
+    const link = await ownerLook(
+      { core: w.core, mail: null, origin: '', siteUrl: `${preview}/` },
+      await w.core.getSite(w.site.id),
+      '/members/new',
+    );
+    const enter = await handleFetch(
+      new Request(`${preview}/_circle/enter`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: preview },
+        body: `token=${link.split('#')[1]}`,
+      }),
+      env,
+    );
+    const cookie = enter.headers.get('set-cookie')!.split(';')[0]!;
+    const seen = await handleFetch(
+      new Request(`${preview}/members/new`, { headers: { cookie } }),
+      env,
+    );
+    expect(await seen.text()).toContain('DRAFTSECRET');
   });
 
   it('lets an agent close but not open', async () => {

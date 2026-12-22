@@ -123,7 +123,8 @@ const publicConfig = (c: SlotConfig, files: string) => ({
   timezone: c.timezone,
   horizon: c.horizon,
   currency: c.currency,
-  services: c.services.map(({ id, name, minutes, price, maxPeople, order }) => ({
+  services: c.services.map(({ id, name, minutes, price, maxPeople, order, members }) => ({
+    members: !!members,
     id,
     name,
     minutes,
@@ -166,6 +167,14 @@ async function times(
   );
 }
 
+/** The signed-in member behind a one-time ticket of the site's closed part, if allowed. */
+async function memberWith(d: SlotDeps, site: SlotContext['site'], only: string, ticket: unknown) {
+  const proof = await d.core.circle.takeToken(site.id, ['ticket'], ticket);
+  const member = proof && (await d.core.circle.memberByEmail(site.id, proof.email));
+  if (!member || (member.until !== null && member.until <= (d.now ?? Date.now)())) return null;
+  return only === '*' || member.groups.includes(only) ? member : null;
+}
+
 async function book(
   d: SlotDeps,
   c: SlotContext,
@@ -186,12 +195,20 @@ async function book(
     return problem(429, 'Too many requests. Please try again later.', lang);
 
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  let email = str(body.email);
+  const only = c.config.services.find((s) => s.id === str(body.service))?.members;
+  if (only) {
+    const member = await memberWith(d, c.site, only, body.ticket);
+    if (!member) return problem(403, 'This is for members. Sign in on the site first.', lang);
+    // The booking belongs to the address that was proved, whatever was typed.
+    email = member.email;
+  }
   const { booking, token } = await d.core.holdBooking(c.site.id, c.config, {
     serviceId: str(body.service),
     staffId: str(body.staff) || undefined,
     start: Number(body.start),
     name: str(body.name),
-    email: str(body.email),
+    email,
     phone: str(body.phone),
     note: str(body.note),
     units: body.units === undefined ? 1 : Number(body.units),

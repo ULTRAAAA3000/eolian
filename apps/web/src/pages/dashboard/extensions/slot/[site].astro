@@ -110,6 +110,8 @@ if (Astro.request.method === 'POST') {
 /** The nearest ones; a busy shop has more than fits on a page. */
 const SHOWN = 300;
 const state = await core.getSlot(site.id);
+/** Groups of the closed part, when there is one: a service can be for members only. */
+const circle = await core.circle.get(site.id);
 const facts = (await core.getCanon(site.id))?.doc.facts ?? [];
 const priceFacts = facts.filter((f) => f.type === 'price');
 const hoursFacts = facts.filter((f) => f.type === 'hours');
@@ -409,6 +411,35 @@ const DAY_LABEL = {
                         />
                         Pre-order: visitors pick items below, then a time
                       </label>
+                      {circle ? (
+                        <label>
+                          <span class="field-label">Who can book it</span>
+                          <select name={`service-${i}-members`}>
+                            {[
+                              ['', 'Anyone'],
+                              ['*', 'Members only'],
+                              ...circle.config.groups.map((g) => [g.id, `Group ${g.name}`]),
+                              ...(s?.members?.startsWith('g') &&
+                              !circle.config.groups.some((g) => g.id === s.members)
+                                ? [[s.members, 'A removed group (nobody)']]
+                                : []),
+                            ].map(([v, label]) => (
+                              <option
+                                value={v}
+                                selected={v === val(`service-${i}-members`, s?.members ?? '')}
+                              >
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : (
+                        <input
+                          type="hidden"
+                          name={`service-${i}-members`}
+                          value={val(`service-${i}-members`, s?.members ?? '')}
+                        />
+                      )}
                       <label>
                         <span class="field-label">Fit at once (seats, places, orders)</span>
                         <input

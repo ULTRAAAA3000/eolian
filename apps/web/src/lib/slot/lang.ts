@@ -52,6 +52,10 @@ const PROBLEMS: Record<string, [string, string]> = {
     'Telefonní číslo smí obsahovat jen číslice a + ( ) - .',
     'В номере телефона могут быть только цифры и + ( ) - .',
   ],
+  'This is for members. Sign in on the site first.': [
+    'Toto je jen pro členy. Nejdřív se na webu přihlaste.',
+    'Это только для своих. Сначала войдите на сайте.',
+  ],
   'Your name is missing.': ['Vyplňte své jméno.', 'Укажите ваше имя.'],
   'Your name is longer than 80 characters.': ['Jméno je příliš dlouhé.', 'Имя слишком длинное.'],
   'Your name must not contain links or addresses.': [
