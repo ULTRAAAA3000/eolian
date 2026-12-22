@@ -219,6 +219,8 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM claim_codes WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM form_submissions WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM form_settings WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM social_settings WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM social_announcements WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM analytics_daily WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM analytics_seen WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM site_head_scripts WHERE site_id = ?1`).bind(id),

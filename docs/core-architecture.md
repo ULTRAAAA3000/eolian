@@ -184,6 +184,25 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 5. **Open-source split** (spec 18): the interfaces here are designed so `packages/core` can be open
    without the cloud adapters.
 
+## Legal pages (EU basics)
+
+`packages/core/src/legal` writes `privacy.html`, `cookies.html` and `imprint.html` into a site's
+draft. They are ordinary files: previewed, edited, published and rolled back like any page.
+
+- **Facts** come from `site.json` under `legal` (name, address and contact fall back to
+  `business`). The site brief is never used: it holds private notes.
+- **What the site does** is read from its pages: Eolian forms and their field names, known
+  third-party embeds, and the Gladnod banner (head script). A script that collects data on its own
+  is not detected.
+- **Wording** is fixed text in `legal/text.ts` (English and Czech), not written by a model. No
+  lawyer has reviewed it, so every page says it is a draft until the owner removes the notice in
+  the dashboard (site screen, "Legal pages"). The agent tool `legal_pages` cannot remove it.
+- **Hand edits win.** Each file carries a fingerprint; a page changed by anyone is not
+  regenerated unless `overwrite` is set.
+- **Checks** C-014 (forms, no privacy policy), C-015 (gaps or draft notice) and C-016 (embeds that
+  set cookies, no banner) are warnings only. They do not claim that a site complies with the law.
+- When the platform starts doing something new with visitor data, update the wording here.
+
 ## Publish approval and draft previews
 
 - A claimed site is in `ask` mode unless its owner switches it to `auto`. In `ask` mode `core.publish` and
@@ -221,3 +240,18 @@ Paid; if traffic ever makes that a cost, Analytics Engine can replace the table 
 - Items with `"draft": true` are left out of pages, the public JSON and generated files.
 - Forms: `forms-spam.ts` sets likely spam aside (no notification, separate retention). Notification
   settings (`saveFormSettings`: email on/off, webhook, blocked words) are for the owner's session only.
+
+## Announcing blog posts (Vane)
+
+The owner can have new blog posts put into Vane (Dashboard, Extensions, Vane, Blog posts). Off
+by default, per site, and no agent tool can read or change it.
+
+- A blog post is a visible item of a collection that has `pages` with `feed` on. `"announce": false`
+  keeps one out.
+- `publish` calls `onPublished`; the web app claims the new posts in `social_announcements` and
+  creates scheduled posts in Vane, 10 minutes to a day ahead, so the owner can cancel them there.
+  Rollback announces nothing.
+- Nothing is posted twice: a post is claimed by its id before the call, and a failed call is only
+  repeated by the owner's "Try again".
+- Switching on marks the published posts as seen. More than 3 new posts in one publish (an import,
+  a rename) are listed as skipped.

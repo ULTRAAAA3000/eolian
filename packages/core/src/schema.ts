@@ -426,10 +426,37 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    id: 18,
-    name: 'site_token_expiry',
-    // Upload keys handed to agents work for an hour; NULL = no expiry, as before.
-    statements: [`ALTER TABLE site_tokens ADD COLUMN expires_at INTEGER`],
+    // Custom domains need a TXT proof. The key becomes (hostname, site): several sites may claim
+    // a name, only one can be verified.
+    id: 17,
+    name: 'domain_verification',
+    statements: [
+      `CREATE TABLE custom_domains_v2 (
+        hostname TEXT NOT NULL,
+        site_id TEXT NOT NULL REFERENCES sites (id),
+        status TEXT NOT NULL CHECK (status IN ('pending','active','failed')),
+        provider_id TEXT,
+        dns_records TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        verify_token TEXT NOT NULL DEFAULT (lower(hex(randomblob(10)))),
+        verified_at INTEGER,
+        checked_at INTEGER NOT NULL DEFAULT 0,
+        missing_since INTEGER,
+        PRIMARY KEY (hostname, site_id)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE domain_releases (provider_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL) WITHOUT ROWID`,
+      // Rows from before have no proof: they stop being served and get 72 hours to add it.
+      `INSERT INTO domain_releases (provider_id, created_at)
+       SELECT provider_id, strftime('%s','now') * 1000 FROM custom_domains WHERE provider_id IS NOT NULL`,
+      `INSERT INTO custom_domains_v2 (hostname, site_id, status, dns_records, created_at, verify_token)
+       SELECT hostname, site_id, 'pending', '[]', strftime('%s','now') * 1000, lower(hex(randomblob(10)))
+       FROM custom_domains`,
+      `DROP TABLE custom_domains`,
+      `ALTER TABLE custom_domains_v2 RENAME TO custom_domains`,
+      `CREATE INDEX custom_domains_site ON custom_domains (site_id)`,
+      `CREATE UNIQUE INDEX custom_domains_verified ON custom_domains (hostname) WHERE verified_at IS NOT NULL`,
+    ],
   },
   {
     // Ids are what applyMigrations tracks; the gaps belong to branches that were open at once.
@@ -477,6 +504,37 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         SELECT site_id, strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), 'lead', form, '', '', '', COUNT(*), 0
         FROM form_submissions GROUP BY 1, 2, 4`,
     ],
+  },
+  {
+    // 17 is taken by the custom domains work.
+    id: 18,
+    name: 'social_announcements',
+    statements: [
+      // Set by the owner only: an agent that could switch this on would post in the owner's name.
+      `CREATE TABLE social_settings (
+        site_id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        channel_ids TEXT NOT NULL DEFAULT '[]',
+        delay_minutes INTEGER NOT NULL DEFAULT 10
+      ) WITHOUT ROWID`,
+      `CREATE TABLE social_announcements (
+        site_id TEXT NOT NULL,
+        collection TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        scheduled_at INTEGER,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (site_id, collection, item_id)
+      ) WITHOUT ROWID`,
+    ],
+  },
+  {
+    id: 21,
+    name: 'site_token_expiry',
+    // Upload keys handed to agents work for an hour; NULL = no expiry, as before.
+    statements: [`ALTER TABLE site_tokens ADD COLUMN expires_at INTEGER`],
   },
 ];
 

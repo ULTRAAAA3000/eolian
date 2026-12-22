@@ -41,6 +41,7 @@ import { blobKey, sha256Hex, shortHash } from './hash';
 import { validatePath, contentTypeOf } from './paths';
 import type { PreparedSite } from './import';
 import { transliterate } from './translit';
+import { createSocial } from './social';
 import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
@@ -537,8 +538,19 @@ export function createCore(
   async function checkDraft(siteId: string): Promise<Finding[]> {
     const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
-    return runChecks(await checkFilesOf(siteId, entries), limits, abuseContext(site));
+    return runChecks(
+      await checkFilesOf(siteId, entries),
+      limits,
+      abuseContext(site),
+      await complianceContext(siteId),
+    );
   }
+
+  const complianceContext = async (siteId: string) => ({
+    cookieBanner: (await headScripts.headScriptsOf(siteId)).some(
+      (s) => s.extensionId === 'gladnod',
+    ),
+  });
 
   const abuseContext = (site: Site) => ({ anonymous: !site.accountId, slug: site.slug });
 
@@ -588,6 +600,7 @@ export function createCore(
       await checkFilesOf(siteId, entries),
       limits,
       abuseContext(site),
+      await complianceContext(siteId),
     );
     if (hasBlockers(findings)) {
       throw new CoreError(
@@ -683,6 +696,11 @@ export function createCore(
     const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
     // Whatever an agent was waiting to publish is now live (approved, or published by the owner).
     await approvals.markPublished(siteId, row!.seq);
+    try {
+      deps.onPublished?.(siteId);
+    } catch {
+      // The publish happened; a failing listener must not report otherwise.
+    }
     return { commit: toCommit(row!), warnings: findings };
   }
 
@@ -1199,6 +1217,7 @@ export function createCore(
     ...createAnalytics(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
+    ...createSocial(db, rt, { listFiles, readFile }),
     ...headScripts,
     ...approvals,
     requestPublish,

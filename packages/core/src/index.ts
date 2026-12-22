@@ -76,9 +76,19 @@ export type { CollectionDoc, CollectionInfo, Item, FileApi } from './collections
 export { FIELD_TYPES, type Field, type FieldType, type Schema } from './fields';
 export { isTemplatePath, type PagesConfig } from './pages-config';
 export { setupBlog, BLOG_SCHEMA } from './blog';
+export { DELAY_CHOICES, DEFAULT_DELAY, MAX_AT_ONCE } from './social';
+export type { AnnounceSettings, AnnounceStatus, Announcement, NewPost } from './social';
+export { summaryOf } from './dynamic';
 export { readTar, writeTar } from './archive';
 export type { ReadResult, TarLimits } from './archive';
-export { normalizeHostname, MAX_DOMAINS_PER_SITE } from './domains';
+export {
+  normalizeHostname,
+  challengeRecord,
+  MAX_DOMAINS_PER_SITE,
+  CLAIM_TTL_MS,
+  MISSING_GRACE_MS,
+} from './domains';
+export { dohTxt, type LookupTxt } from './dns';
 export type { CustomDomain, DomainStatus } from './domains';
 export { createAdminStore, ADMIN_ABSOLUTE_MS, ADMIN_IDLE_MS } from './admin';
 export type { AdminSession, AdminStore, AuditEntry, DayCount, OverviewStats } from './admin';
@@ -126,5 +136,15 @@ export {
   isPagePath,
 } from './pages';
 export type { PageInfo, Region, RegionEdit } from './pages';
+export {
+  writeLegalPages,
+  legalStatus,
+  detectFeatures,
+  readLegalFacts,
+  missingFacts,
+  LEGAL_FIELDS,
+  LEGAL_PATHS,
+} from './legal';
+export type { LegalFacts, LegalPath, LegalResult, LegalStatus, SiteFeatures } from './legal';
 export { isImagePath } from './media';
 export type { ImageInfo, SiteInfo } from './media';

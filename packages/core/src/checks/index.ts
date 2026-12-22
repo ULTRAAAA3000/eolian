@@ -6,6 +6,7 @@ import {
   type CollectionDoc,
 } from '../collections';
 import { dynamicSite } from '../dynamic';
+import { complianceFindings } from '../legal/checks';
 import { isTemplatePath } from '../pages-config';
 import { parseTemplate, TemplateError } from '../template';
 import { extensionOf } from '../paths';
@@ -209,8 +210,10 @@ export async function runChecks(
   files: CheckFile[],
   limits: Limits = DEFAULT_LIMITS,
   abuse: AbuseContext = {},
+  compliance: { cookieBanner?: boolean } = {},
 ): Promise<Finding[]> {
   const out: Finding[] = [];
+  const pages: { path: string; html: string }[] = [];
   const paths = new Set(files.map((f) => f.path));
   const byPath = new Map(files.map((f) => [f.path, f]));
   // Pages built from collections: links to them are fine, and they are checked like any page.
@@ -369,6 +372,8 @@ export async function runChecks(
         break;
       }
     }
+    // Forms and embeds in templates end up on pages, so they count for the EU basics too.
+    if (isHtml(f.path)) pages.push({ path: f.path, html: text });
     // Templates are checked through the pages they produce.
     if (isTemplatePath(f.path)) continue;
     if (isHtml(f.path)) scanHtml(f.path, text, paths, out, spa);
@@ -391,6 +396,9 @@ export async function runChecks(
       });
     }
   }
+
+  // C-014..C-016 EU basics (warnings)
+  out.push(...complianceFindings(pages, paths, compliance.cookieBanner ?? false));
 
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
   const { blockers } = await analyzeAbuse(files, abuse);

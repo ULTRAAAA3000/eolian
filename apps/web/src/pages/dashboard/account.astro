@@ -1,7 +1,7 @@
 ---
 import Dash from '../../layouts/Dash.astro';
 import { getAuthDeps, getCms } from '../../lib/cms/runtime';
-import { deleteHostname } from '../../lib/cms/cloudflare';
+import { releaseHostname } from '../../lib/cms/domains';
 import { signOut } from '../../lib/auth/flow';
 import { renderResetEmail } from '../../lib/auth/password-emails';
 import { AUTH_MESSAGES } from '../../lib/auth/messages';
@@ -33,7 +33,7 @@ if (Astro.request.method === 'POST') {
     const gone = await deps.core.deleteAccount(account.id);
     if (cms?.saas) {
       for (const d of gone.domains) {
-        if (d.providerId) await deleteHostname(cms.saas, d.providerId).catch(() => {});
+        if (d.providerId) await releaseHostname(deps.core, cms.saas, d.providerId);
       }
     }
     return signOut(Astro.request, deps);
