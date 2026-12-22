@@ -204,24 +204,84 @@ const status: Record<string, string> = {
               <dl class="mt-4 space-y-4 text-sm">
                 <div>
                   <dt class="font-semibold">A DNS record (type TXT)</dt>
-                  <dd class="mt-1 break-all text-ink-soft">
-                    Name <code>{proof.dns.name}</code>
-                    <br />
-                    Value <code>{proof.dns.value}</code>
+                  <dd class="mt-2 space-y-2 text-ink-soft">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="min-w-0 break-all">
+                        Name <code>{proof.dns.name}</code>
+                      </span>
+                      <button
+                        type="button"
+                        class="btn shrink-0"
+                        data-copy={proof.dns.name}
+                        aria-label="Copy the record name"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="min-w-0 break-all">
+                        Value <code>{proof.dns.value}</code>
+                      </span>
+                      <button
+                        type="button"
+                        class="btn shrink-0"
+                        data-copy={proof.dns.value}
+                        aria-label="Copy the record value"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <p>
+                      Some providers add your domain to the name themselves. Then leave that part
+                      off.
+                    </p>
                   </dd>
                 </div>
                 <div>
                   <dt class="font-semibold">Or a tag in the &lt;head&gt; of your start page</dt>
-                  <dd class="mt-1 break-all text-ink-soft">
-                    <code>{proof.meta}</code>
-                    <br />
-                    Site builders have a "custom code" or "head code" field for this.
+                  <dd class="mt-2 space-y-2 text-ink-soft">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="min-w-0 break-all">
+                        <code>{proof.meta}</code>
+                      </span>
+                      <button
+                        type="button"
+                        class="btn shrink-0"
+                        data-copy={proof.meta}
+                        aria-label="Copy the tag"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <p>Site builders have a "custom code" or "head code" field for this.</p>
                   </dd>
                 </div>
                 <div>
                   <dt class="font-semibold">Or a file</dt>
-                  <dd class="mt-1 break-all text-ink-soft">
-                    <code>{proof.file.path}</code> containing <code>{proof.file.content}</code>
+                  <dd class="mt-2 space-y-2 text-ink-soft">
+                    <p class="break-all">
+                      Download it and put it on your site at <code>{proof.file.path}</code>
+                    </p>
+                    <a
+                      class="btn"
+                      download={proof.file.path.split('/').pop()}
+                      href={`data:text/plain;charset=utf-8,${encodeURIComponent(proof.file.content)}`}
+                    >
+                      Download the file
+                    </a>
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="min-w-0 break-all">
+                        Or create it with this text: <code>{proof.file.content}</code>
+                      </span>
+                      <button
+                        type="button"
+                        class="btn shrink-0"
+                        data-copy={proof.file.content}
+                        aria-label="Copy the file text"
+                      >
+                        Copy
+                      </button>
+                    </div>
                   </dd>
                 </div>
               </dl>
@@ -287,6 +347,9 @@ const status: Record<string, string> = {
 </Dash>
 
 <script>
+  // The Copy buttons.
+  import '../../../../scripts/sheets';
+
   // These requests take seconds: say so, and take no second press.
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-wait]')) {
     form.addEventListener('submit', () => {
