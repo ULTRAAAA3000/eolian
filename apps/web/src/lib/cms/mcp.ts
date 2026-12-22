@@ -78,7 +78,7 @@ const IMPORT_SITE = {
       folder: { type: 'string', description: 'Folder of the repository to publish.' },
       strip_external_scripts: {
         type: 'boolean',
-        description: 'Remove script tags from other hosts. Ask the owner first.',
+        description: 'Remove script tags from other hosts; features they provide stop working.',
       },
     },
     required: ['git_url'],

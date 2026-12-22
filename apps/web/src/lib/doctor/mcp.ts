@@ -195,6 +195,8 @@ export async function handleMcpRequest(
   request: Request,
   deps: DoctorDeps,
   ext?: McpExtension,
+  /** Who to count rate limits against. Default: the caller's address. */
+  caller?: string,
 ): Promise<Response> {
   if (request.method === 'OPTIONS')
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -218,7 +220,7 @@ export async function handleMcpRequest(
     return json(err(null, -32700, 'Parse error'), 400);
   }
 
-  const client = clientKey(request);
+  const client = caller ?? clientKey(request);
   const batch = Array.isArray(payload);
   const messages = (batch ? payload : [payload]) as RpcRequest[];
   if (messages.length === 0 || messages.length > 10) {

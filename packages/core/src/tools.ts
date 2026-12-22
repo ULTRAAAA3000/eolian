@@ -1050,7 +1050,7 @@ const TOOLS: ToolDef[] = [
     name: 'rollback',
     title: 'Restore an earlier version',
     description:
-      'Make an earlier version live again. Instant; recorded as a new version, so it can be undone. Get the version number from history.',
+      'Make an earlier version live again. Instant; recorded as a new version, so it can be undone. Get the version number from history. On a site with an owner who approves publishing, only the owner can restore, in the dashboard.',
     inputSchema: {
       type: 'object',
       properties: {

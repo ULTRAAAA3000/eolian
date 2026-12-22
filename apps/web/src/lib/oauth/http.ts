@@ -45,7 +45,11 @@ export const metadataResponse = (body: unknown) =>
 const oauthError = (error: string, description: string, status = 400) =>
   json({ error, error_description: description }, status, { pragma: 'no-cache' });
 
-export const REGISTER_POLICY = { scope: 'oauth-register', limit: 20, windowSeconds: 3600 };
+/**
+ * Per address. Hosted clients (claude.ai and the like) register once per new connection from a
+ * handful of shared addresses, so this has to be far above what one person needs.
+ */
+export const REGISTER_POLICY = { scope: 'oauth-register', limit: 600, windowSeconds: 3600 };
 
 /** POST /oauth/register */
 export async function register(request: Request, d: OAuthDeps): Promise<Response> {
@@ -144,6 +148,26 @@ export interface AuthorizeRequest {
   codeChallenge: string;
 }
 
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * Exact match, except that a loopback redirect may use any port (RFC 8252 section 7.3): desktop
+ * clients such as Claude Code listen on a new port each time they sign in.
+ */
+export function sameRedirect(registered: string, requested: string): boolean {
+  if (registered === requested) return true;
+  try {
+    const a = new URL(registered);
+    const b = new URL(requested);
+    if (a.protocol !== 'http:' || !LOOPBACK.includes(a.hostname)) return false;
+    a.port = '';
+    b.port = '';
+    return a.href === b.href && !requested.includes('#');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Validate an authorization request. Problems with the client or redirect URI must NOT redirect
  * (that would make us an open redirector), so they come back as `fatal`.
@@ -155,7 +179,7 @@ export async function parseAuthorizeRequest(
   const client = await core.getClient(params.get('client_id'));
   if (!client) return { ok: false, fatal: 'Unknown application.' };
   const redirectUri = params.get('redirect_uri') ?? '';
-  if (!client.redirectUris.includes(redirectUri))
+  if (!client.redirectUris.some((u) => sameRedirect(u, redirectUri)))
     return { ok: false, fatal: 'The redirect address is not registered for this application.' };
   if (params.get('response_type') !== 'code')
     return { ok: false, fatal: 'Unsupported response type.' };
