@@ -22,7 +22,7 @@ export const MAX_RULES_PER_EDIT = 20;
 
 const PROPERTIES = new Set(
   [
-    'color background-color font-size font-weight line-height letter-spacing text-align',
+    'color background-color font-family font-size font-weight line-height letter-spacing text-align',
     'text-transform margin margin-top margin-right margin-bottom margin-left',
     'padding padding-top padding-right padding-bottom padding-left gap row-gap column-gap',
     'width max-width height min-height border-radius border-color border-width border-style',

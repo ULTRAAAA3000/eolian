@@ -13,7 +13,9 @@
     /^(font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(-|$)/;
   const SKIP = /^(script|style|link|meta|template|noscript|br|head|title|base)$/;
   const PROPS = [
+    'font-family',
     'font-size',
+    'font-weight',
     'padding-top',
     'padding-bottom',
     'border-radius',
@@ -21,7 +23,14 @@
     'color',
     'background-color',
     'width',
+    'display',
   ];
+  // Words of its own (not only inside children): then the corner handle sizes the text.
+  const INLINE = /^(a|span|strong|em|b|i|small|mark|br|sup|sub|u|code)$/;
+  const hasText = (el) =>
+    !/^(img|video|svg|input|select|textarea)$/.test(el.tagName.toLowerCase()) &&
+    [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) &&
+    [...el.children].every((c) => INLINE.test(c.tagName.toLowerCase()));
   let on = false;
   let picked = null;
   let sheet = [];
@@ -78,10 +87,24 @@
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   };
+  // Quotes are not allowed in saved values, and CSS does not need them around font names.
+  const bare = (v) => v.replace(/["']/g, '');
   const stylesOf = (el) => {
     const cs = getComputedStyle(el);
-    return Object.fromEntries(PROPS.map((p) => [p, cs.getPropertyValue(p)]));
+    return Object.fromEntries(PROPS.map((p) => [p, bare(cs.getPropertyValue(p))]));
   };
+  /* The typefaces this page already uses, the most used first. */
+  function fonts() {
+    const seen = new Map();
+    for (const el of [document.body, ...document.querySelectorAll('body *')].slice(0, 400)) {
+      const f = bare(getComputedStyle(el).fontFamily);
+      if (f.length <= 160 && /^[A-Za-z0-9 ,_-]+$/.test(f)) seen.set(f, (seen.get(f) || 0) + 1);
+    }
+    return [...seen]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([f]) => f);
+  }
   const brief = (el) => ({
     target: targetOf(el),
     tag: tag(el),
@@ -126,6 +149,7 @@
         rect: rectOf(picked),
         parentWidth: picked.parentElement ? picked.parentElement.clientWidth : innerWidth,
         styles: stylesOf(picked),
+        text: hasText(picked),
         values: Object.fromEntries(
           sheet.filter((r) => r.target === target).map((r) => [r.phone ? 'phone' : 'all', r.set]),
         ),
@@ -220,7 +244,7 @@
     live = document.createElement('style');
     document.documentElement.appendChild(live);
     paint();
-    send('ready', { palette: palette() });
+    send('ready', { palette: palette(), fonts: fonts() });
   });
   for (const type of ['click', 'dblclick', 'submit', 'keydown', 'input']) {
     addEventListener(
@@ -246,7 +270,7 @@
     const m = e.data;
     if (e.source !== parent || !m || !m.touch) return;
     // The frame can load before the page around it listens, so it is asked again.
-    if (m.type === 'hello' && live) send('ready', { palette: palette() });
+    if (m.type === 'hello' && live) send('ready', { palette: palette(), fonts: fonts() });
     if (m.type === 'mode') {
       on = !!m.on;
       document.documentElement.style.cursor = on ? 'crosshair' : '';

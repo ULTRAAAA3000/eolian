@@ -1352,6 +1352,7 @@ body:has(> .app) {
   font-size: 1.125em;
   font-weight: 400;
 }
+.app .modes a,
 .app .modes button[data-mode='design'] {
   color: #005a8f;
   white-space: nowrap;

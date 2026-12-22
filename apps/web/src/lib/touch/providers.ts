@@ -5,7 +5,10 @@
  *  1. Cloudflare Workers AI: free daily allowance, billed by Cloudflare above it (Workers Paid).
  *  2. Groq free tier: no card, small daily quota.
  *  3. Claude Haiku: paid, the fallback when the free ones are out or cannot do it. Without an
- *     Anthropic key, GLM Flash on Workers AI takes its place (paid through Cloudflare).
+ *     Anthropic key, Qwen on Workers AI takes its place (paid through Cloudflare).
+ *
+ * Workers AI retires models (calls then answer 410): check its deprecation notices when this
+ * stops answering.
  *
  * The person's own agent over MCP is the other free route and needs nothing here.
  */
@@ -23,16 +26,21 @@ export interface TouchEnv {
 const WORKERS_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const GROQ_MODEL = 'openai/gpt-oss-120b';
 const HAIKU_MODEL = 'claude-haiku-5-5';
-const GLM_MODEL = '@cf/zai-org/glm-5.3-flash';
-const TIMEOUT_MS = 20_000;
+const QWEN_MODEL = '@cf/qwen/qwen3.8-27b';
+const TIMEOUT_MS = 25_000;
 /** Room for the answer and for models that think first. */
 const MAX_TOKENS = 4000;
 
 /** Workers AI answers as `{ response }` or in the chat-completions shape, by model. */
 function answerText(out: unknown): string {
-  const o = out as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-  const text = o?.choices?.[0]?.message?.content ?? o?.response;
-  if (typeof text === 'string') return text;
+  const o = out as {
+    response?: unknown;
+    choices?: { message?: { content?: unknown; reasoning_content?: unknown } }[];
+  };
+  const message = o?.choices?.[0]?.message;
+  // Some servers put the whole answer in the reasoning field when thinking is switched off.
+  const text = message?.content || o?.response || message?.reasoning_content;
+  if (typeof text === 'string' && text) return text;
   if (text && typeof text === 'object') return JSON.stringify(text);
   throw new Error('Empty answer');
 }
@@ -53,14 +61,22 @@ export function touchModels(env: TouchEnv, fetcher: typeof fetch = fetch): Model
   ];
 
   const ai = env.AI;
-  const workers = (id: string): Model => ({
+  // Thinking is kept off or low: a style change does not need it, and it can outlast the wait.
+  const workers = (id: string, extra: Record<string, unknown>): Model => ({
     id,
     complete: async ({ system, user }) =>
       answerText(
-        await withTimeout(ai!.run(id, { messages: chat(system, user), max_tokens: MAX_TOKENS })),
+        await withTimeout(
+          ai!.run(id, {
+            messages: chat(system, user),
+            max_completion_tokens: MAX_TOKENS,
+            ...extra,
+          }),
+        ),
       ),
   });
-  if (ai) models.push(workers(env.TOUCH_WORKERS_MODEL || WORKERS_MODEL));
+  const noThinking = { chat_template_kwargs: { enable_thinking: false } };
+  if (ai) models.push(workers(env.TOUCH_WORKERS_MODEL || WORKERS_MODEL, noThinking));
 
   if (env.GROQ_API_KEY) {
     const key = env.GROQ_API_KEY;
@@ -105,7 +121,7 @@ export function touchModels(env: TouchEnv, fetcher: typeof fetch = fetch): Model
       },
     });
   } else if (ai) {
-    models.push(workers(GLM_MODEL));
+    models.push(workers(QWEN_MODEL, { ...noThinking, reasoning_effort: 'low' }));
   }
 
   return models;

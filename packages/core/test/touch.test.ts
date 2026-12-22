@@ -76,7 +76,21 @@ describe('Ask for this', () => {
       [model('m', '{"rules":[{"target":"#other","set":{"color":"red"}}],"cannot":"No."}')],
       input,
     );
-    expect(r).toEqual({ ok: false, reason: 'cannot', message: 'No.' });
+    expect(r).toEqual({ ok: false, reason: 'cannot', message: 'No.', failures: [] });
+  });
+
+  it('tells why each model did not help', async () => {
+    const broken = {
+      id: '@cf/x/gone',
+      complete: async () => {
+        throw new Error('410: model retired');
+      },
+    };
+    const r = await askModels([broken, model('b', 'sorry')], input);
+    expect(r).toMatchObject({
+      reason: 'unavailable',
+      failures: ['gone: 410: model retired', 'b: answer was not readable'],
+    });
   });
 
   it('says so when nobody answers', async () => {
