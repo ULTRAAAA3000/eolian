@@ -1,0 +1,39 @@
+---
+// The wind motif: a bundle of thin parallel streamlines, drawn once on the server.
+interface Props {
+  width: number;
+  height: number;
+  count: number;
+  /** Vertical middle and swing of the bundle. */
+  y: number;
+  amp: number;
+  colors: string[];
+  opacity: [number, number];
+  class?: string;
+  lineClass?: string;
+  preserve?: string;
+}
+const { width: w, height: h, count, y: mid, amp, colors, opacity } = Astro.props;
+const r = Math.round;
+const paths = Array.from({ length: count }, (_, i) => {
+  const t = i / (count - 1);
+  const y = mid + (i - count / 2) * 9;
+  const a = amp * (0.55 + 0.45 * Math.sin(t * Math.PI));
+  return {
+    d: `M-40 ${r(y + 40 * t)}C${r(w * 0.22)} ${r(y - a)} ${r(w * 0.42)} ${r(y + a * (1 - t * 0.5))} ${r(w * 0.63)} ${r(y + 20 * t)}S${r(w * 0.9)} ${r(y - a * 0.8 + 90 * t)} ${w + 40} ${r(y - 30 + 70 * t)}`,
+    stroke: colors[i % colors.length],
+    opacity: (opacity[0] + (opacity[1] - opacity[0]) * Math.sin(t * Math.PI)).toFixed(2),
+  };
+});
+---
+
+<svg
+  class={Astro.props.class}
+  viewBox={`0 0 ${w} ${h}`}
+  preserveAspectRatio={Astro.props.preserve ?? 'none'}
+  aria-hidden="true"
+>
+  {paths.map((p) => (
+    <path class={Astro.props.lineClass} d={p.d} fill="none" stroke={p.stroke} opacity={p.opacity} />
+  ))}
+</svg>

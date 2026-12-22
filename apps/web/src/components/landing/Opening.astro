@@ -1,0 +1,81 @@
+---
+// First screen: the headline is the editor, and the made-up bakery below answers to it.
+import Streams from '../Streams.astro';
+
+const t = (en: string, de: string) => ({ 'data-en': en, 'data-de': de });
+const prices = [
+  ['Sourdough loaf', 'Sauerteigbrot', '€4.50'],
+  ['Rye, seeded', 'Roggen mit Saaten', '€5.20'],
+  ['Butter croissant', 'Buttercroissant', '€2.80'],
+];
+---
+
+<div class="top">
+  <a class="mark" href="/">
+    <img src="/logo-mark.svg" alt="" width="34" height="34" />
+    Eolian
+  </a>
+  <span class="mono">websites without an admin panel · open beta</span>
+</div>
+
+<div class="hero" id="top">
+  <Streams
+    class="streams"
+    width={1200}
+    height={520}
+    count={22}
+    y={250}
+    amp={150}
+    colors={['#00a6ff', '#7cc7f5', '#0071b3']}
+    opacity={[0.04, 0.3]}
+  />
+  <h1>
+    Make it{' '}
+    <button type="button" class="word" data-say="dark" aria-pressed="false">
+      dark
+    </button>
+    , add{' '}
+    <button type="button" class="word" data-say="prices" aria-pressed="false">
+      prices
+    </button>{' '}
+    and say it in{' '}
+    <button type="button" class="word" data-say="german" aria-pressed="false">
+      German
+    </button>
+    .
+  </h1>
+  <p class="hint">
+    That sentence is the whole editor. Tap the underlined words and watch the site below.
+  </p>
+  <div class="stage">
+    <div class="ticket" data-ticket aria-live="polite">
+      live · mila’s bakery (made up)
+    </div>
+    <div class="sheet" data-sheet>
+      <div class="s-nav">
+        <b>Mila's</b>
+        <span {...t('Bread · Visit · Contact', 'Brot · Besuch · Kontakt')}>
+          Bread · Visit · Contact
+        </span>
+      </div>
+      <div class="s-body">
+        <div>
+          <h2 {...t('Bread that takes its time.', 'Brot, das sich Zeit nimmt.')}>
+            Bread that takes its time.
+          </h2>
+          <span class="s-cta" {...t('Order for tomorrow', 'Für morgen bestellen')}>
+            Order for tomorrow
+          </span>
+        </div>
+        <div class="prices" data-prices>
+          {prices.map(([en, de, price]) => (
+            <div>
+              <span {...t(en!, de!)}>{en}</span>
+              <span>{price}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

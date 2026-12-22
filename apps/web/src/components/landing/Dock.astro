@@ -1,0 +1,40 @@
+---
+// The floating menu that stands in for a header on the landing page.
+const links = [
+  { href: '#how', label: 'How it works' },
+  { href: '#tools', label: 'Features' },
+  { href: '#doctor', label: 'Site Doctor' },
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/docs', label: 'Docs' },
+];
+---
+
+<nav class="dock" aria-label="Main">
+  <div class="sheetmenu" id="dock-menu" data-menu>
+    {links.map((l) => (
+      <a href={l.href}>{l.label}</a>
+    ))}
+    <a href="/about">About</a>
+  </div>
+  <a href="#top" aria-label="Back to top">
+    ↑
+  </a>
+  {links.map((l) => (
+    <a class="link" href={l.href}>
+      {l.label}
+    </a>
+  ))}
+  <button
+    type="button"
+    class="menu"
+    data-menu-toggle
+    aria-expanded="false"
+    aria-controls="dock-menu"
+  >
+    Menu
+  </button>
+  <a href="/signin">Sign in</a>
+  <a class="go" href="/signup">
+    Get started
+  </a>
+</nav>
