@@ -52,12 +52,22 @@ const TOOLS = [
   },
 ] as const;
 
+export interface McpResource {
+  uri: string;
+  name: string;
+  mimeType: string;
+  text: string;
+  _meta?: Record<string, unknown>;
+}
+
 /** Extra tools mounted next to Doctor on the same endpoint (one connector for Claude Free). */
 export interface McpExtension {
   tools: readonly Record<string, unknown>[];
   instructions?: string;
   /** Server name shown by the client; default: Site Doctor. */
   serverInfo?: { name: string; title: string };
+  /** Static pages a client may read, e.g. the UI shown with a tool's result (MCP Apps). */
+  resources?: readonly McpResource[];
   call(
     name: string,
     args: Record<string, unknown>,
@@ -158,7 +168,10 @@ async function handleMessage(
       const protocolVersion = SUPPORTED_VERSIONS.includes(wanted) ? wanted : SUPPORTED_VERSIONS[0];
       return ok(msg.id, {
         protocolVersion,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: {
+          tools: { listChanged: false },
+          ...(ext?.resources?.length ? { resources: {} } : {}),
+        },
         serverInfo: { ...SERVER_INFO, ...ext?.serverInfo },
         instructions:
           'Eolian Site Doctor diagnoses domain and website problems. Start with doctor_check, apply the steps from doctor_fix_plan, then confirm with doctor_recheck.' +
@@ -169,6 +182,22 @@ async function handleMessage(
       return ok(msg.id, {});
     case 'tools/list':
       return ok(msg.id, { tools: [...TOOLS, ...(ext?.tools ?? [])] });
+    case 'resources/list':
+      return ok(msg.id, {
+        resources: (ext?.resources ?? []).map(({ uri, name, mimeType }) => ({
+          uri,
+          name,
+          mimeType,
+        })),
+      });
+    case 'resources/templates/list':
+      return ok(msg.id, { resourceTemplates: [] });
+    case 'resources/read': {
+      const hit = ext?.resources?.find((r) => r.uri === msg.params?.uri);
+      if (!hit) return err(msg.id, -32002, 'Resource not found');
+      const { uri, mimeType, text, _meta } = hit;
+      return ok(msg.id, { contents: [{ uri, mimeType, text, ...(_meta ? { _meta } : {}) }] });
+    }
     case 'tools/call': {
       const name = String(msg.params?.name ?? '');
       const own = ext?.tools.some((t) => t.name === name);

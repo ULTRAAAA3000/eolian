@@ -3,6 +3,7 @@ import { notSignedIn } from './handoff';
 import {
   CoreError,
   callTool,
+  needsApproval,
   toolList,
   type Builds,
   type Core,
@@ -11,6 +12,14 @@ import {
 } from '@eolian/core';
 import type { Mailer } from '../waitlist/mailer';
 import { compare, type BrowserBinding } from './screenshot';
+import {
+  APP_MIME_TYPE,
+  CARD_TOOLS,
+  PREVIEW_APP_HTML,
+  PREVIEW_APP_URI,
+  VIEW_KEY,
+  type DraftView,
+} from './preview-app';
 import { factsUrl, liveUrl, previewUrl, reviewUrl } from './urls';
 import { sendApprovalMail } from './notify';
 import type { McpExtension } from '../doctor/mcp';
@@ -196,8 +205,24 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
       ]
     : anonymousTools;
 
+  // Both keys: the current one and the one older clients of MCP Apps still read.
+  const cardMeta = {
+    ui: { resourceUri: PREVIEW_APP_URI },
+    'ui/resourceUri': PREVIEW_APP_URI,
+  };
+
   return {
-    tools,
+    tools: tools.map((t) => (CARD_TOOLS.has(t.name) ? { ...t, _meta: cardMeta } : t)),
+    resources: [
+      {
+        uri: PREVIEW_APP_URI,
+        name: 'Draft card',
+        mimeType: APP_MIME_TYPE,
+        text: PREVIEW_APP_HTML,
+        // Nothing is loaded from outside, so no `csp` domains are declared.
+        _meta: { ui: { prefersBorder: true } },
+      },
+    ],
     ...(deps.accountMode ? { serverInfo: { name: 'eolian', title: 'Eolian' } } : {}),
     instructions: deps.accountMode
       ? 'Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, show the draft with draft_preview, then publish. publish normally answers "awaiting_approval": give the user the review link, and report the site as updated only when publish_status says it was published. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add. An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder).'
@@ -394,7 +419,40 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         structuredContent: { message, command },
       };
     }
-    return callTool(ctx, name, args);
+    const result = await callTool(ctx, name, args);
+    if (!CARD_TOOLS.has(name) || result.isError) return result;
+    // The card is an extra: whatever goes wrong while filling it, the answer itself stands.
+    const view = await cardView(ctx, args, result).catch(() => null);
+    return view ? { ...result, _meta: { [VIEW_KEY]: view } } : result;
+  }
+
+  /** What the chat card shows next to the answer of draft_preview or publish. */
+  async function cardView(
+    ctx: ToolContext,
+    args: Record<string, unknown>,
+    result: Awaited<ReturnType<typeof callTool>>,
+  ): Promise<DraftView | null> {
+    const site = await ctx.resolveSite(typeof args.site === 'string' ? args.site : undefined);
+    if ('error' in site) return null;
+    const data = (result as { structuredContent?: Record<string, unknown> }).structuredContent;
+    if (data?.commit) {
+      return { state: 'published', site: site.name, changes: [], more: 0, liveUrl: siteUrl(site) };
+    }
+    const draft = await deps.core.draftStatus(site.id);
+    if (!draft.exists) return { state: 'none', site: site.name, changes: [], more: 0 };
+    const preview = await ctx.urls.preview?.(site);
+    const page = typeof args.page === 'string' ? args.page.replace(/^\/+/, '') : '';
+    return {
+      state: data?.status === 'awaiting_approval' ? 'waiting' : 'draft',
+      site: site.name,
+      changes: draft.changes.slice(0, 8).map(({ path, change }) => ({ path, change })),
+      more: Math.max(0, draft.changes.length - 8),
+      ...(preview
+        ? { previewUrl: preview + page.split('/').map(encodeURIComponent).join('/') }
+        : {}),
+      // Only an owned site has a review page to sign in to.
+      ...(needsApproval(site) ? { reviewUrl: reviewUrl(deps, site) } : {}),
+    };
   }
 
   async function importTool(
