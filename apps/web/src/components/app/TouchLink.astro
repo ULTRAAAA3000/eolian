@@ -1,0 +1,23 @@
+---
+/**
+ * The way into Design mode from a site. Eolian Touch is an extension: an account without it is
+ * offered the install, and never sees a design button that does not design.
+ */
+import Icon from './Icon.astro';
+
+interface Props {
+  siteId: string;
+  installed: boolean;
+}
+const { siteId, installed } = Astro.props;
+---
+
+<a
+  href={installed ? `/dashboard/${siteId}/editor?mode=design` : '/dashboard/extensions/touch'}
+  class:list={['tool', installed && 'tool-touch']}
+>
+  <Icon name="touch" />
+  <span>
+    {installed ? 'Design' : 'Install'} <em>Touch</em>
+  </span>
+</a>

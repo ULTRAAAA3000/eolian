@@ -42,6 +42,26 @@ export async function accountFromRequest(request: Request, core: Core): Promise<
   return core.accountForSession(token);
 }
 
+/**
+ * GET /api/auth/status: tells the public site whether this browser is signed in. The session
+ * cookie is host-only on the account origin, so the landing page on the main origin has to ask.
+ * Only that one origin may read the answer, and it is a single yes or no.
+ */
+export async function sessionStatus(request: Request, d: AuthDeps): Promise<Response> {
+  const signedIn = (await accountFromRequest(request, d.core)) !== null;
+  return Response.json(
+    { signedIn },
+    {
+      headers: {
+        'cache-control': 'no-store',
+        'access-control-allow-origin': d.origin,
+        'access-control-allow-credentials': 'true',
+        vary: 'origin',
+      },
+    },
+  );
+}
+
 /** GET /api/auth/google/start[?claim=<code>] */
 export async function startSignIn(request: Request, d: AuthDeps): Promise<Response> {
   if (!d.google) return redirect('/signin?error=not_configured');

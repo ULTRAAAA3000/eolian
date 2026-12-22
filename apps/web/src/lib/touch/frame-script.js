@@ -3,14 +3,14 @@
  * mode it takes pointer events before the text editor does. It only reports what is under the
  * finger and shows styles; the page around it decides what to save.
  */
-/* global addEventListener, parent, document, getComputedStyle, requestAnimationFrame, innerWidth */
+/* global addEventListener, parent, document, getComputedStyle, requestAnimationFrame, innerWidth, ResizeObserver */
 (() => {
   const send = (type, data) => parent.postMessage({ touch: true, type, ...data }, '*');
   const PHONE = '(max-width: 640px)';
   const WIDE = '(min-width: 641px)';
   // The same split as core/touch/style.ts, so the preview is what gets saved.
   const WIDE_ONLY =
-    /^(font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(-|$)/;
+    /^(?:(?:font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(?:-|$)|(?:flex|box-sizing|aspect-ratio)$)/;
   const SKIP = /^(script|style|link|meta|template|noscript|br|head|title|base)$/;
   const PROPS = [
     'font-family',
@@ -22,25 +22,38 @@
     'text-align',
     'color',
     'background-color',
+    'background-image',
+    'line-height',
+    'gap',
     'width',
     'display',
   ];
-  // Words of its own (not only inside children): then the corner handle sizes the text.
-  const INLINE = /^(a|span|strong|em|b|i|small|mark|br|sup|sub|u|code)$/;
+  const INLINE = /^(a|span|strong|em|b|i|small|mark|br|sup|sub|u|s|code|time|abbr|svg)$/;
+  const isPress = (el) => /^(a|button)$/.test(tag(el));
+  // Words of its own (not only inside blocks): then "size" means the size of the text.
   const hasText = (el) =>
-    !/^(img|video|svg|input|select|textarea)$/.test(el.tagName.toLowerCase()) &&
-    [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) &&
-    [...el.children].every((c) => INLINE.test(c.tagName.toLowerCase()));
+    !/^(img|video|svg|input|select|textarea)$/.test(tag(el)) &&
+    [...el.children].every((c) => INLINE.test(tag(c))) &&
+    (isPress(el)
+      ? !!el.textContent.trim()
+      : [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
   let on = false;
   let picked = null;
   let sheet = [];
   let live = null;
   let calm = {};
+  // Targets that got a lasting name (data-eolian) since the page was opened.
+  let names = {};
 
   const tag = (el) => el.tagName.toLowerCase();
   function targetOf(el) {
+    if (el === document.body) return 'body';
+    if (/^[a-z0-9]{1,12}$/.test(el.dataset.eolian || ''))
+      return '[data-eolian="' + el.dataset.eolian + '"]';
     if (/^[A-Za-z][\w-]{0,63}$/.test(el.id) && document.querySelectorAll('#' + el.id).length === 1)
       return '#' + el.id;
+    // The number of the element in the source; script-made elements have none.
+    if (el.dataset.eolAt) return '[data-eol-at="' + el.dataset.eolAt + '"]';
     const steps = [];
     for (let n = el; n && n !== document.body; n = n.parentElement) {
       let i = 1;
@@ -82,6 +95,76 @@
     let s = el[step];
     while (s && !visible(s)) s = s[step];
     return s;
+  }
+  /* A neighbour to swap with: both must be in the source of the page. */
+  function swapWith(el, step) {
+    const s = el !== document.body && el.dataset.eolAt ? peer(el, step) : null;
+    return s && s.dataset.eolAt ? targetOf(s) : null;
+  }
+  /* A tap on a word means the headline, a tap on a label means its button. */
+  function whole(el) {
+    let n = el;
+    while (n.parentElement && INLINE.test(tag(n)) && !isPress(n) && hasText(n.parentElement))
+      n = n.parentElement;
+    return n;
+  }
+
+  /* Tries styles on an element, measures, and leaves no trace. */
+  function trying(el, set, measure) {
+    const before = el.getAttribute('style');
+    for (const [p, v] of Object.entries(set)) el.style.setProperty(p, v, 'important');
+    const result = measure();
+    if (before === null) el.removeAttribute('style');
+    else el.setAttribute('style', before);
+    return result;
+  }
+  /*
+   * What a width means here depends on the layout around the element (grid cell, flex row, padding,
+   * centring), so it is measured: `full` is the width at 100%, `follow` is how much the right edge
+   * moves when the width grows by one pixel (1 from the left, 0.5 centred, 0 from the right).
+   */
+  function sizing(el) {
+    const cs = getComputedStyle(el);
+    const around = el.parentElement ? getComputedStyle(el.parentElement) : cs;
+    const inRow = /flex$/.test(around.display) && /^row/.test(around.flexDirection);
+    const fix = { 'max-width': '100%', 'box-sizing': 'border-box' };
+    if (cs.display === 'inline') fix.display = 'inline-block';
+    if (inRow) fix.flex = '0 1 auto';
+    if (/^(img|video)$/.test(tag(el))) {
+      const r = el.getBoundingClientRect();
+      fix.height = 'auto';
+      fix['aspect-ratio'] = Math.round(r.width) + ' / ' + Math.round(r.height);
+    }
+    const probe = { ...fix, transition: 'none', ...(inRow ? { flex: '0 0 auto' } : {}) };
+    const at = (width) =>
+      trying(el, { ...probe, width }, () => {
+        const r = el.getBoundingClientRect();
+        return { w: r.width, right: r.right };
+      });
+    const full = at('100%').w || 1;
+    const [a, b] = [at('40%'), at('50%')];
+    const follow = b.w > a.w ? (b.right - a.right) / (b.w - a.w) : 1;
+    const size = parseFloat(cs.fontSize);
+    // A line height in pixels would let bigger text run into itself, so it becomes a ratio.
+    const grown = trying(
+      el,
+      { transition: 'none', 'font-size': size * 2 + 'px' },
+      () => getComputedStyle(el).lineHeight,
+    );
+    const line = parseFloat(cs.lineHeight);
+    return {
+      full,
+      follow: follow > 0.8 ? 1 : follow > 0.2 ? 0.5 : 0,
+      fix,
+      line: line && grown === cs.lineHeight ? String(Math.round((line / size) * 100) / 100) : null,
+    };
+  }
+  /* What else has to change for a colour to be seen: gradients lie over plain colours. */
+  function colouring(el) {
+    const cs = getComputedStyle(el);
+    const gradient = /gradient\(/.test(cs.backgroundImage) && !/url\(/.test(cs.backgroundImage);
+    const clipped = cs.webkitTextFillColor !== cs.color;
+    return { gradient: gradient && !clipped, clipped };
   }
   const rectOf = (el) => {
     const r = el.getBoundingClientRect();
@@ -127,6 +210,8 @@
   }
 
   function report(type = 'select') {
+    if (picked && !picked.isConnected) picked = find(targetOf(picked));
+    watch();
     if (!picked) return send('select', { el: null });
     const crumbs = [];
     for (let n = picked; n && n !== document.documentElement; n = n.parentElement)
@@ -147,16 +232,14 @@
         tag: tag(picked),
         label: nameOf(picked),
         rect: rectOf(picked),
-        parentWidth: picked.parentElement ? picked.parentElement.clientWidth : innerWidth,
+        size: sizing(picked),
+        colour: colouring(picked),
         styles: stylesOf(picked),
         text: hasText(picked),
-        values: Object.fromEntries(
-          sheet.filter((r) => r.target === target).map((r) => [r.phone ? 'phone' : 'all', r.set]),
-        ),
         crumbs: crumbs.slice(-4),
         around,
-        canUp: picked !== document.body && !!peer(picked, 'previousElementSibling'),
-        canDown: picked !== document.body && !!peer(picked, 'nextElementSibling'),
+        up: swapWith(picked, 'previousElementSibling'),
+        down: swapWith(picked, 'nextElementSibling'),
       },
       viewport: innerWidth,
     });
@@ -184,11 +267,17 @@
       }
     }
     if (block) block.remove();
+    // Pages from before lasting names: speak of those elements the way `targetOf` does.
+    for (const r of sheet) {
+      const el = find(r.target);
+      if (el) r.target = targetOf(el);
+    }
   }
   function apply(rules) {
     for (const rule of rules) {
-      let at = sheet.find((r) => r.target === rule.target && r.phone === !!rule.phone);
-      if (!at) sheet.push((at = { target: rule.target, phone: !!rule.phone, set: {} }));
+      const target = names[rule.target] || rule.target;
+      let at = sheet.find((r) => r.target === target && r.phone === !!rule.phone);
+      if (!at) sheet.push((at = { target, phone: !!rule.phone, set: {} }));
       for (const [p, v] of Object.entries(rule.set)) {
         if (v === null) delete at.set[p];
         else at.set[p] = v;
@@ -225,6 +314,38 @@
       '}';
   }
 
+  /* The save gave elements their lasting names. */
+  function rename(anchors) {
+    for (const [from, to] of Object.entries(anchors)) {
+      const el = find(from);
+      if (el) el.dataset.eolian = to.slice(14, -2);
+      names[from] = to;
+    }
+    const old = sheet;
+    sheet = [];
+    apply(old);
+  }
+  /* The swap is saved: do the same here, and give elements their new numbers. */
+  function swap(a, b, order, regions) {
+    const [one, two] = [find(a), find(b)];
+    if (one && two) {
+      const spot = document.createTextNode('');
+      one.before(spot);
+      two.before(one);
+      spot.replaceWith(two);
+    }
+    const renumber = (key, list) => {
+      const place = new Map(list.map((old, now) => [String(old), String(now)]));
+      for (const el of document.querySelectorAll(key === 'eol' ? '[data-eol]' : '[data-eol-at]'))
+        el.dataset[key] = place.get(el.dataset[key]) || '';
+    };
+    renumber('eol', regions);
+    renumber('eolAt', order);
+    names = {};
+    report('update');
+    if (picked) picked.scrollIntoView({ block: 'nearest' });
+  }
+
   let queued = false;
   const follow = () => {
     if (queued || !on || !picked) return;
@@ -235,18 +356,32 @@
     });
   };
 
+  // Pictures that load, fonts and scripts move things: the outline has to stay on its element.
+  const sizes = new ResizeObserver(() => follow());
+  function watch() {
+    sizes.disconnect();
+    if (!on || !picked) return;
+    sizes.observe(picked);
+    sizes.observe(document.documentElement);
+  }
+  const ready = () => send('ready', { palette: palette(), fonts: fonts(), sheet });
+
   addEventListener('DOMContentLoaded', () => {
     readSheet();
     calm = document.createElement('style');
-    calm.textContent = '[data-eol]{outline-color:transparent!important;cursor:crosshair!important}';
+    calm.textContent =
+      '[data-eol]{outline-color:transparent!important;cursor:crosshair!important}' +
+      // Changes show at once, and a long press selects a block, not its words.
+      '*,*::before,*::after{transition:none!important;scroll-behavior:auto!important;' +
+      '-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}';
     document.documentElement.appendChild(calm);
     calm.disabled = !on;
     live = document.createElement('style');
     document.documentElement.appendChild(live);
     paint();
-    send('ready', { palette: palette(), fonts: fonts() });
+    ready();
   });
-  for (const type of ['click', 'dblclick', 'submit', 'keydown', 'input']) {
+  for (const type of ['mousedown', 'click', 'dblclick', 'submit', 'input']) {
     addEventListener(
       type,
       (e) => {
@@ -258,37 +393,61 @@
         while (el && (el.ownerSVGElement || !visible(el)))
           el = el.parentElement || el.ownerSVGElement;
         if (!el || el === document.documentElement) return;
-        picked = el;
+        // The whole headline or button first; a second tap on the same place goes inside it.
+        const outer = whole(el);
+        picked = outer === picked ? el : outer;
         report();
       },
       true,
     );
   }
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!on) return;
+      e.stopImmediatePropagation();
+      const undo = (e.metaKey || e.ctrlKey) && !e.shiftKey && e.code === 'KeyZ';
+      if (undo) e.preventDefault();
+      if (undo || e.key === 'Escape') send(undo ? 'undo' : 'escape');
+    },
+    true,
+  );
   addEventListener('scroll', follow, true);
   addEventListener('resize', () => on && picked && report('update'));
   addEventListener('message', (e) => {
     const m = e.data;
     if (e.source !== parent || !m || !m.touch) return;
     // The frame can load before the page around it listens, so it is asked again.
-    if (m.type === 'hello' && live) send('ready', { palette: palette(), fonts: fonts() });
+    if (m.type === 'hello' && live) ready();
     if (m.type === 'mode') {
       on = !!m.on;
       document.documentElement.style.cursor = on ? 'crosshair' : '';
       // The text editor's dashed boxes would compete with the selection.
       calm.disabled = !on;
-      if (on && document.activeElement) document.activeElement.blur();
+      if (on) {
+        if (document.activeElement) document.activeElement.blur();
+        for (const el of document.querySelectorAll('[contenteditable=true]'))
+          el.removeAttribute('contenteditable');
+      }
       if (!on) {
         picked = null;
         report();
       }
     }
     if (m.type === 'pick') {
-      picked = find(m.target);
+      picked = m.target ? find(m.target) : null;
       report();
     }
     if (m.type === 'apply') {
       apply(m.rules);
-      if (picked) requestAnimationFrame(() => report('update'));
+      // While a handle or slider moves only the outline is needed; the rest would fight the hand.
+      if (m.quiet) follow();
+      else if (picked) requestAnimationFrame(() => report('update'));
     }
+    if (m.type === 'named') {
+      rename(m.anchors);
+      if (picked) report('update');
+    }
+    if (m.type === 'moved') swap(m.target, m.other, m.order, m.regions);
   });
 })();

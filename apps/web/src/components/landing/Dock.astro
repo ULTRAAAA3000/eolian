@@ -1,5 +1,7 @@
 ---
 // The floating menu that stands in for a header on the landing page.
+import { hostConfig } from '../../lib/cms/runtime';
+
 const links = [
   { href: '#how', label: 'How it works' },
   { href: '#tools', label: 'Features' },
@@ -7,6 +9,11 @@ const links = [
   { href: '/pricing', label: 'Pricing' },
   { href: '/docs', label: 'Docs' },
 ];
+
+const { main, dash } = hostConfig();
+const split = main !== dash;
+const statusUrl = `${split ? dash : ''}/api/auth/status`;
+const dashboardUrl = split ? `${dash}/` : '/dashboard';
 ---
 
 <nav class="dock" aria-label="Main">
@@ -33,8 +40,10 @@ const links = [
   >
     Menu
   </button>
-  <a href="/signin">Sign in</a>
-  <a class="go" href="/signup">
+  <a href="/signin" data-signin>
+    Sign in
+  </a>
+  <a class="go" href="/signup" data-start data-status={statusUrl} data-dashboard={dashboardUrl}>
     Get started
   </a>
 </nav>

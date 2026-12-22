@@ -14,6 +14,7 @@ import {
   type Splice,
 } from './html';
 import { isTemplatePath } from './pages-config';
+import { numberElements } from './touch/move';
 import { contentTypeOf, validatePath } from './paths';
 import type { DraftOp, FileEntry } from './types';
 
@@ -292,12 +293,15 @@ export function regionsOf(html: string): Region[] {
   });
 }
 
-/** The page with `data-eol="<id>"` on every editable element, for the visual editor. */
+/**
+ * The page for the visual editor: `data-eol="<id>"` on every editable element, and on every
+ * element its number in the source (`data-eol-at`), so that Touch can tell what it is pointing at.
+ */
 export function markRegions(html: string): string {
-  return splice(
-    html,
-    findRegions(html).map((r) => setAttr(html, r.el, 'data-eol', String(r.id))),
-  );
+  return splice(html, [
+    ...findRegions(html).map((r) => setAttr(html, r.el, 'data-eol', String(r.id))),
+    ...numberElements(html).map(({ el, at }) => setAttr(html, el, 'data-eol-at', String(at))),
+  ]);
 }
 
 const DROP = new Set('script style iframe object embed form link meta base'.split(' '));
@@ -332,7 +336,7 @@ export function cleanFragment(fragment: string): string {
     for (const a of el.attrs) {
       if (
         a.name.startsWith('on') ||
-        a.name === 'data-eol' ||
+        /^data-eol(-|$)/.test(a.name) ||
         a.name === 'contenteditable' ||
         (URL_ATTRS.has(a.name) && unsafeUrl(a.value))
       ) {

@@ -46,15 +46,20 @@ const { part } = Astro.props;
         <span data-touch-title>Nothing selected</span>
         <span class="touch-tag" data-touch-tag></span>
       </p>
-      <button type="button" class="touch-btn" data-touch-undo disabled>
-        Undo
-      </button>
+      <span class="touch-set">
+        <button type="button" class="touch-btn" data-touch-reset disabled>
+          Reset
+        </button>
+        <button type="button" class="touch-btn" data-touch-undo disabled>
+          Undo
+        </button>
+      </span>
     </div>
     <p class="touch-saved" data-touch-saved role="status">
       Changes save to your draft.
     </p>
+    <button type="button" class="touch-btn" data-touch-again hidden></button>
     <div class="touch-crumbs" data-touch-crumbs></div>
-    <button type="button" class="touch-btn" data-touch-scope hidden></button>
     <fieldset class="touch-body" data-touch-body disabled>
       <form class="touch-ask" data-touch-ask>
         <input maxlength="500" placeholder="Make this calmer…" aria-label="Say what to change" />
@@ -81,6 +86,15 @@ const { part } = Astro.props;
           </button>
         </span>
       </div>
+      <div class="touch-label" data-touch-scope>
+        Sizes change on
+        <span class="touch-set fill">
+          <button type="button" class="touch-btn" data-scope="this" />
+          <button type="button" class="touch-btn" data-scope="all">
+            All screens
+          </button>
+        </span>
+      </div>
       <div class="touch-label">
         <div class="touch-line">
           <span>Colour</span>
@@ -93,13 +107,20 @@ const { part } = Astro.props;
             </button>
           </span>
         </div>
-        <div class="touch-swatches" data-touch-swatches></div>
+        <div class="touch-swatches" data-touch-swatches>
+          <label class="touch-custom">
+            <input type="color" aria-label="Any colour" data-touch-custom />
+          </label>
+        </div>
       </div>
       <div class="touch-label">
         Weight
-        <span class="touch-set fill">
+        <span class="touch-set fill four">
           <button type="button" class="touch-btn" data-set="font-weight:300">
             Light
+          </button>
+          <button type="button" class="touch-btn" data-set="font-weight:400">
+            Regular
           </button>
           <button type="button" class="touch-btn" data-set="font-weight:500">
             Medium
@@ -241,6 +262,19 @@ const { part } = Astro.props;
     width: 1.75rem;
     height: 0.75rem;
   }
+  .app .touch-box.small .g-width,
+  .app .touch-box.small .g-space {
+    display: none;
+  }
+  .app .touch-box.from-left .g-width {
+    right: auto;
+    left: -1.375rem;
+  }
+  .app .touch-box.at-top .touch-name {
+    bottom: auto;
+    top: 6px;
+    left: 6px;
+  }
   .app .touch-hint,
   .app .touch-note {
     position: absolute;
@@ -362,9 +396,13 @@ const { part } = Astro.props;
   }
   .app .touch-size input {
     flex: 1;
+    /* The padding of text fields would keep the thumb away from the ends. */
+    padding: 0;
+    border: 0;
     min-width: 0;
   }
-  .app .touch[data-dragging] .touch-box {
+  .app .touch[data-dragging] .touch-box,
+  .app .touch-box.still {
     transition: none;
   }
   .app .touch-set {
@@ -374,6 +412,10 @@ const { part } = Astro.props;
   }
   .app .touch-set.fill .touch-btn {
     flex: 1 0 auto;
+  }
+  .app .touch-set.four .touch-btn {
+    flex: 1 0 0;
+    padding: 0 0.125rem;
   }
   .app .touch-btn {
     min-height: 2.5rem;
@@ -406,6 +448,30 @@ const { part } = Astro.props;
     height: 2rem;
     border-radius: 999px;
     border: 1px solid var(--color-line);
+  }
+  .app .touch-swatches button[aria-pressed='true'] {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  /* No fill: struck through. */
+  .app .touch-swatches button[data-color='transparent'] {
+    background: linear-gradient(135deg, #fff 46%, #d5362a 46% 54%, #fff 54%) !important;
+  }
+  .app .touch-custom {
+    position: relative;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-line);
+    background: conic-gradient(#f43, #fc3, #3c6, #3bf, #83f, #f43);
+  }
+  .app .touch-custom input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
   }
   .app .touch-ask {
     display: flex;

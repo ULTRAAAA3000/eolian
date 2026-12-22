@@ -1712,7 +1712,7 @@ body:has(> .app) {
   color: #005a8f;
   font-weight: 600;
 }
-.app .tool-touch em {
+.app .tool em {
   font-family: 'Instrument Serif', serif;
   font-size: 1.125rem;
   font-weight: 400;

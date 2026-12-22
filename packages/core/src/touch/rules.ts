@@ -5,7 +5,7 @@
  */
 
 export interface StyleRule {
-  /** Structural selector made by the preview picker, see `isTarget`. */
+  /** Selector made by the preview picker, see `isTarget`. */
   target: string;
   /** Apply on narrow screens only. */
   phone?: boolean;
@@ -17,15 +17,17 @@ export const PHONE_QUERY = '(max-width: 640px)';
 export const WIDE_QUERY = '(min-width: 641px)';
 /** Sizes made for a wide screen are not applied to phones; colours and the like are. */
 export const WIDE_ONLY =
-  /^(font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(-|$)/;
+  /^(?:(?:font-size|letter-spacing|width|max-width|height|min-height|padding|margin|gap|row-gap|column-gap|grid-template-columns|grid-column|flex-direction)(?:-|$)|(?:flex|box-sizing|aspect-ratio)$)/;
 export const MAX_RULES_PER_EDIT = 20;
+/** A save can carry several gestures made while the one before it was on its way. */
+export const MAX_RULES_PER_SAVE = 200;
 
-const PROPERTIES = new Set(
+export const PROPERTIES: ReadonlySet<string> = new Set(
   [
-    'color background-color font-family font-size font-weight line-height letter-spacing text-align',
-    'text-transform margin margin-top margin-right margin-bottom margin-left',
+    'color -webkit-text-fill-color background-color background-image font-family font-size font-weight font-style line-height letter-spacing',
+    'text-align text-transform text-decoration margin margin-top margin-right margin-bottom margin-left',
     'padding padding-top padding-right padding-bottom padding-left gap row-gap column-gap',
-    'width max-width height min-height border-radius border-color border-width border-style',
+    'width max-width height min-height box-sizing flex border-radius border-color border-width border-style',
     'box-shadow opacity order display flex-direction flex-wrap justify-content align-items',
     'align-self justify-self grid-template-columns grid-column object-fit aspect-ratio',
   ]
@@ -33,8 +35,14 @@ const PROPERTIES = new Set(
     .split(' '),
 );
 
+/**
+ * How an element is addressed. `data-eolian` is the lasting name Touch writes into the page: it
+ * survives moved and added blocks. `data-eol-at` exists only in the editing frame (its number in
+ * the source, see anchor.ts) and is never stored. The structural form is for elements made by
+ * scripts, and for pages edited before `data-eolian` existed.
+ */
 const TARGET =
-  /^(?:#[A-Za-z][\w-]{0,63}|body(?: > [a-z][a-z0-9-]{0,31}:nth-of-type\([1-9]\d{0,3}\)){0,24})$/;
+  /^(?:\[data-eolian="[a-z0-9]{1,12}"\]|\[data-eol-at="\d{1,6}"\]|#[A-Za-z][\w-]{0,63}|body(?: > [a-z][a-z0-9-]{0,31}:nth-of-type\([1-9]\d{0,3}\)){0,24})$/;
 
 export function isTarget(target: unknown): target is string {
   return typeof target === 'string' && TARGET.test(target);
@@ -52,11 +60,14 @@ export function isValue(value: unknown): value is string {
 }
 
 /** Keep the valid part of untrusted input; anything else is reported, never applied. */
-export function cleanRules(input: unknown): { rules: StyleRule[]; rejected: string[] } {
+export function cleanRules(
+  input: unknown,
+  max = MAX_RULES_PER_EDIT,
+): { rules: StyleRule[]; rejected: string[] } {
   const rules: StyleRule[] = [];
   const rejected: string[] = [];
   if (!Array.isArray(input)) return { rules, rejected: ['not a list of rules'] };
-  for (const raw of input.slice(0, MAX_RULES_PER_EDIT)) {
+  for (const raw of input.slice(0, max)) {
     const r = (raw ?? {}) as Record<string, unknown>;
     if (!isTarget(r.target) || typeof r.set !== 'object' || r.set === null) {
       rejected.push('unknown element');
@@ -70,6 +81,6 @@ export function cleanRules(input: unknown): { rules: StyleRule[]; rejected: stri
     if (Object.keys(set).length > 0)
       rules.push({ target: r.target, ...(r.phone === true ? { phone: true } : {}), set });
   }
-  if (input.length > MAX_RULES_PER_EDIT) rejected.push('too many rules');
+  if (input.length > max) rejected.push('too many rules');
   return { rules, rejected };
 }
