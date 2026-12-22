@@ -144,7 +144,8 @@ here so the interfaces fit.
   dashboard writes check `Origin` in addition to `SameSite=Lax`.
 - **Claiming (implemented):** `site_claim_link` mints a single-use code that lives as long as the anonymous site (publish also returns one) (hash stored). The
   owner opens `/claim?c=...`, signs in, and the site moves to the account in one transaction (expiry
-  cleared). The agent's site tokens keep working; the owner can revoke them in the dashboard.
+  cleared). The agent's site tokens keep working for editing; the owner can revoke them in the dashboard.
+  They can no longer read what visitors wrote (`core.tokenReadsVisitors`): the maker of a site need not be its owner.
 - **MCP auth (implemented as `/mcp/account`):** OAuth 2.1 with dynamic client registration; one token pair per client (Claude,
   Cursor), short lived access tokens, refresh tokens hashed in D1, revocable in the dashboard.
   Tokens are scoped to an account and, optionally, to sites. This is what implements

@@ -1,3 +1,37 @@
+# Security audit, 22 December 2026
+
+A second pass after Canon, Quote, Circle, Slot orders, Transplant, the edge cache, the funnel, MCP Apps,
+picture compression, the badge, Vane groups and custom domains were added. Same method as below: code
+read area by area, attacks run as tests against a local copy (in-memory SQLite and blobs), nothing
+aimed at eolian.app or any live service.
+
+## Fixed in this change
+
+| ID   | Severity | Finding                                                                                                                                                                                                                                                                                            | Proof                                                     | Fix                                                                                                                                            |
+| ---- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| F-06 | High     | A page of about 200 KB could stall the publish checks for many seconds (backtracking patterns on unclosed tags, a stack search per stray end tag). The same checks run on every draft preview opened by anyone and in the abuse scan of the cron, and anyone can create a site without an account. | The regression test took 91 s on the old code, 0.3 s now. | Linear tag helpers in `packages/core/src/html.ts`, used by the publish and abuse checks, import, Markdown and the Doctor.                      |
+| F-07 | Medium   | Whoever made a site keeps its token after somebody else claims it. With `forms_inbox`, `booking_list` or `quote_list` they could keep reading what the new owner's visitors wrote: publish a site, send its claim link to a business, wait.                                                        | Test in `apps/web/test/cms-mcp.test.ts`.                  | Tokens made before the claim, and upload keys, are refused by those three tools. Drafting still works.                                         |
+| F-08 | Low      | Public endpoints checked the declared `content-length` and then read the whole body, so a chunked request was read in full before being refused.                                                                                                                                                   | Test in `apps/web/test/body.test.ts`.                     | `apps/web/src/lib/body.ts` stops reading at the limit; forms, sign-in, OAuth, MCP, Doctor, waitlist, booking, report, claim and import use it. |
+
+## Open
+
+- Sites domain on the Public Suffix List (R-02 below) and Cloudflare WAF rate rules (R-03 below) are
+  still to be done outside the code.
+- A token from before the claim can still edit drafts (publishing needs the owner) and use the tools
+  that propose or tighten settings. The owner can revoke tokens on the site page of the dashboard.
+- Cloudflare Images has a monthly free allowance that anyone with an anonymous token can use up; after
+  that pictures are stored as uploaded.
+
+## Checked and found sound
+
+Circle (closed paths, edge cache bypass, sign-in links, cookies, private files), Quote (conditional
+updates, hashed tokens, photo handling), booking API quotas, Transplant and Doctor SSRF guards, custom
+domain verification, extension connect and key vault, head scripts, edge cache keys, CSRF and the dash
+host rewrite, dashboard ownership checks, preview frames, the MCP Apps card, the build container and
+the badge.
+
+---
+
 # Security audit, 20 December 2026
 
 How it was done: the code was read area by area, attacks were written as tests and run against a
