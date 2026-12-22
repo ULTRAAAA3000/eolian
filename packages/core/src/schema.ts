@@ -400,6 +400,30 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    id: 17,
+    name: 'social_announcements',
+    statements: [
+      // Set by the owner only: an agent that could switch this on would post in the owner's name.
+      `CREATE TABLE social_settings (
+        site_id TEXT PRIMARY KEY,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        channel_ids TEXT NOT NULL DEFAULT '[]',
+        delay_minutes INTEGER NOT NULL DEFAULT 10
+      ) WITHOUT ROWID`,
+      `CREATE TABLE social_announcements (
+        site_id TEXT NOT NULL,
+        collection TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        scheduled_at INTEGER,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (site_id, collection, item_id)
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

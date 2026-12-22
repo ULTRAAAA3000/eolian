@@ -1,0 +1,213 @@
+---
+import { CoreError, DELAY_CHOICES, type Announcement } from '@eolian/core';
+import Note from '../../../../components/app/Note.astro';
+import VaneShell from '../../../../components/vane/VaneShell.astro';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { getCms, getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { retryAnnouncement } from '../../../../lib/extensions/vane/announce';
+import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
+import { networkLabel } from '../../../../lib/extensions/vane/format';
+import type { VaneChannel, VaneMe } from '../../../../lib/extensions/vane/client';
+
+export const prerender = false;
+
+const ctx = await vaneContext(Astro.request);
+const rt = await getExtensionRuntime();
+const cms = await getCms();
+if (!ctx || !rt?.vault || !cms) return new Response('Not found', { status: 404 });
+if (ctx.kind === 'redirect') return Astro.redirect(ctx.to);
+const { client, account } = ctx;
+const { core } = rt;
+
+let error: string | null = null;
+let reconnect = false;
+const here = '/dashboard/extensions/vane/auto';
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, ctx.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const site = await core.siteOfAccount(account.id, String(form.get('site') ?? ''));
+  if (!site) return new Response('Not found', { status: 404 });
+  try {
+    if (form.get('action') === 'retry') {
+      const ok = await retryAnnouncement(
+        { core, vault: rt.vault, origin: cms.origin, sitesDomain: cms.sitesDomain },
+        site.id,
+        String(form.get('collection') ?? ''),
+        String(form.get('item') ?? ''),
+      );
+      return Astro.redirect(`${here}?${ok ? 'sent' : 'gone'}=1#s-${site.id}`, 303);
+    }
+    await core.saveAnnounceSettings(site.id, {
+      enabled: form.get('enabled') === 'on',
+      channelIds: form.getAll('channel').map(String),
+      delayMinutes: Number(form.get('delay')),
+    });
+    return Astro.redirect(`${here}?saved=1#s-${site.id}`, 303);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    error = e.message;
+  }
+}
+
+let me: VaneMe | null = null;
+let channels: VaneChannel[] = [];
+try {
+  [me, channels] = await Promise.all([client.me(), client.channels()]);
+} catch (e) {
+  const p = vaneProblem(e);
+  error = p.message;
+  reconnect = p.reconnect;
+}
+const active = channels.filter((c) => c.isActive);
+
+const sites = await Promise.all(
+  (await core.listSitesForAccount(account.id)).map(async (site) => ({
+    site,
+    settings: await core.announceSettings(site.id),
+    recent: await core.listAnnouncements(site.id),
+  })),
+);
+
+const q = Astro.url.searchParams;
+const notice = q.get('saved')
+  ? 'Saved.'
+  : q.get('sent')
+    ? 'Sent to Vane again. The result is in the list below.'
+    : q.get('gone')
+      ? 'That post cannot be sent: it is no longer published, or announcing is off.'
+      : null;
+
+const delayLabel = (m: number) =>
+  m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : m < 1440 ? `${m / 60} hours` : '1 day';
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }) + ' UTC';
+const state = (a: Announcement) =>
+  a.status === 'scheduled'
+    ? `In Vane for ${fmt(a.scheduledAt! * 1000)}`
+    : a.status === 'test'
+      ? 'Test mode: nothing sent'
+      : a.status === 'failed'
+        ? (a.error ?? 'Failed')
+        : a.status === 'skipped'
+          ? 'Not sent: many posts appeared at once'
+          : 'Sending';
+---
+
+<VaneShell title="Blog posts" email={account.email} active="auto" mode={me?.mode ?? null}>
+  <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
+    {notice && <Note tone="ok">{notice}</Note>}
+    {error && (
+      <Note tone="warn" reconnect={reconnect ? '/dashboard/extensions/vane' : undefined}>
+        {error}
+      </Note>
+    )}
+    {me?.mode === 'test' && (
+      <Note tone="info">
+        <b>Test mode.</b> Your Vane plan has no API access yet, so announcements are only checked
+        and nothing is sent.
+      </Note>
+    )}
+    <p class="sub">
+      When you publish a new post in a site's blog, Eolian puts its title, summary and link into
+      Vane. It waits there for the time you choose, so you can still cancel it under{' '}
+      <a href="/dashboard/extensions/vane/post" class="underline">
+        Post
+      </a>
+      . Posts that are already published are not announced.
+    </p>
+
+    {sites.length === 0 && (
+      <p class="card p-5 text-ink-soft">
+        You have no sites yet. Ask your agent to make one with a blog.
+      </p>
+    )}
+
+    {sites.map(({ site, settings, recent }) => (
+      <section class="card p-5 md:p-6" id={`s-${site.id}`}>
+        <h2 class="display break-words">{site.name}</h2>
+        <form method="post" class="mt-4">
+          <input type="hidden" name="site" value={site.id} />
+          <label class="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              type="checkbox"
+              name="enabled"
+              checked={settings.enabled}
+              class="size-4 accent-[#0071b3]"
+            />
+            <span class="font-medium">Announce new blog posts</span>
+          </label>
+          {active.length === 0 ? (
+            <p class="sub mt-2">Add a channel in Vane first.</p>
+          ) : (
+            <fieldset class="mt-3">
+              <legend class="field-label">Channels</legend>
+              <div class="mt-1.5 grid gap-2 sm:grid-cols-2">
+                {active.map((c) => (
+                  <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border border-line px-3 transition-colors has-[:checked]:border-[#00a6ff] has-[:checked]:bg-[color-mix(in_srgb,#00a6ff_8%,transparent)]">
+                    <input
+                      type="checkbox"
+                      name="channel"
+                      value={c.id}
+                      checked={settings.channelIds.includes(c.id)}
+                      class="size-4 accent-[#0071b3]"
+                    />
+                    <span class="min-w-0">
+                      <span class="block truncate font-medium">{c.name}</span>
+                      <span class="sub block">{networkLabel(c.platform)}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <div class="mt-5 flex flex-wrap items-end gap-4">
+            <label class="block min-w-0 basis-48">
+              <span class="field-label">Wait before posting</span>
+              <select name="delay" class="mt-1.5">
+                {DELAY_CHOICES.map((m) => (
+                  <option value={m} selected={m === settings.delayMinutes}>
+                    {delayLabel(m)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" class="btn btn-solid">
+              Save
+            </button>
+          </div>
+        </form>
+
+        {recent.length > 0 && (
+          <ul class="mt-5 border-t border-rule">
+            {recent.map((a) => (
+              <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule py-3">
+                <div class="min-w-0 flex-1 basis-48">
+                  <p class="break-words font-medium">{a.title}</p>
+                  <p class:list={['sub break-words', a.status === 'failed' && 'text-bad']}>
+                    {state(a)}
+                  </p>
+                </div>
+                {(a.status === 'failed' || a.status === 'skipped') && settings.enabled && (
+                  <form method="post">
+                    <input type="hidden" name="action" value="retry" />
+                    <input type="hidden" name="site" value={site.id} />
+                    <input type="hidden" name="collection" value={a.collection} />
+                    <input type="hidden" name="item" value={a.itemId} />
+                    <button type="submit" class="btn btn-line min-h-11">
+                      {a.status === 'failed' ? 'Try again' : 'Send'}
+                    </button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    ))}
+  </section>
+</VaneShell>

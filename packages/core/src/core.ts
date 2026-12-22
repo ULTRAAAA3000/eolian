@@ -35,6 +35,7 @@ import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { validatePath, contentTypeOf } from './paths';
 import { transliterate } from './translit';
+import { createSocial } from './social';
 import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
@@ -605,6 +606,11 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       );
     }
     const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
+    try {
+      deps.onPublished?.(siteId);
+    } catch {
+      // The publish happened; a failing listener must not report otherwise.
+    }
     return { commit: toCommit(row!), warnings: findings };
   }
 
@@ -1027,6 +1033,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     ...createForms(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
+    ...createSocial(db, rt, { listFiles, readFile }),
     ...headScripts,
     ...createPages({ listFiles, readFile, writeDraft }),
     admin: {

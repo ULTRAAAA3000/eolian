@@ -610,7 +610,7 @@ const TOOLS: ToolDef[] = [
     name: 'collection_upsert',
     title: 'Add or change collection items',
     description:
-      'Add items or replace them by id in a collection of the draft (up to 50 per call). An item replaces the whole item with that id. "id" is optional and derived from title or name; "draft": true hides an item from visitors. If the collection has typed fields, wrong values are refused. Creates the collection if needed. Then draft_check and publish.',
+      'Add items or replace them by id in a collection of the draft (up to 50 per call). An item replaces the whole item with that id. "id" is optional and derived from title or name; "draft": true hides an item from visitors; a blog post with "announce": false is left out of automatic social posts. If the collection has typed fields, wrong values are refused. Creates the collection if needed. Then draft_check and publish.',
     inputSchema: {
       type: 'object',
       properties: {

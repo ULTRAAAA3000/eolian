@@ -194,3 +194,18 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 - Items with `"draft": true` are left out of pages, the public JSON and generated files.
 - Forms: `forms-spam.ts` sets likely spam aside (no notification, separate retention). Notification
   settings (`saveFormSettings`: email on/off, webhook, blocked words) are for the owner's session only.
+
+## Announcing blog posts (Vane)
+
+The owner can have new blog posts put into Vane (Dashboard, Extensions, Vane, Blog posts). Off
+by default, per site, and no agent tool can read or change it.
+
+- A blog post is a visible item of a collection that has `pages` with `feed` on. `"announce": false`
+  keeps one out.
+- `publish` calls `onPublished`; the web app claims the new posts in `social_announcements` and
+  creates scheduled posts in Vane, 10 minutes to a day ahead, so the owner can cancel them there.
+  Rollback announces nothing.
+- Nothing is posted twice: a post is claimed by its id before the call, and a failed call is only
+  repeated by the owner's "Try again".
+- Switching on marks the published posts as seen. More than 3 new posts in one publish (an import,
+  a rename) are listed as skipped.

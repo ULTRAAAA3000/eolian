@@ -4,13 +4,14 @@ import Dash from '../../layouts/Dash.astro';
 interface Props {
   title: string;
   email: string;
-  active: 'post' | 'analytics' | 'inbox';
+  active: 'post' | 'auto' | 'analytics' | 'inbox';
   /** Live or Test, when known. */
   mode?: 'live' | 'test' | null;
 }
 const { title, email, active, mode } = Astro.props;
 const sections = [
   { id: 'post', label: 'Post', href: '/dashboard/extensions/vane/post' },
+  { id: 'auto', label: 'Blog posts', href: '/dashboard/extensions/vane/auto' },
   { id: 'analytics', label: 'Analytics', href: '/dashboard/extensions/vane/analytics' },
   { id: 'inbox', label: 'Inbox', href: '/dashboard/extensions/vane/inbox' },
   { id: 'connection', label: 'Connection', href: '/dashboard/extensions/vane' },
@@ -24,9 +25,11 @@ const sections = [
   intro={
     title === 'Post'
       ? 'Write and schedule posts across your channels.'
-      : title === 'Analytics'
-        ? 'How your posts are doing.'
-        : 'Replies and mentions in one place.'
+      : title === 'Blog posts'
+        ? 'Announce new posts from your site automatically.'
+        : title === 'Analytics'
+          ? 'How your posts are doing.'
+          : 'Replies and mentions in one place.'
   }
   signedIn
   tab="extensions"

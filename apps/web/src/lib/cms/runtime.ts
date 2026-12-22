@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env, waitUntil } from 'cloudflare:workers';
 import type { AuthDeps } from '../auth/flow';
 import { cleanOrigin, type HostConfig } from '../hosts';
 import type { SaasConfig } from './cloudflare';
@@ -73,6 +73,18 @@ export interface CmsRuntime {
   extensionsSecret?: string;
 }
 
+async function announce(core: Core, siteId: string, e: CmsEnv): Promise<void> {
+  if (!(await core.announceSettings(siteId)).enabled) return;
+  const { createVault } = await import('../extensions/vault');
+  const vault = await createVault(e.EXTENSIONS_SECRET || undefined);
+  if (!vault) return;
+  const { announcePublished } = await import('../extensions/vane/announce');
+  await announcePublished(
+    { core, vault, origin: mainOrigin(e), sitesDomain: cleanDomain(e.SITES_DOMAIN) },
+    siteId,
+  );
+}
+
 /** Null when the D1/R2 bindings are not available (CMS tools are then simply not offered). */
 export async function getCms(): Promise<CmsRuntime | null> {
   const e = env as unknown as CmsEnv;
@@ -81,8 +93,17 @@ export async function getCms(): Promise<CmsRuntime | null> {
     await applyMigrations(e.CMS_DB);
     migrated.add(e.CMS_DB);
   }
+  const core: Core = createCore({
+    db: e.CMS_DB,
+    blobs: r2BlobStore(e.CMS_FILES),
+    // New blog posts go to the owner's social channels, if the owner switched that on.
+    onPublished: (siteId) =>
+      waitUntil(
+        announce(core, siteId, e).catch((err) => console.error('announce failed', siteId, err)),
+      ),
+  });
   return {
-    core: createCore({ db: e.CMS_DB, blobs: r2BlobStore(e.CMS_FILES) }),
+    core,
     origin: mainOrigin(e),
     dashOrigin: cleanOrigin(e.DASH_URL) ?? mainOrigin(e),
     sitesDomain: cleanDomain(e.SITES_DOMAIN),
