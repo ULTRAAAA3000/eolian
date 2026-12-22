@@ -69,7 +69,13 @@ const ogImage = new URL('/og.png', Astro.site);
         const set = e.target.closest('[data-theme-set]')?.dataset.themeSet;
         if (!set) return;
         const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.dataset.theme = set === 'auto' ? system : set;
+        const apply = () => {
+          document.documentElement.dataset.theme = set === 'auto' ? system : set;
+        };
+        // The colours cross over where the browser can do it and motion is welcome.
+        const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (document.startViewTransition && !calm) document.startViewTransition(apply);
+        else apply();
         try {
           if (set === 'auto') localStorage.removeItem('theme');
           else localStorage.setItem('theme', set);
