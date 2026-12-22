@@ -174,25 +174,26 @@ export interface CollectionInfo {
 
 export async function listCollections(api: FileApi, siteId: string): Promise<CollectionInfo[]> {
   const files = (await api.listFiles(siteId, 'draft')).filter((f) => isCollectionPath(f.path));
-  const out: CollectionInfo[] = [];
-  for (const f of files) {
-    const name = f.path.slice('collections/'.length, -'.json'.length);
-    if (!COLLECTION_NAME.test(name)) continue;
-    const doc = parseCollection(td.decode(await api.readFile(siteId, f.path, 'draft')));
-    out.push({
-      name,
-      items: doc?.items.length ?? 0,
-      ...(doc?.schema
-        ? {
-            fields: Object.fromEntries(
-              Object.entries(doc.schema.fields).map(([k, v]) => [k, v.type]),
-            ),
-          }
-        : {}),
-      ...(doc?.pages ? { address: `/${doc.pages.path}` } : {}),
-    });
-  }
-  return out;
+  const named = files
+    .map((f) => ({ f, name: f.path.slice('collections/'.length, -'.json'.length) }))
+    .filter((x) => COLLECTION_NAME.test(x.name));
+  return Promise.all(
+    named.map(async ({ f, name }) => {
+      const doc = parseCollection(td.decode(await api.readFile(siteId, f.path, 'draft')));
+      return {
+        name,
+        items: doc?.items.length ?? 0,
+        ...(doc?.schema
+          ? {
+              fields: Object.fromEntries(
+                Object.entries(doc.schema.fields).map(([k, v]) => [k, v.type]),
+              ),
+            }
+          : {}),
+        ...(doc?.pages ? { address: `/${doc.pages.path}` } : {}),
+      };
+    }),
+  );
 }
 
 /**

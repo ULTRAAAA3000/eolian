@@ -68,11 +68,14 @@ if (Astro.request.method === 'POST') {
   }
   return Astro.redirect('/dashboard/account?revoked=1', 303);
 }
-const sites = await deps.core.listSitesForAccount(account.id);
-const grants = await deps.core.listGrants(account.id);
+const [sites, grants, usage, hasPassword] = await Promise.all([
+  deps.core.listSitesForAccount(account.id),
+  deps.core.listGrants(account.id),
+  deps.core.plans.accountUsage(account.id),
+  deps.core.hasPassword(account.id),
+]);
 const siteName = (id: string | null) =>
   id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
-const usage = await deps.core.plans.accountUsage(account.id);
 const size = (n: number) =>
   n >= 1024 ** 3
     ? `${+(n / 1024 ** 3).toFixed(1)} GB`
@@ -93,7 +96,6 @@ const meters = [
 }));
 const mcp = `${deps.origin}/mcp/account`;
 const deleteConfirm = Astro.url.searchParams.get('delete') === 'confirm';
-const hasPassword = await deps.core.hasPassword(account.id);
 const pw = Astro.url.searchParams.get('pw');
 const pwNotice =
   pw === 'changed'

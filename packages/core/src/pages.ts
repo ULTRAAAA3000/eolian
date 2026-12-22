@@ -451,18 +451,19 @@ export function createPages(d: PageDeps) {
   async function listPages(siteId: string): Promise<PageInfo[]> {
     const files = (await pageFiles(siteId)).slice(0, MAX_LISTED);
     const live = new Map((await d.listFiles(siteId, 'live')).map((f) => [f.path, f.hash]));
-    const out: PageInfo[] = [];
-    for (const f of files) {
-      const meta = pageMeta(await text(siteId, f.path));
-      const before = live.get(f.path);
-      out.push({
-        path: f.path,
-        url: pageUrl(f.path),
-        size: f.size,
-        ...meta,
-        ...(before === f.hash ? {} : { change: before ? 'modified' : 'added' }),
-      });
-    }
+    const out: PageInfo[] = await Promise.all(
+      files.map(async (f) => {
+        const meta = pageMeta(await text(siteId, f.path));
+        const before = live.get(f.path);
+        return {
+          path: f.path,
+          url: pageUrl(f.path),
+          size: f.size,
+          ...meta,
+          ...(before === f.hash ? {} : { change: before ? 'modified' : 'added' }),
+        } as PageInfo;
+      }),
+    );
     // Home first, then by address.
     return out.sort((a, b) =>
       a.url === '/' ? -1 : b.url === '/' ? 1 : a.url.localeCompare(b.url),
