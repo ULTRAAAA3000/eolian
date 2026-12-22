@@ -16,6 +16,7 @@
 ## Pages
 - [Docs](https://eolian.app/docs): setup for Claude, Codex, Cursor and Antigravity, tools, checks, limits
 - [How it works](https://eolian.app/how-it-works)
+- [Publish a website made with ChatGPT](https://eolian.app/guides/publish-chatgpt-website)
 - [Publish a website from Claude](https://eolian.app/guides/publish-website-from-claude)
 - [Why is my website not working?](https://eolian.app/guides/website-not-working)
 - [Make a website readable by AI assistants](https://eolian.app/guides/make-website-readable-by-ai)
