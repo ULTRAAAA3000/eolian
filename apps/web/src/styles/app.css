@@ -2043,3 +2043,64 @@ body:has(> .app) {
   flex-basis: 100%;
   margin-top: 0.5rem;
 }
+
+/* Circle: install card art and the people list. */
+.app .ext-art-circle {
+  background: #e3f1ec;
+}
+.app .circle-person {
+  padding: 0.875rem 0;
+}
+.app .circle-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.app .circle-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+/* A group of a person: one tap puts them in or takes them out. */
+.app .circle-toggle {
+  min-height: 2.5rem;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.app .circle-toggle[aria-pressed='true'] {
+  border-color: #1f5c4f;
+  background: #1f5c4f;
+  color: #fff;
+}
+.app .circle-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+.app .circle-pick label,
+.app .circle-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+}
+.app .circle-area {
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.app .circle-person summary {
+  cursor: pointer;
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--color-ink-soft);
+}
