@@ -1,0 +1,142 @@
+---
+import Note from '../../../../components/app/Note.astro';
+import GroupFields from '../../../../components/vane/GroupFields.astro';
+import VaneShell from '../../../../components/vane/VaneShell.astro';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
+import type { VaneChannel, VaneGroup } from '../../../../lib/extensions/vane/client';
+
+export const prerender = false;
+
+const ctx = await vaneContext(Astro.request);
+if (!ctx) return new Response('Not found', { status: 404 });
+if (ctx.kind === 'redirect') return Astro.redirect(ctx.to);
+const { client, account } = ctx;
+const here = '/dashboard/extensions/vane/groups';
+
+let error: string | null = null;
+let reconnect = false;
+const fail = (e: unknown) => {
+  const p = vaneProblem(e);
+  error = p.message;
+  reconnect = p.reconnect;
+};
+// What was typed in the form that failed, so that nothing has to be ticked again.
+let draft: { id: string; name: string; channelIds: string[] } | null = null;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, ctx.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const id = String(form.get('id') ?? '');
+  try {
+    if (form.get('action') === 'delete') {
+      await client.deleteGroup(id);
+      return Astro.redirect(`${here}?deleted=1`, 303);
+    }
+    draft = {
+      id,
+      name: String(form.get('name') ?? '').trim(),
+      channelIds: form.getAll('channel').map(String),
+    };
+    if (!draft.name) error = 'Give the group a name.';
+    else if (draft.channelIds.length === 0) error = 'Pick at least one channel.';
+    else {
+      await client.saveGroup({ ...draft, id: id || undefined });
+      return Astro.redirect(`${here}?saved=1`, 303);
+    }
+  } catch (e) {
+    fail(e);
+  }
+}
+
+let channels: VaneChannel[] = [];
+let groups: VaneGroup[] | null = null;
+let loaded = false;
+try {
+  [channels, groups] = await Promise.all([client.channels(), client.groups()]);
+  loaded = true;
+} catch (e) {
+  fail(e);
+}
+
+const q = Astro.url.searchParams;
+const notice = q.get('saved') ? 'Group saved.' : q.get('deleted') ? 'Group deleted.' : null;
+const names = new Map(channels.map((c) => [c.id, c.name]));
+---
+
+<VaneShell title="Groups" email={account.email} active="groups">
+  <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
+    {notice && <Note tone="ok">{notice}</Note>}
+    {error && (
+      <Note tone="warn" reconnect={reconnect ? '/dashboard/extensions/vane' : undefined}>
+        {error}
+      </Note>
+    )}
+
+    {loaded && groups === null && (
+      <Note tone="info">
+        Groups are not available here yet. They will appear as soon as Vane is updated.
+      </Note>
+    )}
+
+    {groups && (
+      <>
+        <p class="sub">
+          These are the same groups as in Vane: a change here shows up there, and the other way
+          round. Use them to post to all channels of one project at once.
+        </p>
+
+        {groups.map((g) => (
+          <section class="card p-5 md:p-6">
+            <h2 class="display break-words">{g.name}</h2>
+            <p class="sub mt-1 break-words">
+              {g.channelIds
+                .map((id) => names.get(id))
+                .filter(Boolean)
+                .join(', ') || 'No channels'}
+            </p>
+            <details class="mt-3" open={draft?.id === g.id}>
+              <summary class="linkbtn cursor-pointer">Change</summary>
+              <form method="post" class="mt-4">
+                <input type="hidden" name="id" value={g.id} />
+                <GroupFields
+                  channels={channels}
+                  name={draft?.id === g.id ? draft.name : g.name}
+                  checked={draft?.id === g.id ? draft.channelIds : g.channelIds}
+                />
+                <button type="submit" class="btn btn-solid mt-5">
+                  Save
+                </button>
+              </form>
+              <form method="post" class="mt-4">
+                <input type="hidden" name="id" value={g.id} />
+                <input type="hidden" name="action" value="delete" />
+                <button type="submit" class="linkbtn bad">
+                  Delete this group (its channels stay)
+                </button>
+              </form>
+            </details>
+          </section>
+        ))}
+
+        <section class="card p-5 md:p-6">
+          <h2 class="display">New group</h2>
+          {channels.length === 0 ? (
+            <p class="sub mt-2">Connect a channel in Vane first.</p>
+          ) : (
+            <form method="post" class="mt-4">
+              <GroupFields
+                channels={channels}
+                name={draft && !draft.id ? draft.name : ''}
+                checked={draft && !draft.id ? draft.channelIds : []}
+              />
+              <button type="submit" class="btn btn-solid mt-5">
+                Create group
+              </button>
+            </form>
+          )}
+        </section>
+      </>
+    )}
+  </section>
+</VaneShell>
