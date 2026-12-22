@@ -18,8 +18,12 @@ interface Props {
   /** Names of the agents signed in to this account that may edit this site. */
   agents: string[];
   placeholder?: string;
+  /** The whole placeholder, in place of "Ask Claude to …". */
+  hint?: string;
+  /** Words on the send button, in place of its icon. */
+  send?: string;
 }
-const { about, connector, agents, placeholder = 'change anything…' } = Astro.props;
+const { about, connector, agents, placeholder = 'change anything…', hint, send } = Astro.props;
 const claude = agents.some((a) => /claude/i.test(a));
 ---
 
@@ -33,12 +37,21 @@ const claude = agents.some((a) => /claude/i.test(a));
   <label class="sr-only" for="ask-text">
     Ask your agent
   </label>
-  <input id="ask-text" name="ask" autocomplete="off" placeholder={`Ask Claude to ${placeholder}`} />
+  <input
+    id="ask-text"
+    name="ask"
+    autocomplete="off"
+    placeholder={hint ?? `Ask Claude to ${placeholder}`}
+  />
   <button type="button" class="ask-copy" data-ask-copy>
     Copy
   </button>
-  <button type="submit" class="ask-send" aria-label="Ask Claude">
-    <Icon name="send" />
+  <button
+    type="submit"
+    class:list={['ask-send', send && 'ask-words']}
+    aria-label={send ?? 'Ask Claude'}
+  >
+    {send ?? <Icon name="send" />}
   </button>
   {!claude && (
     <p class="ask-note">
