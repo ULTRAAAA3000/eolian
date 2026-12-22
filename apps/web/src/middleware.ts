@@ -3,6 +3,7 @@ import { adminFromRequest, handleLogin } from './lib/admin/auth';
 import { getAdminDeps } from './lib/admin/runtime';
 import { internalDashPath, isDashHost, redirectForHost, withPublicDashLinks } from './lib/hosts';
 import { hostConfig } from './lib/cms/runtime';
+import { withReadCache } from './lib/cms/read-cache';
 import { isForbiddenCrossSite } from './lib/csrf';
 import { withBaseline } from './lib/security-headers';
 
@@ -55,7 +56,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
       return withBaseline(await next(), path, https);
     }
     const internal = internalDashPath(context.url.pathname);
-    const res = await (internal ? next(`${internal}${context.url.search}`) : next());
+    const page = () => (internal ? next(`${internal}${context.url.search}`) : next());
+    // A page view only reads, so look-ups it repeats are answered once (lib/cms/read-cache.ts).
+    const res = await (context.request.method === 'GET' ? withReadCache(page) : page());
     return withBaseline(await withPublicDashLinks(res, cfg.dash), path, https);
   }
 

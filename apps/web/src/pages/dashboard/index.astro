@@ -3,6 +3,7 @@ import Dash from '../../layouts/Dash.astro';
 import { getAuthDeps, getCms } from '../../lib/cms/runtime';
 import Screen from '../../components/app/Screen.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import NeedsBuildHelp from '../../components/app/NeedsBuildHelp.astro';
 import Ask from '../../components/app/Ask.astro';
 import TouchLink from '../../components/app/TouchLink.astro';
 import Wind from '../../components/app/Wind.astro';
@@ -10,7 +11,7 @@ import { isInstalled } from '../../lib/extensions/builtin';
 import { ago, homeData, sparkline } from '../../lib/cms/home';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
-import { CoreError } from '@eolian/core';
+import { CoreError, type NeedsBuild } from '@eolian/core';
 import { ACCOUNT_CREATE_POLICY } from '../../lib/cms/mcp';
 import { consume } from '../../lib/doctor/rate-limit';
 import { getDoctorDeps } from '../../lib/doctor/runtime';
@@ -29,6 +30,8 @@ const account = await accountFromRequest(Astro.request, deps.core);
 if (!account) return Astro.redirect('/signin');
 
 let importError: string | null = null;
+/** Set when the upload was a project that still has to be built. */
+let importBuild: NeedsBuild | undefined;
 if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, deps.dash ?? deps.origin))
     return new Response('Forbidden', { status: 403 });
@@ -49,7 +52,9 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(`/dashboard/${r.site.id}?imported=${r.version}`, 303);
     } catch (e) {
       // Shown in the "New site" panel, which opens again.
-      importError = problemText(importProblem(e));
+      const p = importProblem(e);
+      importError = problemText(p);
+      importBuild = p.build;
     }
   } else if (form.get('action') === 'claim') {
     return claimForSignedIn(Astro.request, deps, String(form.get('link') ?? ''));
@@ -57,12 +62,14 @@ if (Astro.request.method === 'POST') {
   if (!importError) return Astro.redirect('/dashboard', 303);
 }
 const cms = await getCms();
-const sites = await deps.core.listSitesForAccount(account.id);
-const suspended = await deps.core.suspendedSitesOf(account.id);
-const grants = await deps.core.listGrants(account.id);
-const { cards, events, needs } = await homeData(deps.core, account.id, sites);
+// Asked together: each is a trip to the database.
+const [{ cards, events, needs }, suspended, grants, touch] = await Promise.all([
+  deps.core.listSitesForAccount(account.id).then((list) => homeData(deps.core, account.id, list)),
+  deps.core.suspendedSitesOf(account.id),
+  deps.core.listGrants(account.id),
+  isInstalled(deps.core, account.id, 'touch'),
+]);
 const [featured, ...others] = cards;
-const touch = await isInstalled(deps.core, account.id, 'touch');
 const agents = grants.map((g) => g.clientName);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';
@@ -358,7 +365,12 @@ const about = featured
       <p class="mt-1 text-ink-soft">
         A zip of the built site, or a public GitHub or GitLab repository.
       </p>
-      {importError && (
+      {importBuild && (
+        <div class="mt-3">
+          <NeedsBuildHelp build={importBuild} mcp={mcp} />
+        </div>
+      )}
+      {importError && !importBuild && (
         <p
           role="alert"
           class="mt-3 whitespace-pre-line break-words border border-bad px-4 py-3 text-sm text-bad"

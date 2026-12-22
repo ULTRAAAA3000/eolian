@@ -1,4 +1,5 @@
 import type { Account, Core } from '@eolian/core';
+import { once } from '../cms/read-cache';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import type { Mailer } from '../waitlist/mailer';
 import { claimCodeFrom, claimError, safeNext } from './next';
@@ -39,7 +40,8 @@ const redirectUri = (d: AuthDeps) => `${dashOf(d)}/api/auth/google/callback`;
 
 export async function accountFromRequest(request: Request, core: Core): Promise<Account | null> {
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
-  return core.accountForSession(token);
+  // The page and its header both ask who is here.
+  return once(`session ${token}`, () => core.accountForSession(token));
 }
 
 /**

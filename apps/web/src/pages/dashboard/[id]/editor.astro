@@ -121,11 +121,14 @@ if (!files.some((f) => f.path === path)) {
   path = (files.find((f) => f.path === 'index.html') ?? files[0])?.path ?? '';
 }
 if (!path) return Astro.redirect(`/dashboard/${site.id}`);
-const pages = await core.listPages(site.id);
-const page = await core.editablePage(site.id, path);
-const draft = await core.draftStatus(site.id);
+const [pages, page, draft, allImages] = await Promise.all([
+  core.listPages(site.id),
+  core.editablePage(site.id, path),
+  core.draftStatus(site.id),
+  core.listImages(site.id),
+]);
+const images = allImages.slice(0, 60);
 const current = pages.find((p) => p.path === path);
-const images = (await core.listImages(site.id)).slice(0, 60);
 const changed = draft.changes.length;
 ---
 
