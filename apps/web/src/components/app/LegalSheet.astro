@@ -1,0 +1,86 @@
+---
+/**
+ * Privacy, cookie and imprint pages. The owner types only the company facts; the pages are built
+ * into the draft and are read and published on the site itself, like any other change.
+ */
+import { LEGAL_FIELDS, type LegalFacts, type LegalPath } from '@eolian/core';
+import Sheet from './Sheet.astro';
+
+interface Props {
+  /** The dashboard address of the site. */
+  here: string;
+  facts: LegalFacts;
+  pages: { path: LegalPath; draftNotice: boolean; todo: boolean }[];
+  open?: boolean;
+  problem?: string | null;
+  done?: string | null;
+}
+const { here, facts, pages, open, problem, done } = Astro.props;
+const names: Record<LegalPath, string> = {
+  'privacy.html': 'Privacy policy',
+  'cookies.html': 'Cookies',
+  'imprint.html': 'Imprint',
+};
+const canApprove = pages.some((p) => p.draftNotice) && !pages.some((p) => p.todo);
+---
+
+<Sheet id="legal" title="Legal pages" open={open}>
+  {problem && (
+    <p role="alert" class="border border-bad px-4 py-3 text-bad">
+      {problem}
+    </p>
+  )}
+  {done && (
+    <p role="status" class="border border-ok px-4 py-3 text-ok">
+      {done}
+    </p>
+  )}
+  <section>
+    <p class="max-w-[60ch] text-ink-soft">
+      Privacy policy, cookie page and imprint for the EU, written from your company details and from
+      what your site does (forms, embeds, cookie banner). They are templates, not legal advice: read
+      them, or have a lawyer read them, before you publish.
+    </p>
+    {pages.length > 0 && (
+      <ul class="mt-4 border-t border-rule">
+        {pages.map((p) => (
+          <li class="flex flex-wrap items-center justify-between gap-2 border-b border-rule py-3">
+            <span class="font-medium">
+              {names[p.path]}
+              <span class:list={['chip ml-2', !p.draftNotice && !p.todo && 'ok']}>
+                {p.todo ? 'Has gaps' : p.draftNotice ? 'Draft' : 'Checked'}
+              </span>
+            </span>
+            <a class="btn btn-sm" href={`${here}/editor?path=${p.path}`}>
+              Read
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+    {canApprove && (
+      <form method="post" class="mt-4">
+        <input type="hidden" name="action" value="legal-approve" />
+        <button type="submit" class="btn">
+          I have checked them: remove the draft notice
+        </button>
+      </form>
+    )}
+  </section>
+  <form method="post" class="grid max-w-[60ch] gap-4">
+    <input type="hidden" name="action" value="legal" />
+    {LEGAL_FIELDS.map((f) => (
+      <label class="block min-w-0">
+        <span class="eyebrow">
+          {f.label}
+          {f.required ? '' : ' (optional)'}
+        </span>
+        <input name={f.key} value={facts[f.key]} maxlength="300" class="mt-1.5" />
+      </label>
+    ))}
+    <p class="text-xs text-ink-soft">These details are printed on your public pages.</p>
+    <button type="submit" class="btn btn-solid">
+      {pages.length ? 'Update the pages' : 'Make draft pages'}
+    </button>
+  </form>
+</Sheet>

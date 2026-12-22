@@ -36,6 +36,8 @@ export interface CoreDeps {
   db: SqlDatabase;
   blobs: BlobStore;
   runtime?: Runtime;
+  /** Told after a publish has gone live (not after a rollback). Must not block or throw. */
+  onPublished?: (siteId: string) => void;
 }
 
 export const systemRuntime: Runtime = {

@@ -5,15 +5,20 @@ import Sheet from '../../components/app/Sheet.astro';
 import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import PublishMode from '../../components/app/PublishMode.astro';
+import Languages from '../../components/app/Languages.astro';
 import {
   challengeRecord,
   CoreError,
   dohTxt,
   needsApproval,
-  readTar,
-  DEFAULT_LIMITS,
+  LEGAL_FIELDS,
+  LEGAL_PATHS,
+  readLegalFacts,
+  writeLegalPages,
 } from '@eolian/core';
+import LegalSheet from '../../components/app/LegalSheet.astro';
 import { checkDomain, releaseHostname, releaseHostnames, syncDomain } from '../../lib/cms/domains';
+import { importWebsite, sourceFromForm } from '../../lib/import/service';
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest } from '../../lib/auth/flow';
@@ -44,6 +49,8 @@ const PANELS: Record<string, string> = {
   'check-domain': 'domain',
   'remove-domain': 'domain',
   'delete-site': 'files',
+  legal: 'legal',
+  'legal-approve': 'legal',
 };
 
 if (Astro.request.method === 'POST') {
@@ -67,17 +74,13 @@ if (Astro.request.method === 'POST') {
           .slice(0, 80) || 'Agent';
       newToken = await core.issueSiteToken(site.id, label);
     } else if (action === 'import') {
-      const file = form.get('archive');
-      if (!(file instanceof File) || file.size === 0) {
-        throw new CoreError('invalid', 'Choose a .tar archive to import.');
-      }
-      if (file.size > 20 * 1024 * 1024) throw new CoreError('limit', 'The archive is over 20 MB.');
-      const { files, skipped } = readTar(new Uint8Array(await file.arrayBuffer()), DEFAULT_LIMITS);
-      const r = await core.importFiles(site.id, files, {
-        message: `Imported ${file.name.slice(0, 80)}`,
-        author: 'user',
+      const r = await importWebsite({
+        core,
+        source: await sourceFromForm(form),
+        site,
+        stripExternalScripts: form.get('strip') === 'on',
       });
-      return Astro.redirect(`${here}?imported=${r.commit.seq}&skipped=${skipped.length}`, 303);
+      return Astro.redirect(`${here}?imported=${r.version}&skipped=${r.skipped.length}`, 303);
     } else if (action === 'add-domain') {
       if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
       const reserved = [
@@ -122,6 +125,15 @@ if (Astro.request.method === 'POST') {
         }
       }
       return Astro.redirect('/dashboard?deleted=1', 303);
+    } else if (action === 'legal' || action === 'legal-approve') {
+      const approve = action === 'legal-approve';
+      const facts = Object.fromEntries(
+        LEGAL_FIELDS.filter((f) => form.has(f.key)).map((f) => [f.key, String(form.get(f.key))]),
+      );
+      const r = await writeLegalPages(core, site, { facts, reviewed: approve });
+      const q = new URLSearchParams({ legal: approve ? 'checked' : 'made' });
+      if (r.kept.length) q.set('kept', String(r.kept.length));
+      return Astro.redirect(`${here}?${q}`, 303);
     } else if (action === 'revoke-token') {
       await core.revokeSiteToken(site.id, String(form.get('token') ?? ''));
       return Astro.redirect(`${here}?revoked=1`, 303);
@@ -147,13 +159,22 @@ else if (Astro.url.searchParams.get('edited'))
 else if (Astro.url.searchParams.get('revoked')) notice = 'Access revoked.';
 else if (Astro.url.searchParams.get('imported')) {
   const n = Number(Astro.url.searchParams.get('skipped') ?? 0);
-  notice = `Imported and published as version ${Astro.url.searchParams.get('imported')}.${n ? ` ${n} entries were skipped (hidden or unsafe files).` : ''}`;
+  notice = `Imported and published as version ${Astro.url.searchParams.get('imported')}.${n ? ` ${n} files were left out.` : ''}`;
 } else if (Astro.url.searchParams.get('domain')) {
   notice = 'Domain updated.';
 }
 if (Astro.url.searchParams.get('revoked')) panel = 'agent';
 if (Astro.url.searchParams.get('publishing')) panel = 'agent';
 if (Astro.url.searchParams.get('domain')) panel = 'domain';
+
+let legalDone: string | null = null;
+if (Astro.url.searchParams.get('legal')) {
+  panel = 'legal';
+  const kept = Astro.url.searchParams.get('kept');
+  legalDone =
+    'Saved to the draft. Read the pages, then publish.' +
+    (kept ? ' Pages you edited by hand were left as they are.' : '');
+}
 
 if (cms.saas) {
   await releaseHostnames(core, cms.saas);
@@ -162,11 +183,32 @@ if (cms.saas) {
   }
 }
 const domains = await core.listDomains(site.id);
+const translations = await core.translations(site.id);
+const untranslated = translations.languages.reduce(
+  (n, l) => n + l.missing.length + l.outdated.length,
+  0,
+);
 /** Agents signed in to the account that may edit this site. */
 const agents = (await core.listGrants(account.id))
   .filter((g) => !g.siteId || g.siteId === site.id)
   .map((g) => g.clientName);
 
+const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
+const draftText = async (path: string) =>
+  new TextDecoder().decode(await core.readFile(site.id, path, 'draft'));
+const legalFacts = readLegalFacts(
+  draftFiles.includes('site.json') ? await draftText('site.json') : null,
+);
+const legalPages = await Promise.all(
+  LEGAL_PATHS.filter((p) => draftFiles.includes(p)).map(async (path) => {
+    const html = await draftText(path);
+    return {
+      path,
+      draftNotice: html.includes('data-eolian-draft'),
+      todo: html.includes('data-eolian-todo'),
+    };
+  }),
+);
 const asked = Number(Astro.url.searchParams.get('days'));
 if ([7, 30, 90].includes(asked)) panel = 'visitors';
 const report = await core.analyticsReport(site.id, { days: panel === 'visitors' ? asked : 30 });
@@ -287,6 +329,21 @@ const fmt = (ms: number) =>
           <span class="dock-value">Posts, menu, products</span>
           <span class="dock-sub">Write and change</span>
         </a>
+        <button type="button" class="dock-card" data-sheet="languages">
+          <span class="dock-title">Languages</span>
+          <span class="dock-value">
+            {translations.languages.length === 0
+              ? 'One language'
+              : `${translations.languages.length + 1} languages`}
+          </span>
+          <span class="dock-sub">
+            {translations.languages.length === 0
+              ? 'Add another'
+              : untranslated > 0
+                ? `${untranslated} pages to update`
+                : 'All translated'}
+          </span>
+        </button>
         <button type="button" class="dock-card" data-sheet="domain">
           <span class="dock-title">Domain</span>
           <span class="dock-value">{domains[0]?.hostname ?? 'Eolian address'}</span>
@@ -309,6 +366,19 @@ const fmt = (ms: number) =>
             {needsApproval(site) ? 'Publishing needs your OK' : 'Agents publish on their own'}
           </span>
         </button>
+        <button type="button" class="dock-card" data-sheet="legal">
+          <span class="dock-title">Legal pages</span>
+          <span class="dock-value">
+            {legalPages.length === 0
+              ? 'Not made yet'
+              : legalPages.some((p) => p.todo)
+                ? 'Details missing'
+                : legalPages.some((p) => p.draftNotice)
+                  ? 'Drafts to check'
+                  : 'Checked'}
+          </span>
+          <span class="dock-sub">Privacy, cookies, imprint</span>
+        </button>
         <a class="dock-card" href={`${here}/pictures`}>
           <span class="dock-title">Pictures</span>
           <span class="dock-value">Library</span>
@@ -328,6 +398,14 @@ const fmt = (ms: number) =>
     </div>
   </div>
 
+  <LegalSheet
+    here={here}
+    facts={legalFacts}
+    pages={legalPages}
+    open={panel === 'legal'}
+    problem={panel === 'legal' ? problem : null}
+    done={legalDone}
+  />
   <Sheet id="visitors" title="Visitors" open={panel === 'visitors'}>
     <Visitors report={report} here={here} />
   </Sheet>
@@ -373,6 +451,8 @@ const fmt = (ms: number) =>
       </p>
     </div>
   </Sheet>
+
+  <Languages status={translations} live={site.liveCommitId ? live : ''} />
 
   <Sheet id="domain" title="Your own domain" open={panel === 'domain'}>
     {panel === 'domain' && problem && (
@@ -552,8 +632,9 @@ const fmt = (ms: number) =>
     <section>
       <p class="mt-4 max-w-[60ch] text-ink-soft">
         Your site is plain files, and it is yours. Download the live version as a .tar archive
-        (unpack it, put it in git, host it anywhere). Importing replaces the whole site with the
-        contents of an archive and publishes it, after the same checks as any other publish.
+        (unpack it, put it in git, host it anywhere). Importing replaces the site's files with a
+        zip, tar or repository and publishes it, after the same checks as any other publish.
+        Collections and site.json stay unless the upload has its own.
       </p>
       <div class="mt-6 flex flex-wrap items-center gap-4">
         {site.liveCommitId && (
@@ -569,14 +650,21 @@ const fmt = (ms: number) =>
       >
         <input type="hidden" name="action" value="import" />
         <label class="min-w-0 flex-1 basis-56">
-          <span class="eyebrow">Archive (.tar, up to 20 MB)</span>
+          <span class="eyebrow">Zip or tar, up to 25 MB</span>
           <input
             type="file"
             name="archive"
-            accept=".tar,application/x-tar"
-            required
+            accept=".zip,.tar,.gz,.tgz"
             class="mt-2 block w-full min-w-0 text-sm"
           />
+        </label>
+        <label class="min-w-0 basis-full">
+          <span class="eyebrow">Or a public GitHub / GitLab link</span>
+          <input name="git" autocomplete="off" spellcheck="false" class="mt-1.5" />
+        </label>
+        <label class="flex basis-full items-center gap-2 text-sm">
+          <input type="checkbox" name="strip" />
+          Remove scripts from other sites
         </label>
         <button type="submit" class="btn btn-solid">
           Import and publish

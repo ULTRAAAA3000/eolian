@@ -6,10 +6,12 @@ import {
   type CollectionDoc,
 } from '../collections';
 import { dynamicSite } from '../dynamic';
+import { complianceFindings } from '../legal/checks';
 import { isTemplatePath } from '../pages-config';
 import { parseTemplate, TemplateError } from '../template';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
+import { translationFindings } from './i18n';
 
 /** Publish checks (TZ section 8.2). Deterministic, no network, no AI. */
 
@@ -101,7 +103,7 @@ const attr = (tag: string, name: string): string | null => {
   return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null;
 };
 
-function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]) {
+function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[], spa: boolean) {
   const broken = new Set<string>();
   for (const m of html.matchAll(/<(a|link|script|img|source|video|audio|iframe)\b[^>]*>/gi)) {
     const tag = m[0];
@@ -138,7 +140,9 @@ function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]
       continue;
     }
     const target = resolveRef(path, ref);
-    if (target !== null && !refExists(target, paths)) broken.add(ref);
+    // A single-page app answers its own page links; missing files are still broken.
+    const appRoute = spa && name === 'a' && !/\.[^/]*$/.test(target ?? '');
+    if (target !== null && !appRoute && !refExists(target, paths)) broken.add(ref);
   }
   for (const ref of broken) {
     out.push({
@@ -201,12 +205,16 @@ function scanCss(path: string, css: string, paths: Set<string>, out: Finding[]) 
   }
 }
 
+const isMinified = (text: string) => text.split('\n').some((line) => line.length > 2000);
+
 export async function runChecks(
   files: CheckFile[],
   limits: Limits = DEFAULT_LIMITS,
   abuse: AbuseContext = {},
+  compliance: { cookieBanner?: boolean } = {},
 ): Promise<Finding[]> {
   const out: Finding[] = [];
+  const pages: { path: string; html: string }[] = [];
   const paths = new Set(files.map((f) => f.path));
   const byPath = new Map(files.map((f) => [f.path, f]));
   // Pages built from collections: links to them are fine, and they are checked like any page.
@@ -240,9 +248,12 @@ export async function runChecks(
   }
 
   // C-009 site.json
+  let spa = false;
   const siteJson = files.find((f) => f.path === 'site.json');
   if (siteJson) {
-    const err = validateSiteJson(decoder.decode(await siteJson.bytes()));
+    const source = decoder.decode(await siteJson.bytes());
+    const err = validateSiteJson(source);
+    if (!err) spa = (JSON.parse(source) as { fallback?: unknown }).fallback === 'index.html';
     if (err) {
       out.push({
         code: 'C-009',
@@ -306,7 +317,7 @@ export async function runChecks(
     for (const page of built.pages.values()) {
       if (!isHtml(page.path)) continue;
       const found: Finding[] = [];
-      scanHtml(page.path, await page.render(), paths, found);
+      scanHtml(page.path, await page.render(), paths, found, spa);
       // The same template mistake on every post is one finding, not hundreds.
       for (const f of found) {
         const key = `${f.code}|${page.template}|${f.message}`;
@@ -362,9 +373,11 @@ export async function runChecks(
         break;
       }
     }
+    // Forms and embeds in templates end up on pages, so they count for the EU basics too.
+    if (isHtml(f.path)) pages.push({ path: f.path, html: text });
     // Templates are checked through the pages they produce.
     if (isTemplatePath(f.path)) continue;
-    if (isHtml(f.path)) scanHtml(f.path, text, paths, out);
+    if (isHtml(f.path)) scanHtml(f.path, text, paths, out, spa);
     else if (ext === 'css') scanCss(f.path, text, paths, out);
     if (
       !isHtml(f.path) &&
@@ -373,15 +386,21 @@ export async function runChecks(
       ext !== 'md' &&
       ext !== 'txt'
     ) {
+      // Libraries inside a bundle carry localhost defaults the owner cannot edit out, so a
+      // minified file only gets a warning.
       out.push({
         code: 'C-002',
-        level: 'block',
+        level: isMinified(text) ? 'warn' : 'block',
         path: f.path,
         message: 'Reference to localhost.',
         fix: 'Use relative paths or the production URL.',
       });
     }
   }
+
+  // C-014..C-016 EU basics (warnings)
+  out.push(...complianceFindings(pages, paths, compliance.cookieBanner ?? false));
+  out.push(...(await translationFindings(files, resolveRef)));
 
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
   const { blockers } = await analyzeAbuse(files, abuse);
