@@ -1,34 +1,12 @@
 ---
 // Examples, price, questions, the two MCP addresses and the footer.
+import ExampleShelf from './ExampleShelf.astro';
 import Streams from '../Streams.astro';
 import { FAQ } from '../../lib/faq';
 import { FOOTER_GROUPS } from '../../lib/site';
 
 const questions = FAQ.filter((i) => i.home);
 const links: { href: string; label: string }[] = FOOTER_GROUPS.flatMap((g) => [...g.links]);
-const examples = [
-  {
-    name: "Mila's",
-    nav: 'Bread · Visit · Contact',
-    head: 'Bread that takes its time.',
-    kind: 'a bakery',
-    style: 'background:#f7f1e8;color:#2a2218',
-  },
-  {
-    name: 'Still Room',
-    nav: 'Classes · Teachers · Book',
-    head: 'Breathe before the day starts.',
-    kind: 'a yoga studio',
-    style: 'background:#e9efe9;color:#1d2b22',
-  },
-  {
-    name: 'Novak & Dvorak',
-    nav: 'Work · Studio · Write',
-    head: 'Houses that sit quietly.',
-    kind: 'an architecture studio',
-    style: 'background:#14171f;color:#eceae4',
-  },
-];
 const endpoints = [
   {
     url: 'https://eolian.app/mcp',
@@ -41,26 +19,7 @@ const endpoints = [
 ];
 ---
 
-<div id="examples" class="examples">
-  <div class="examples-head">
-    <h2>
-      Made for places <em class="accent">like these.</em>
-    </h2>
-    <p class="sub">Made-up examples. Swipe sideways.</p>
-  </div>
-  <div class="rail" tabindex="0" aria-label="Example sites">
-    {examples.map((e) => (
-      <div class="ex" style={e.style}>
-        <div class="ex-nav">
-          <b>{e.name}</b>
-          <span>{e.nav}</span>
-        </div>
-        <h3>{e.head}</h3>
-        <span class="mono">{e.kind}</span>
-      </div>
-    ))}
-  </div>
-</div>
+<ExampleShelf />
 
 <div class="price" id="pricing">
   <div class="sec wide">
