@@ -1885,12 +1885,7 @@ body:has(> .app) {
 
 /* Slot: install card art, day cards and the settings form. */
 .app .ext-art-slot {
-  flex-direction: row;
-  align-items: center;
   background: #f1e9fb;
-}
-.app .ext-art-slot .art-note {
-  min-width: 0;
 }
 .app .slot-visit {
   display: grid;

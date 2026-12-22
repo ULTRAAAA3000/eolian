@@ -26,10 +26,13 @@ const { id, name } = Astro.props;
     </Fragment>
   ) : id === 'slot' ? (
     <Fragment>
-      <ExtLogo id={id} name={name} size="xl" />
       <span class="art-note">
-        Haircut, Tuesday
-        <small>10:30 · confirmed</small>
+        Haircut with Jana
+        <small>Tuesday 10:30 · confirmed</small>
+      </span>
+      <span class="art-note">
+        Beard trim
+        <small>Tuesday 11:15 · confirmed</small>
       </span>
     </Fragment>
   ) : id === 'vane' ? (
