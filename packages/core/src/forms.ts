@@ -1,3 +1,4 @@
+import { leadStatement } from './analytics';
 import { CoreError } from './errors';
 import type { createPlans } from './plans';
 import type { Runtime, SqlDatabase } from './ports';
@@ -106,6 +107,8 @@ export function createForms(db: SqlDatabase, rt: Runtime, plans: ReturnType<type
              ORDER BY created_at DESC, id DESC LIMIT ${reason ? KEEP_SPAM : KEEP})`,
         )
         .bind(siteId, reason ? 1 : 0),
+      // Spam is not a lead.
+      ...(reason ? [] : [leadStatement(db, siteId, form, now)]),
     ]);
     return {
       id,

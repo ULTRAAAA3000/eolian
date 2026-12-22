@@ -200,6 +200,17 @@ anonymous`, a 48-hour `expires_at` and a **site token** that authorises only tha
 - Code that publishes on behalf of an agent must go through the draft and `requestPublish`, not
   `core.publish`, when `needsApproval(site)` is true.
 
+## Visitor statistics (cookieless)
+
+`packages/core/src/analytics.ts`. `eolian-serve` counts a page when it serves it (`waitUntil`, so
+the visitor does not wait): no script in the site, no cookie. Only real navigations count (not
+frames, prefetches, assets or 404s); robots are skipped except AI crawlers, which are counted
+apart. D1 holds daily totals (`analytics_daily`) plus today's salted visitor hashes, deleted by the
+cron the next day; totals live 400 days. A page view is one or two row writes, far inside Workers
+Paid; if traffic ever makes that a cost, Analytics Engine can replace the table behind
+`recordPageView` and `analyticsReport`. Form messages count as leads. Owners see it in the site's
+"Visitors" panel; agents call `analytics_report` and propose changes as a draft.
+
 ## Typed collections, built pages, form spam
 
 - A collection file may carry `schema` (fields.ts) and `pages` (pages-config.ts) next to `items`, so

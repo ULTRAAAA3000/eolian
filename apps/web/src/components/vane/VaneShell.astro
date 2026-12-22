@@ -14,7 +14,7 @@ const sections = [
   { id: 'auto', label: 'Blog posts', href: '/dashboard/extensions/vane/auto' },
   { id: 'analytics', label: 'Analytics', href: '/dashboard/extensions/vane/analytics' },
   { id: 'inbox', label: 'Inbox', href: '/dashboard/extensions/vane/inbox' },
-  { id: 'connection', label: 'Connection', href: '/dashboard/extensions/vane' },
+  { id: 'connection', label: 'Settings', href: '/dashboard/extensions/vane' },
 ];
 ---
 
@@ -32,7 +32,7 @@ const sections = [
           : 'Replies and mentions in one place.'
   }
   signedIn
-  tab="extensions"
+  tab="vane"
   ext={{ id: 'vane', name: 'Vane' }}
 >
   {mode && (

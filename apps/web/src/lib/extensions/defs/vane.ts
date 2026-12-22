@@ -9,6 +9,8 @@ import { VANE_ORIGIN, VaneApiError, VaneClient } from '../vane/client';
 export const vane: ExtensionDef = {
   id: 'vane',
   name: 'Vane',
+  category: 'Social media',
+  accent: '#6d5efc',
   tagline: 'Plan, write and schedule social posts for your site.',
   description:
     'Vane runs your social media from one place. Connect it to write posts, schedule them across your channels, see how they perform and answer replies, without leaving Eolian.',

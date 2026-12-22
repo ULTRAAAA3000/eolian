@@ -109,6 +109,14 @@ export {
 } from './geo';
 export * from './touch';
 export {
+  purgeAnalytics,
+  pagePath,
+  dayOf,
+  ANALYTICS_KEEP_DAYS,
+  type AnalyticsReport,
+  type PageView,
+} from './analytics';
+export {
   applyRegionEdits,
   markRegions,
   pageMeta,
@@ -118,3 +126,5 @@ export {
   isPagePath,
 } from './pages';
 export type { PageInfo, Region, RegionEdit } from './pages';
+export { isImagePath } from './media';
+export type { ImageInfo, SiteInfo } from './media';
