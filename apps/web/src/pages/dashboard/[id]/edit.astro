@@ -44,7 +44,7 @@ if (Astro.request.method === 'POST') {
     if ((await core.draftStatus(site.id)).exists) {
       throw new CoreError(
         'conflict',
-        'Your agent has unpublished changes open. Ask it to publish or discard them first.',
+        'Your agent has unpublished changes open. Publish or discard them first (Review on the site page).',
       );
     }
     await core.writeDraft(site.id, [{ path, content: new TextEncoder().encode(text) }]);

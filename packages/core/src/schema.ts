@@ -385,19 +385,25 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // 14 is left to the import work.
-    id: 15,
-    name: 'form_spam_and_notifications',
+    id: 14,
+    name: 'publish_approval',
     statements: [
-      `ALTER TABLE form_submissions ADD COLUMN spam INTEGER NOT NULL DEFAULT 0`,
-      `ALTER TABLE form_submissions ADD COLUMN spam_reason TEXT`,
-      // Set by the owner only: a webhook chosen by an agent could copy visitors' messages away.
-      `CREATE TABLE form_settings (
-        site_id TEXT PRIMARY KEY,
-        notify_email INTEGER NOT NULL DEFAULT 1,
-        webhook_url TEXT,
-        blocked_words TEXT NOT NULL DEFAULT ''
-      ) WITHOUT ROWID`,
+      // 'ask' (default): on a claimed site an agent cannot change live without the owner's OK.
+      `ALTER TABLE sites ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'ask' CHECK (publish_mode IN ('ask','auto'))`,
+      // Capability behind the temporary preview address. It lives and dies with the draft.
+      `ALTER TABLE drafts ADD COLUMN preview_token TEXT`,
+      `CREATE UNIQUE INDEX drafts_preview ON drafts (preview_token)`,
+      // The latest request of an agent to publish, one per site, with the owner's answer.
+      `CREATE TABLE publish_requests (
+        site_id TEXT PRIMARY KEY REFERENCES sites (id),
+        message TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','rejected','published')),
+        note TEXT NOT NULL DEFAULT '',
+        commit_seq INTEGER,
+        created_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        notified_at INTEGER
+      )`,
     ],
   },
   {
@@ -417,6 +423,22 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )`,
+    ],
+  },
+  {
+    // Ids are what applyMigrations tracks; the gaps belong to branches that were open at once.
+    id: 19,
+    name: 'form_spam_and_notifications',
+    statements: [
+      `ALTER TABLE form_submissions ADD COLUMN spam INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE form_submissions ADD COLUMN spam_reason TEXT`,
+      // Set by the owner only: a webhook chosen by an agent could copy visitors' messages away.
+      `CREATE TABLE form_settings (
+        site_id TEXT PRIMARY KEY,
+        notify_email INTEGER NOT NULL DEFAULT 1,
+        webhook_url TEXT,
+        blocked_words TEXT NOT NULL DEFAULT ''
+      ) WITHOUT ROWID`,
     ],
   },
 ];
