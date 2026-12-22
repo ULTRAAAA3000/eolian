@@ -193,3 +193,5 @@ export { createBuilds, buildSourceKey, BUILD_LIMITS } from './builds';
 export type { Builds, BuildJob, BuildStatus } from './builds';
 export * from './canon';
 export { withFacts } from './booking/config';
+export { HOME_SITE_ID, SIGNUP_SITE_ID } from './funnel';
+export type { FunnelReport, SiteSteps } from './funnel';

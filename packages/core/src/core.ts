@@ -8,6 +8,7 @@ import { writeTar } from './archive';
 import { createTransplants } from './transplant/store';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
+import { createFunnel } from './funnel';
 import type { RegionEdit } from './pages';
 import { createCanon } from './canon/store';
 import { fillFacts, hasBindings } from './canon/render';
@@ -1444,6 +1445,7 @@ export function createCore(
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
       ...createAdminOps(db, rt),
+      ...createFunnel(db, rt),
     },
     moderation: createModeration(db, rt),
     exportSite,

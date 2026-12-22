@@ -285,5 +285,9 @@ export async function purgeAnalytics(deps: { db: SqlDatabase; now?: number }): P
     deps.db
       .prepare(`DELETE FROM analytics_daily WHERE day < ?`)
       .bind(dayOf(now - ANALYTICS_KEEP_DAYS * DAY_MS)),
+    // The funnel (funnel.ts) is kept as long as the visit totals.
+    deps.db
+      .prepare(`DELETE FROM funnel_sites WHERE created_at < ?`)
+      .bind(now - ANALYTICS_KEEP_DAYS * DAY_MS),
   ]);
 }

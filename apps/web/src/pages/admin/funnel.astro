@@ -1,0 +1,97 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import Funnel from '../../components/admin/Funnel.astro';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const asked = Number(Astro.url.searchParams.get('days'));
+const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
+const f = await deps.core.admin.funnelReport({ days });
+const a = f.accounts;
+
+/** The week-2 step counts only what is old enough, and says so. */
+const week2 = (n: number, due: number) => ({
+  label: 'Edited in their second week',
+  n,
+  of: due,
+  hint: due ? `Out of ${due} at least 14 days old.` : 'Too early: none of these is 14 days old yet.',
+});
+const people = [
+  { label: 'Accounts created', n: a.made },
+  { label: 'Have a site', n: a.withSite },
+  { label: 'Published it', n: a.published },
+  week2(a.week2, a.dueWeek2),
+];
+const sites = (s: typeof f.sites.withAccount, owned: boolean) => [
+  { label: 'Sites made', n: s.made },
+  { label: 'Published', n: s.published },
+  ...(owned ? [] : [{ label: 'Claimed into an account', n: s.owned }]),
+  week2(s.week2, s.dueWeek2),
+];
+---
+
+<Admin title="Funnel" active="funnel" csrf={ctx.csrf}>
+  <h1 class="display">Funnel.</h1>
+  <p class="mt-1 max-w-[60ch] text-ink-soft">
+    Where people drop on the way from the first visit to a site they come back to. Each step counts
+    what started in the period and also passed the step above.
+  </p>
+
+  <nav class="mt-6 flex flex-wrap gap-2" aria-label="Range">
+    {[7, 30, 90, 365].map((d) => (
+      <a class:list={['btn', d === days ? 'btn-solid' : 'btn-line']} href={`?days=${d}`}>
+        {d} days
+      </a>
+    ))}
+  </nav>
+
+  <section class="mt-6 grid items-start gap-3 lg:grid-cols-2" aria-label="Funnels">
+    <Funnel
+      label="Visits of eolian.app"
+      note={
+        f.visitsSince
+          ? `Counted since ${f.visitsSince}. A person counts once a day.`
+          : 'No visit counted yet.'
+      }
+      steps={[
+        { label: 'Visitors', n: f.visitors },
+        { label: 'Reached the sign-up page', n: f.signupVisitors },
+        {
+          label: 'Accounts created since counting began',
+          n: a.madeSinceVisits,
+          of: f.visitors,
+          hint: 'Share of all visitors. Sign-ins through an agent may skip the website.',
+        },
+      ]}
+    />
+    <Funnel label="Accounts" steps={people} />
+    <Funnel
+      label="Sites made by an agent without an account"
+      note="They are deleted after 48 hours unless someone claims them."
+      steps={sites(f.sites.withoutAccount, false)}
+    />
+    <Funnel label="Sites made inside an account" steps={sites(f.sites.withAccount, true)} />
+  </section>
+
+  <section class="mt-8 max-w-xl" aria-labelledby="sources">
+    <h2 id="sources" class="display text-3xl">
+      Where visitors come from
+    </h2>
+    <ul class="mt-3 divide-y divide-rule">
+      {f.sources.length === 0 && <li class="py-2 text-ink-soft">Nothing yet.</li>}
+      {f.sources.map((s) => (
+        <li class="flex justify-between gap-3 py-2 text-sm">
+          <span class="break-all">{s.name || 'Direct or hidden'}</span>
+          <span class="font-mono">{s.count}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <p class="mt-8 max-w-[60ch] text-sm text-ink-soft">
+    No cookies, so visits and accounts cannot be tied to each other: the share between them is an
+    estimate. Your own visits and test sites are counted too. Unclaimed sites deleted before the
+    funnel was added are not in these numbers.
+  </p>
+</Admin>
