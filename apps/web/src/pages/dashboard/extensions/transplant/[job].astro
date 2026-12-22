@@ -1,8 +1,9 @@
 ---
 import Dash from '../../../../layouts/Dash.astro';
 import Note from '../../../../components/app/Note.astro';
-import { cancelCopy, RenderBusy, stepCopy, type Job } from '@eolian/core';
+import { cancelCopy, CoreError, RenderBusy, stepCopy, type Job } from '@eolian/core';
 import { getCms } from '../../../../lib/cms/runtime';
+import { reservedHosts } from '../../../../lib/cms/domains';
 import { accountFromRequest } from '../../../../lib/auth/flow';
 import { signInPath } from '../../../../lib/auth/next';
 import { isSameOrigin } from '../../../../lib/auth/cookies';
@@ -23,6 +24,8 @@ if (!job) return new Response('Not found', { status: 404 });
 
 const running = (j: Job) => ['rendering', 'assets', 'building'].includes(j.status);
 const site = await cms.core.siteOfAccount(account.id, job.siteId);
+const oldHost = job.startUrl ? new URL(job.startUrl).hostname : '';
+let error: string | null = null;
 
 /** Public address of the copy: the draft while it waits, the live site once published. */
 async function copyUrl(): Promise<string | null> {
@@ -74,7 +77,21 @@ if (Astro.request.method === 'POST') {
     await cancelCopy(cms.core, account.id, job.id);
     return Astro.redirect(transplant.home!, 303);
   }
-  if (action === 'shot') {
+  if (action === 'domain' && site && oldHost && cms.saas) {
+    try {
+      if (!(await cms.core.getDomain(site.id, oldHost))) {
+        // Same TXT name as the proof of the move: a record already there verifies this too.
+        await cms.core.addDomain(site.id, oldHost, {
+          reserved: reservedHosts(cms),
+          token: await cms.core.transplant.proofToken(account.id, oldHost),
+        });
+      }
+      return Astro.redirect(`/dashboard/${site.id}?domain=added`, 303);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      error = e.message;
+    }
+  } else if (action === 'shot') {
     const page = job.data.pages[Number(form.get('page'))];
     const base = await copyUrl();
     const url =
@@ -89,13 +106,13 @@ if (Astro.request.method === 'POST') {
     const device = form.get('device') === 'phone' ? 'phone' : 'desktop';
     return Response.json(await shoot(cms.browser, url, device));
   }
-  return new Response('Bad request', { status: 400 });
+  if (!error) return new Response('Bad request', { status: 400 });
 }
 
 const now = progress(job);
 const base = await copyUrl();
 const done = job.status === 'done' && !!site;
-const host = job.startUrl ? new URL(job.startUrl).hostname : 'Your move';
+const host = oldHost || 'Your move';
 ---
 
 <Dash
@@ -122,6 +139,7 @@ const host = job.startUrl ? new URL(job.startUrl).hostname : 'Your move';
       ← Transplant
     </a>
     {job.data.error && <Note tone="warn">{job.data.error}</Note>}
+    {error && <Note tone="warn">{error}</Note>}
 
     {running(job) && (
       <section class="card p-5 md:p-6" data-run>
@@ -234,6 +252,34 @@ const host = job.startUrl ? new URL(job.startUrl).hostname : 'Your move';
       </section>
     )}
 
+    {done && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Your domain</h2>
+        {cms.saas ? (
+          <Fragment>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">
+              Optional. Publish the copy first, then connect {oldHost}. Keep the old hosting until{' '}
+              <a href="/doctor" class="underline underline-offset-4">
+                Site Doctor
+              </a>{' '}
+              says the new address is healthy.
+            </p>
+            <form method="post" class="mt-4">
+              <input type="hidden" name="action" value="domain" />
+              <button type="submit" class="btn">
+                Connect {oldHost}
+              </button>
+            </form>
+          </Fragment>
+        ) : (
+          <p class="mt-3 max-w-[64ch] text-ink-soft">
+            Connecting your own domain is not switched on yet. Publish the copy to get its Eolian
+            address, and keep {oldHost} on the old hosting for now.
+          </p>
+        )}
+      </section>
+    )}
+
     {(job.data.lost.length > 0 || job.data.warnings.length > 0) && (
       <section class="card p-5 md:p-6">
         <h2 class="display">Before you switch</h2>
@@ -242,19 +288,6 @@ const host = job.startUrl ? new URL(job.startUrl).hostname : 'Your move';
             <li>{t}</li>
           ))}
         </ul>
-        {done && (
-          <p class="mt-4 max-w-[64ch] text-ink-soft">
-            When the copy is published, add your domain on the{' '}
-            <a href={`/dashboard/${site.id}`} class="underline underline-offset-4">
-              site screen
-            </a>{' '}
-            and keep the old hosting until{' '}
-            <a href="/doctor" class="underline underline-offset-4">
-              Site Doctor
-            </a>{' '}
-            says the new address is healthy.
-          </p>
-        )}
       </section>
     )}
   </section>

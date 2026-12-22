@@ -51,6 +51,11 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(transplant.home!, 303);
   }
   address = String(form.get('url') ?? '').slice(0, 500);
+  // "New site" says it adds the extension, so the press there is the Install.
+  if (action === 'scan' && form.get('from') === 'new-site' && !installed) {
+    await installBuiltin(rt.core, account.id, transplant.id);
+    installed = true;
+  }
   if (installed && deps && (action === 'scan' || action === 'start')) {
     try {
       const url = parseSiteUrl(address);

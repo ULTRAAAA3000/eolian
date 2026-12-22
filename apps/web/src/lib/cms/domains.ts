@@ -57,3 +57,19 @@ export async function checkDomain(
   if (d) await syncDomain(deps.core, deps.saas, d);
   return null;
 }
+
+/** Names no owner may claim: Eolian's own and the target that custom domains point to. */
+export const reservedHosts = (cms: {
+  origin: string;
+  dashOrigin: string;
+  sitesDomain?: string;
+  saas?: { target: string };
+}): string[] =>
+  [
+    cms.sitesDomain,
+    'eolian.fyi',
+    'eolian.app',
+    new URL(cms.origin).hostname,
+    new URL(cms.dashOrigin).hostname,
+    cms.saas?.target,
+  ].filter((d): d is string => !!d);

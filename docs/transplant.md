@@ -16,6 +16,10 @@ the beta. Code: `packages/core/src/transplant` (rules, parsing, job steps),
    published.
 4. **Compare**, publish, add the domain.
 
+Also reachable from "New site" on the dashboard ("I already have a website"), which installs the
+extension. Connecting the old domain afterwards is optional and needs custom domains to be switched
+on (docs/SETUP.md); the move works without it. Zip and git imports stay as they were.
+
 ## Security
 
 - The old site is hostile input. Pages are parsed (parse5) and written out again: no scripts, event

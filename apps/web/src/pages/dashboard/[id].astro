@@ -1,4 +1,5 @@
 ---
+import { previewUrl } from '../../lib/cms/urls';
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
@@ -22,7 +23,13 @@ import {
   writeLegalPages,
 } from '@eolian/core';
 import LegalSheet from '../../components/app/LegalSheet.astro';
-import { checkDomain, releaseHostname, releaseHostnames, syncDomain } from '../../lib/cms/domains';
+import {
+  checkDomain,
+  releaseHostname,
+  releaseHostnames,
+  syncDomain,
+  reservedHosts,
+} from '../../lib/cms/domains';
 import { importWebsite, sourceFromForm } from '../../lib/import/service';
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
@@ -91,15 +98,9 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect(`${here}?imported=${r.version}&skipped=${r.skipped.length}`, 303);
     } else if (action === 'add-domain') {
       if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
-      const reserved = [
-        cms.sitesDomain,
-        'eolian.fyi',
-        'eolian.app',
-        new URL(origin).hostname,
-        new URL(cms.dashOrigin).hostname,
-        cms.saas.target,
-      ].filter((d): d is string => !!d);
-      await core.addDomain(site.id, String(form.get('hostname') ?? ''), { reserved });
+      await core.addDomain(site.id, String(form.get('hostname') ?? ''), {
+        reserved: reservedHosts(cms),
+      });
       return Astro.redirect(`${here}?domain=added`, 303);
     } else if (action === 'check-domain') {
       if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
@@ -202,6 +203,11 @@ const agents = (await core.listGrants(account.id))
   .map((g) => g.clientName);
 
 const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
+// A site that was never published (a moved or built draft) shows its draft, not an empty screen.
+const unpublishedView =
+  !site.liveCommitId && draftFiles.includes('index.html')
+    ? previewUrl(cms, await core.previewLabel(site.id))
+    : null;
 const draftText = async (path: string) =>
   new TextDecoder().decode(await core.readFile(site.id, path, 'draft'));
 const legalFacts = readLegalFacts(
@@ -298,9 +304,13 @@ const fmt = (ms: number) =>
     <BuildNote builds={cms.builds} site={site} />
 
     <div id="canvas-wrap" class="stage-canvas">
-      {site.liveCommitId ? (
+      {site.liveCommitId || unpublishedView ? (
         <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
-          <iframe src={live} title={`Preview of ${site.name}`} sandbox="allow-scripts" />
+          <iframe
+            src={unpublishedView ?? live}
+            title={`Preview of ${site.name}`}
+            sandbox="allow-scripts"
+          />
         </div>
       ) : (
         <div class="canvas-empty">
