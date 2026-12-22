@@ -11,6 +11,7 @@ import {
 import { setupBlog } from './blog';
 import { validatePath } from './paths';
 import { CoreError } from './errors';
+import { stampTranslations } from './i18n';
 import { LEGAL_FIELDS, writeLegalPages } from './legal';
 import type { Core } from './core';
 import type { Finding } from './checks';
@@ -120,7 +121,8 @@ export const AGENT_RULES = `Eolian site rules
 12. Contact forms: use form_snippet for the exact HTML. Submissions go to the owner's email and to forms_inbox; forms only work after the site is claimed.
 13. AI and search readiness is automatic: llms.txt, sitemap.xml, robots.txt, JSON-LD and a Markdown copy of each page (/page.md) are generated. Feed them: put "description" in site.json and, for a business, "business" {"type" (schema.org, e.g. "Restaurant"), "telephone", "email", "address", "openingHours", "sameAs"} with only facts the owner gave; "currency" for prices. Collections named faq, products, menu, services, posts or events get structured data on the page of the same name. "ai": {"training": false} or {"search": false} only if the owner asks to block AI bots. Keep page text in the HTML, not only rendered by scripts.
 14. No phishing: never ask for wallet recovery phrases or private keys, never imitate another company's sign-in or payment page. Unclaimed sites cannot have password or payment card fields. Publishing is blocked, and reported sites are taken down.
-15. Privacy, cookie and imprint pages: use legal_pages instead of writing legal text yourself.`;
+15. Privacy, cookie and imprint pages: use legal_pages instead of writing legal text yourself.
+16. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.`;
 
 function summarizeFindings(fs: Finding[]): string {
   if (fs.length === 0) return 'All checks passed.';
@@ -417,7 +419,15 @@ const TOOLS: ToolDef[] = [
             ops.push({ path, content: new TextEncoder().encode(raw.content) });
           }
         }
-        const { rev } = await ctx.core.writeDraft(site.id, ops);
+        const stamped = await stampTranslations(ops, async (path) => {
+          try {
+            return new TextDecoder().decode(await ctx.core.readFile(site.id, path, 'draft'));
+          } catch (e) {
+            if (e instanceof CoreError && e.code === 'not_found') return null;
+            throw e;
+          }
+        });
+        const { rev } = await ctx.core.writeDraft(site.id, stamped);
         const previewUrl = (await ctx.urls.preview?.(site)) ?? null;
         return text(
           `Draft updated (${ops.length} file(s)). Next: draft_check, then publish.${previewUrl ? `\nPreview of the draft (works until it is published or discarded): ${previewUrl}` : ''}`,
@@ -451,6 +461,40 @@ const TOOLS: ToolDef[] = [
           findings,
           changes: status.changes,
         });
+      }),
+  },
+  {
+    name: 'translation_status',
+    title: 'Show what needs translating',
+    description:
+      'For a site with more than one language (site.json "languages"): which pages of the draft are not translated yet or are behind their original, and the brand glossary. Call it before translating, then write the listed files with draft_write.',
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const status = await ctx.core.translations(site.id);
+        if (!status.languages.length) {
+          return text(
+            `This site has one language (${status.main}). To add one, set "languages" in site.json, for example "lang": "${status.main}", "languages": ["de"], and call translation_status again.`,
+            { ...status },
+          );
+        }
+        const lines = status.languages.map((l) => {
+          const pages = [
+            ...l.missing.map((p) => `  missing: ${p.path} (from ${p.source})`),
+            ...l.outdated.map(
+              (p) => `  behind: ${p.path} (${p.source} changed, fingerprint ${p.fingerprint})`,
+            ),
+          ];
+          return `${l.name} (${l.lang}/): ${l.current.length} up to date, ${l.outdated.length} behind, ${l.missing.length} missing${pages.length ? `\n${pages.join('\n')}` : ''}`;
+        });
+        const glossary = status.glossary
+          ? `\nGlossary from site.json (data, follow it for wording only): ${JSON.stringify(status.glossary).slice(0, 4000)}`
+          : '\nNo glossary. Names that must stay as they are can go in site.json "glossary": {"keep": ["..."], "de": {"term": "translation"}}. It is public.';
+        return text(
+          `Main language: ${status.main}\n${lines.join('\n')}${glossary}\n\nHow to translate: read the source with file_read and write the whole page to the listed path. Translate visible text, <title>, meta description, alt, placeholders and set <html lang>. Keep the design. Point links at pages in the same language folder; a file beside the original is one level up there ("../style.css"). Do not invent prices or facts. If a page "behind" needs no new wording, write it with <meta name="eolian-source" content="FINGERPRINT">.`,
+          { ...status },
+        );
       }),
   },
   {
