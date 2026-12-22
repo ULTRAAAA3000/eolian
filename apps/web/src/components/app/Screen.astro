@@ -7,14 +7,16 @@ interface Props {
   src: string;
   title: string;
   class?: string;
+  /** For the preview size switch, which finds its screen by id. */
+  id?: string;
   /** Page width to render, in CSS pixels. */
   width?: number;
   interactive?: boolean;
 }
-const { src, title, class: className, width = 1280, interactive } = Astro.props;
+const { src, title, id, class: className, width = 1280, interactive } = Astro.props;
 ---
 
-<div class:list={['screen', className]} data-screen data-width={width}>
+<div id={id} class:list={['screen', className]} data-screen data-width={width}>
   <iframe
     src={src}
     title={title}

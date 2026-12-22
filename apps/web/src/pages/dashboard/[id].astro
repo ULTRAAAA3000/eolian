@@ -184,6 +184,8 @@ else if (Astro.url.searchParams.get('imported')) {
 if (Astro.url.searchParams.get('revoked')) panel = 'agent';
 if (Astro.url.searchParams.get('publishing')) panel = 'agent';
 if (Astro.url.searchParams.get('domain')) panel = 'domain';
+// The home page links straight to the history.
+if (Astro.url.searchParams.get('open') === 'versions') panel = 'versions';
 
 let legalDone: string | null = null;
 if (Astro.url.searchParams.get('legal')) {

@@ -53,6 +53,17 @@ const signinHref = `/signin${query({ next, claim })}`;
               <a href={googleHref} class="btn w-full">
                 Sign up with Google
               </a>
+              <p class="mt-3 text-sm text-ink-soft">
+                You agree to the{' '}
+                <a href="/terms" class="underline underline-offset-2">
+                  Terms
+                </a>{' '}
+                and the{' '}
+                <a href="/privacy" class="underline underline-offset-2">
+                  Privacy policy
+                </a>
+                .
+              </p>
               <p class="my-5 text-center text-ink-soft">or with email</p>
             </>
           )}
