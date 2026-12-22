@@ -10,7 +10,7 @@
       "interface": {
         "displayName": "Eolian",
         "shortDescription": "Publish websites by asking",
-        "longDescription": "Eolian is a cloud CMS with no admin panel. Ask for a website: it is written into a draft, checked and published with hosting included. Change it in plain words, roll back any version, and diagnose a domain with Site Doctor. The open beta is free.",
+        "longDescription": "Eolian is a cloud CMS with no admin panel. Ask for a website: it is written into a draft, checked, approved by you and published with hosting included. Change it in plain words, roll back any version, and diagnose a domain with Site Doctor. The open beta is free.",
         "developerName": "Eolian",
         "category": "Productivity",
         "capabilities": [],

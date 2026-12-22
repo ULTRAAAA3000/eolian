@@ -23,7 +23,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: 'Can I undo a change?',
-    a: 'Yes. Every publish is saved as a version, and you can make any earlier one live again, by asking your agent or from the dashboard.',
+    a: 'Yes. Every publish is saved as a version, and you can make any earlier one live again, from the dashboard with one button. An agent can do it too on a site that publishes without your approval.',
     home: true,
   },
   {
@@ -46,7 +46,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: 'What stops an agent from breaking my site?',
-    a: 'Agents work in a draft. Publishing is blocked while the checks fail (broken links, leaked keys, missing titles, size limits and more), a failed live check rolls back on its own, and every version can be restored. An agent can still make a bad edit, but you can undo it.',
+    a: 'Agents work in a draft. On a site in your account nothing an agent changes goes live until you have seen it before and after and said yes, unless you switch that off. Publishing is blocked while the checks fail (broken links, leaked keys, missing titles, size limits and more), a failed live check rolls back on its own, and every version can be restored. An agent can still make a bad edit, but you can undo it.',
   },
   {
     q: 'Where is my site hosted?',

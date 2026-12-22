@@ -1,5 +1,18 @@
 export type SiteStatus = 'anonymous' | 'claimed' | 'suspended';
 export type Author = 'agent' | 'user' | 'system';
+/** 'ask': agents need the owner's OK to publish. 'auto': they publish on their own. */
+export type PublishMode = 'ask' | 'auto';
+
+export interface PublishRequest {
+  siteId: string;
+  message: string;
+  status: 'pending' | 'rejected' | 'published';
+  /** What the owner wrote when sending the changes back. */
+  note: string;
+  commitSeq: number | null;
+  createdAt: number;
+  decidedAt: number | null;
+}
 
 export interface Site {
   id: string;
@@ -8,6 +21,7 @@ export interface Site {
   name: string;
   brief: string;
   status: SiteStatus;
+  publishMode: PublishMode;
   liveCommitId: string | null;
   createdAt: number;
   expiresAt: number | null;

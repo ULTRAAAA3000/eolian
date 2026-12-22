@@ -20,7 +20,7 @@ Build, publish and update a real website by asking. Drafts, publish checks, host
 
 ## Description (under 2,000 characters)
 
-Eolian is a cloud CMS with no admin panel. Connect it and ask your assistant for a website: it creates the site, writes the files into a draft, runs the publish checks and puts it live at its own address. Later, ask for changes in plain words.
+Eolian is a cloud CMS with no admin panel. Connect it and ask your assistant for a website: it creates the site, writes the files into a draft, runs the publish checks and, once you approve, puts it live at its own address. Later, ask for changes in plain words.
 
 What you can do:
 
@@ -30,7 +30,7 @@ What you can do:
 - See every published version and roll back to any of them.
 - Diagnose a domain with Site Doctor: registration, DNS, redirects, HTTPS, email records and indexing, with a step-by-step fix plan.
 
-Safety: changes go to a draft first, publishing is blocked when checks fail (broken links, leaked keys, phishing signs, unlisted scripts, size limits), sites can be reported and taken down, and any version can be restored. You can disconnect the connector and delete your sites or account from the dashboard.
+Safety: changes go to a draft first, on a site you own you see it before and after and approve before it goes live, publishing is blocked when checks fail (broken links, leaked keys, phishing signs, unlisted scripts, size limits), sites can be reported and taken down, and any version can be restored. You can disconnect the connector and delete your sites or account from the dashboard.
 
 The open beta is free.
 

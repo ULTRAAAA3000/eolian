@@ -1,0 +1,39 @@
+---
+import type { Core, Site } from '@eolian/core';
+
+/** At the top of a site page: the draft that waits for the owner, if there is one. */
+interface Props {
+  core: Core;
+  site: Site;
+}
+const { core, site } = Astro.props;
+const draft = await core.draftStatus(site.id);
+const request = draft.exists ? await core.publishRequest(site.id) : null;
+const waiting = request?.status === 'pending';
+---
+
+{draft.exists && (
+  <div
+    class:list={[
+      'studio-note flex flex-wrap items-center gap-x-4 gap-y-2 border px-4 py-2.5',
+      waiting ? 'border-warn' : 'border-rule',
+    ]}
+  >
+    <p class="min-w-0 flex-1 basis-56 break-words text-sm">
+      <strong class="font-semibold">
+        {waiting ? 'Your agent is waiting for your OK.' : 'Unpublished changes.'}
+      </strong>{' '}
+      <span class="text-ink-soft">
+        {waiting
+          ? `“${request.message}”`
+          : `${draft.changes.length} ${draft.changes.length === 1 ? 'file differs' : 'files differ'} from the live site.`}
+      </span>
+    </p>
+    <a
+      href={`/dashboard/${site.id}/review`}
+      class="btn btn-blue min-h-11 w-full justify-center sm:w-auto"
+    >
+      Review
+    </a>
+  </div>
+)}

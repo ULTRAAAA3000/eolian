@@ -75,7 +75,7 @@ async function world() {
       content: enc('<!doctype html><title>Menu</title><meta name="description" content="d">'),
     },
   ]);
-  await core.publish(site.id, { message: 'v1' });
+  await core.publish(site.id, { message: 'v1', author: 'user' });
   return { env, core, db, site, host: `${site.slug}.sites.test` };
 }
 
@@ -92,6 +92,27 @@ describe('slugFromHost', () => {
 });
 
 describe('serve worker', () => {
+  it('serves the open draft at its preview address until it is published', async () => {
+    const { env, core, site, host } = await world();
+    const html = '<!doctype html><title>New</title><meta name="description" content="d">';
+    await core.writeDraft(site.id, [
+      { path: 'index.html', content: new TextEncoder().encode(html) },
+    ]);
+    const url = `https://${await core.previewLabel(site.id)}.sites.test/`;
+    const res = await handleFetch(new Request(url), env);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('<title>New</title>');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    const live = await handleFetch(new Request(`https://${host}/`), env);
+    expect(await live.text()).toContain('<title>Cafe</title>');
+
+    await core.publish(site.id, { message: 'v2', author: 'user' });
+    const gone = await handleFetch(new Request(url), env);
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain('preview has ended');
+  });
+
   it('serves the live version by hostname, with ETag and HEAD', async () => {
     const { env, host } = await world();
     const res = await handleFetch(new Request(`https://${host}/`), env);
@@ -210,7 +231,7 @@ describe('sites domain setting', () => {
     await core.writeDraft(site.id, [
       { path: 'index.html', content: new TextEncoder().encode(html) },
     ]);
-    await core.publish(site.id, { message: 'v1' });
+    await core.publish(site.id, { message: 'v1', author: 'user' });
     const ok = await get(`${site.slug}.eolian.fyi`);
     expect(ok.status).toBe(200);
     expect(await ok.text()).toContain('Hi');
