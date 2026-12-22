@@ -28,6 +28,7 @@ describe('security: ways around the phishing checks', () => {
     expect(await blocked(PAGE('Login', `<img src="l.png" alt="PayPal">${PASSWORD}`))).toContain(
       'brand_credentials',
     );
+    expect(await blocked(PAGE('Login', `<img src="f.png" alt="Facebook">${PASSWORD}`))).toEqual([]);
     expect(await blocked(PAGE('Кафе у моста', PASSWORD))).toEqual([]);
   });
 

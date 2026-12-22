@@ -160,6 +160,8 @@ const hostOf = (url: string): string => {
   }
 };
 
+const SOCIAL_ICON = /facebook|instagram|linkedin|whatsapp|telegram|google/i;
+
 /** Where a page says who it is: title, main headings, and the alternative text of pictures. */
 const headings = (html: string) =>
   [
@@ -169,7 +171,10 @@ const headings = (html: string) =>
         m[2]!.replace(/<\/?(?:span|b|i|em|strong|font)\b[^>]*>/gi, '').replace(/<[^>]*>/g, ' '),
       ).slice(0, 300),
     ),
-    ...(html.match(/<img\b[^>]*>/gi) ?? []).map((tag) => attr(tag, 'alt').slice(0, 100)),
+    ...(html.match(/<img\b[^>]*>/gi) ?? [])
+      .map((tag) => attr(tag, 'alt').slice(0, 100))
+      // "Follow us" icons sit in most footers; a bank's or a mail provider's logo does not.
+      .filter((alt) => !SOCIAL_ICON.test(alt)),
   ]
     .join(' \n ')
     .replace(SOCIAL_BUTTON, ' ');
