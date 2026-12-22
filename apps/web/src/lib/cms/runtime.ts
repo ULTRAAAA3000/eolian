@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import type { AuthDeps } from '../auth/flow';
 import { cleanOrigin, type HostConfig } from '../hosts';
 import type { SaasConfig } from './cloudflare';
+import type { BrowserBinding } from './screenshot';
 import { createResendMailer, type Mailer } from '../waitlist/mailer';
 import {
   applyMigrations,
@@ -16,6 +17,8 @@ import {
 interface CmsEnv {
   CMS_DB?: SqlDatabase;
   CMS_FILES?: R2BucketLike;
+  /** Cloudflare Browser Run: before/after screenshots of drafts. */
+  BROWSER?: BrowserBinding;
   /** Public origin used in links handed to agents. */
   SITE_URL?: string;
   /** Origin of the account area, e.g. https://dash.eolian.app. Unset: same as SITE_URL. */
@@ -69,6 +72,7 @@ export interface CmsRuntime {
   saas?: SaasConfig;
   turnstile?: { siteKey: string; secret: string };
   mailEnabled: boolean;
+  browser?: BrowserBinding;
   /** Secret for the extension key vault; absent means extensions cannot be connected. */
   extensionsSecret?: string;
 }
@@ -95,6 +99,7 @@ export async function getCms(): Promise<CmsRuntime | null> {
         ? { siteKey: e.TURNSTILE_SITE_KEY, secret: e.TURNSTILE_SECRET_KEY }
         : undefined,
     mailEnabled: !!e.RESEND_API_KEY,
+    browser: e.BROWSER,
     extensionsSecret: e.EXTENSIONS_SECRET || undefined,
     saas:
       e.CF_API_TOKEN && e.CF_SAAS_ZONE_ID && cleanDomain(e.CUSTOM_DOMAIN_TARGET)

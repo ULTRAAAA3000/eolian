@@ -18,6 +18,8 @@ export default defineConfig({
       CMS_FILES: bindings.r2({ name: 'eolian-cms-files' }),
       // Workers AI, the first free model of Eolian Touch (lib/touch/providers.ts).
       AI: bindings.ai(),
+      // Browser Run (free daily allowance, no setup): before/after screenshots of drafts.
+      BROWSER: bindings.browser(),
     },
   },
 });

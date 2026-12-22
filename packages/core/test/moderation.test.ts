@@ -74,7 +74,7 @@ async function world() {
   const publish = async (body: string, accountId: string | undefined = owner.id) => {
     const site = await w.core.createSite({ name: 'Blue Door', accountId });
     await w.core.writeDraft(site.id, [{ path: 'index.html', content: enc(body) }]);
-    await w.core.publish(site.id, { message: 'v1' });
+    await w.core.publish(site.id, { message: 'v1', author: 'user' });
     return site;
   };
   return { ...w, owner, publish };
@@ -85,13 +85,13 @@ describe('publish blocking', () => {
     const { core, owner } = await world();
     const site = await core.createSite({ name: 'x' });
     await core.writeDraft(site.id, [{ path: 'index.html', content: enc(PAGE('In', PASSWORD)) }]);
-    await expect(core.publish(site.id, { message: 'v1' })).rejects.toMatchObject({
+    await expect(core.publish(site.id, { message: 'v1', author: 'user' })).rejects.toMatchObject({
       code: 'blocked',
     });
     expect((await core.checkDraft(site.id)).map((f) => f.code)).toContain('C-011');
     const code = await core.createClaimCode(site.id);
     await core.claimSite(code, owner.id);
-    await core.publish(site.id, { message: 'v1' });
+    await core.publish(site.id, { message: 'v1', author: 'user' });
   });
 });
 
@@ -107,7 +107,7 @@ describe('scan, reports and takedown', () => {
     expect(await core.moderation.clearFlag(site.id)).toBe(true);
     const again = async (body: string) => {
       await core.writeDraft(site.id, [{ path: 'index.html', content: enc(body) }]);
-      await core.publish(site.id, { message: 'next' });
+      await core.publish(site.id, { message: 'next', author: 'user' });
       await scanLive({ db, blobs });
       return (await core.moderation.listFlags()).length;
     };
@@ -141,7 +141,7 @@ describe('scan, reports and takedown', () => {
     expect(await core.siteForToken(token)).toBeNull();
     expect(await core.moderation.queueCounts()).toEqual({ reports: 0, flags: 0 });
     expect((await core.moderation.listReports())[0]!.status).toBe('actioned');
-    await expect(core.publish(site.id, { message: 'v2' })).rejects.toThrow();
+    await expect(core.publish(site.id, { message: 'v2', author: 'user' })).rejects.toThrow();
 
     await core.moderation.restore(site.id);
     expect((await core.getSite(site.id)).status).toBe('claimed');

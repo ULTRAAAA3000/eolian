@@ -1,4 +1,6 @@
+import { needsApproval } from './approvals';
 import { FORM_NAME } from './forms';
+import { validatePath } from './paths';
 import { listCollections, readItems, removeItems, upsertItems } from './collections';
 import { CoreError } from './errors';
 import type { Core } from './core';
@@ -25,7 +27,10 @@ export interface ToolContext {
   /** Public URL builders, supplied by the host (domains are not the core's business). */
   urls: {
     live(site: Site): string;
-    preview?(site: Site): string;
+    /** Temporary address of the open draft, or null when there is none. */
+    preview?(site: Site): Promise<string | null>;
+    /** Dashboard page where the owner approves a publish. */
+    review?(site: Site): string;
     claim?(code: string): string;
     form?(site: Site, name: string): string;
   };
@@ -34,10 +39,21 @@ export interface ToolContext {
    * site_create returns no token and access is whatever the host's auth gives the caller.
    */
   issueToken?(site: Site): Promise<string>;
+  /** Tell the owner that an agent is waiting for their OK. Must not throw. */
+  notifyApproval?(site: Site, message: string): Promise<void>;
+  /** Render live ("before", absent before the first publish) and draft ("after") side by side. */
+  screenshot?(
+    site: Site,
+    urls: { before: string | null; after: string },
+    device: Device,
+  ): Promise<{ data: string; mimeType: string } | { error: string }>;
 }
 
+export type Device = 'phone' | 'desktop';
+
 export interface ToolResult {
-  content: { type: 'text'; text: string }[];
+  /** The words first, then pictures (before/after screenshots). */
+  content: [{ type: 'text'; text: string }, ...{ type: 'image'; data: string; mimeType: string }[]];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 }
@@ -78,7 +94,8 @@ const siteProp = {
 
 /** Rules every agent gets with site_create and site_rules. Kept short on purpose. */
 export const AGENT_RULES = `Eolian site rules
-1. Work in a draft: write files with draft_write, run draft_check, then publish. Live never changes before publish.
+1. Work in a draft: write files with draft_write, run draft_check, show the user the preview (draft_preview), then publish. Live never changes before publish.
+1a. On a site with an owner, publish only asks: the owner approves in the dashboard. Give them the review link and do not say the site is updated until publish_status says so. You cannot approve for them.
 2. Static sites only: HTML, CSS, JS, images, fonts. Keep text content in site.json when possible. No server code, no databases.
 3. site.json must be valid JSON with a non-empty "name".
 4. Use relative links (about.html or /about). No localhost, no absolute local paths.
@@ -117,6 +134,23 @@ const iso = (ms: number) => new Date(ms).toISOString();
 async function claimLink(ctx: ToolContext, site: Site): Promise<string | null> {
   if (!ctx.urls.claim || site.status !== 'anonymous') return null;
   return ctx.urls.claim(await ctx.core.createClaimCode(site.id));
+}
+
+/** publish on a site that needs the owner's OK: file the request, tell the owner. */
+async function askOwner(ctx: ToolContext, site: Site, message: string): Promise<ToolResult> {
+  const { notify, warnings } = await ctx.core.requestPublish(site.id, { message });
+  if (notify) await ctx.notifyApproval?.(site, message.trim());
+  const reviewUrl = ctx.urls.review?.(site);
+  const previewUrl = (await ctx.urls.preview?.(site)) ?? null;
+  return text(
+    `NOT PUBLISHED YET: the owner has to approve.\nGive the user this review link; they see the site before and after and publish with one button:\n${reviewUrl ?? '(open the site in the dashboard)'}${previewUrl ? `\nPreview: ${previewUrl}` : ''}\nThen use publish_status to learn the answer. Do not say the site is updated before that.${warnings.length ? `\n\nWarnings:\n${summarizeFindings(warnings)}` : ''}`,
+    {
+      status: 'awaiting_approval',
+      ...(reviewUrl ? { reviewUrl } : {}),
+      ...(previewUrl ? { previewUrl } : {}),
+      warnings,
+    },
+  );
 }
 
 async function withSite(
@@ -362,11 +396,10 @@ const TOOLS: ToolDef[] = [
           }
         }
         const { rev } = await ctx.core.writeDraft(site.id, ops);
+        const previewUrl = (await ctx.urls.preview?.(site)) ?? null;
         return text(
-          `Draft updated (${ops.length} file(s)). Next: draft_check, then publish.${ctx.urls.preview ? ` Preview: ${ctx.urls.preview(site)}` : ''}`,
-          {
-            rev,
-          },
+          `Draft updated (${ops.length} file(s)). Next: draft_check, then publish.${previewUrl ? `\nPreview of the draft (works until it is published or discarded): ${previewUrl}` : ''}`,
+          { rev, ...(previewUrl ? { previewUrl } : {}) },
         );
       }),
   },
@@ -427,7 +460,7 @@ const TOOLS: ToolDef[] = [
     name: 'publish',
     title: 'Publish the draft',
     description:
-      'Publish the draft as a new version. The reply contains the real public URL of the site (text "Live: ..." and structured field "url"); that is the only correct address. Blocked while any check fails; checks cannot be skipped. The message is shown in history, so write it in plain words.',
+      'Publish the draft as a new version. On a site that has an owner this only asks for their approval (status "awaiting_approval" with a review link to give them), unless they switched that off. When published, the reply contains the real public URL of the site (text "Live: ..." and structured field "url"): that is the only correct address. Blocked while any check fails; checks cannot be skipped. The message is shown in history, so write it in plain words.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -440,6 +473,7 @@ const TOOLS: ToolDef[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     run: (ctx, args) =>
       withSite(ctx, args, async (site) => {
+        if (needsApproval(site)) return askOwner(ctx, site, str(args.message) ?? '');
         const { commit, warnings } = await ctx.core.publish(site.id, {
           message: str(args.message) ?? '',
           author: 'agent',
@@ -458,6 +492,88 @@ const TOOLS: ToolDef[] = [
             warnings,
           },
         );
+      }),
+  },
+  {
+    name: 'publish_status',
+    title: 'Check whether the owner approved',
+    description:
+      'After publish answered "awaiting_approval": find out whether the owner approved, sent the changes back (with their note) or has not answered yet.',
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const r = await ctx.core.publishRequest(site.id);
+        if (!r) return text('No publish request is open.', { status: 'none' });
+        if (r.status === 'published')
+          return text(
+            `The owner approved: published as version ${r.commitSeq}.\nLive: ${ctx.urls.live(site)}`,
+            { status: 'published', seq: r.commitSeq, url: ctx.urls.live(site) },
+          );
+        if (r.status === 'rejected')
+          return text(
+            `The owner sent the changes back; nothing was published.${r.note ? `\nTheir note: ${r.note}` : ''}\nFix the draft, then publish again.`,
+            { status: 'rejected', note: r.note },
+          );
+        const reviewUrl = ctx.urls.review?.(site);
+        return text(
+          `Still waiting for the owner.${reviewUrl ? ` Review link: ${reviewUrl}` : ''}`,
+          { status: 'awaiting_approval', ...(reviewUrl ? { reviewUrl } : {}) },
+        );
+      }),
+  },
+  {
+    name: 'draft_preview',
+    title: 'Preview the draft',
+    description:
+      'Get a temporary link to the draft as a web page, the list of changed files and, where the server can render them, a before/after screenshot (left: live now, right: the draft). Show these to the user before publishing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        page: { type: 'string', description: 'Page to look at, e.g. "about.html". Default: home.' },
+        device: { type: 'string', enum: ['phone', 'desktop'], default: 'phone' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const status = await ctx.core.draftStatus(site.id);
+        if (!status.exists) return text('No open draft: the draft is the same as the live site.');
+        const previewUrl = (await ctx.urls.preview?.(site)) ?? null;
+        if (!previewUrl)
+          return fail(
+            site.accountId
+              ? 'Previews are not available on this server.'
+              : 'Draft previews start once the site has an owner. Publishing is direct until then: give the user the claim link with the live address.',
+          );
+        // Only a path inside the site: never a way to point the renderer somewhere else.
+        const page = (str(args.page) ?? '').replace(/^\/+/, '');
+        const bad = page ? validatePath(page) : null;
+        if (bad) return fail(`${page}: ${bad}`);
+        const at = (base: string) => base + page.split('/').map(encodeURIComponent).join('/');
+        const lines = [
+          `Preview of the draft (works until it is published or discarded): ${at(previewUrl)}`,
+          site.liveCommitId ? `Live now: ${at(ctx.urls.live(site))}` : 'Nothing is live yet.',
+          status.changes.map((c) => `${c.change}: ${c.path}`).join('\n') || 'No file changes.',
+        ];
+        const shot = await ctx.screenshot?.(
+          site,
+          { before: site.liveCommitId ? at(ctx.urls.live(site)) : null, after: at(previewUrl) },
+          args.device === 'desktop' ? 'desktop' : 'phone',
+        );
+        if (shot && 'data' in shot) {
+          // No structuredContent here: clients that prefer it would drop the picture.
+          return {
+            content: [
+              { type: 'text', text: lines.join('\n') },
+              { type: 'image', data: shot.data, mimeType: shot.mimeType },
+            ],
+          };
+        }
+        if (shot) lines.push(shot.error);
+        return text(lines.join('\n'), { previewUrl: at(previewUrl), changes: status.changes });
       }),
   },
   {
