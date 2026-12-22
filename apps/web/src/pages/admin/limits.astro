@@ -1,0 +1,57 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { postRedirect } from '../../lib/admin/actions';
+import { fmtBytes } from '../../lib/admin/format';
+import { LIMIT_FIELDS } from '@eolian/core';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+if (Astro.request.method === 'POST') {
+  return postRedirect(Astro.request, Astro.url, deps, ctx);
+}
+const now = await deps.core.limits.current();
+const stored = await deps.core.plans.platformBytes();
+---
+
+<Admin title="Limits" active="limits" csrf={ctx.csrf}>
+  <h1 class="display">Limits.</h1>
+  <p class="mt-3 max-w-[60ch] text-sm text-ink-soft">
+    What the free beta allows. Stored now, all sites with history: {fmtBytes(stored)} of{' '}
+    {fmtBytes(now.platformStorageBytes)}. Lowering a limit removes nothing: it only stops new
+    uploads.
+  </p>
+
+  <form method="post" class="mt-6 max-w-2xl">
+    <input type="hidden" name="_csrf" value={ctx.csrf} />
+    <input type="hidden" name="action" value="limits.save" />
+    <input type="hidden" name="id" value="limits" />
+    <ul>
+      {LIMIT_FIELDS.map((f) => (
+        <li class="border-t border-rule py-4">
+          <label class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span class="min-w-0 font-medium">{f.label}</span>
+            <span class="flex items-center gap-2">
+              <input
+                name={f.key}
+                type="number"
+                inputmode="decimal"
+                required
+                min={f.min}
+                max={f.max}
+                step={f.unit === 1 ? 1 : 'any'}
+                value={+(now[f.key] / f.unit).toFixed(2)}
+                class="!w-32 text-right"
+              />
+              <span class="w-7 text-sm text-ink-soft">{f.unitName}</span>
+            </span>
+          </label>
+          <p class="mt-1.5 max-w-[60ch] text-xs text-ink-soft">{f.help}</p>
+        </li>
+      ))}
+    </ul>
+    <button type="submit" class="btn btn-solid mt-4 w-full sm:w-auto">
+      Save limits
+    </button>
+  </form>
+</Admin>

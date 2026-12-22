@@ -1,4 +1,4 @@
-import { CoreError } from '@eolian/core';
+import { CoreError, LIMIT_FIELDS } from '@eolian/core';
 import { APPEAL_EMAIL, renderTakedownNotice } from '../moderation/email';
 import { audit, readAdminForm, type AdminContext, type AdminDeps } from './auth';
 
@@ -117,6 +117,11 @@ export async function runAdminAction(
       case 'site.revoke_all_tokens':
         await core.revokeSiteTokens(id);
         return done('All tokens of this site were revoked.');
+      case 'limits.save': {
+        const values = Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, str(form, f.key, 20)]));
+        await core.limits.save(values);
+        return done('Limits saved. They apply from the next upload.', values);
+      }
       default:
         return fail('Unknown action.');
     }

@@ -1,15 +1,17 @@
 ---
 import { BETA_LIMITS, DEFAULT_LIMITS } from '@eolian/core';
+import { getCms } from '../lib/cms/runtime';
 
-const mb = (n: number) => Math.round(n / 1024 / 1024);
+// The numbers can be changed in /admin/limits; show the ones in force.
+const now = (await (await getCms())?.core.limits.current()) ?? BETA_LIMITS;
+const mb = (n: number) => +(n / 1024 / 1024).toFixed(1);
 const limits = [
-  [String(BETA_LIMITS.sites), 'sites per account'],
-  [
-    `${mb(DEFAULT_LIMITS.maxTotalBytes)} MB`,
-    `per site, ${DEFAULT_LIMITS.maxFiles} files of up to ${mb(DEFAULT_LIMITS.maxFileBytes)} MB`,
-  ],
-  [`${BETA_LIMITS.storageBytes / 1024 ** 3} GB`, 'per account, with version history'],
-  [String(BETA_LIMITS.formMessagesPerMonth), 'form messages a month'],
+  [String(now.sites), 'sites per account'],
+  [`${mb(now.siteBytes)} MB`, `per site, ${DEFAULT_LIMITS.maxFiles} files`],
+  [`${mb(now.pictureBytes)} MB`, `per picture, ${now.picturesPerSite} pictures per site`],
+  [`${+(now.storageBytes / 1024 ** 3).toFixed(1)} GB`, 'per account, with version history'],
+  [`${mb(now.uploadBytesPerDay)} MB`, 'of new uploads a day'],
+  [String(now.formMessagesPerMonth), 'form messages a month'],
 ];
 ---
 

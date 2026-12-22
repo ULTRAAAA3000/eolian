@@ -1,25 +1,12 @@
 import { CoreError } from './errors';
+import type { AccountLimits, createLimits } from './limits';
 import type { Runtime, SqlDatabase } from './ports';
 
 /**
  * Beta limits per account, usage accounting and the "I want Pro" list. There is no billing:
  * every account is on the free beta, and Pro is only a list of interested people.
- * Per-site limits (files, file size, live size) are DEFAULT_LIMITS in checks.
+ * The numbers live in limits.ts and can be changed in /admin/limits.
  */
-
-export interface AccountLimits {
-  sites: number;
-  /** All stored bytes of the account's sites: live files, version history and drafts. */
-  storageBytes: number;
-  /** Form messages accepted per calendar month (UTC), across all sites. */
-  formMessagesPerMonth: number;
-}
-
-export const BETA_LIMITS: AccountLimits = {
-  sites: 5,
-  storageBytes: 1024 * 1024 * 1024,
-  formMessagesPerMonth: 500,
-};
 
 export const PRO_WISHES = [
   { id: 'sites', label: 'More sites' },
@@ -55,15 +42,22 @@ export interface ProInterestRow extends ProInterest {
 }
 
 export const monthOf = (ms: number) => new Date(ms).toISOString().slice(0, 7);
+export const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const monthStart = (ms: number) => {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
 };
 
+const mb = (n: number) => Math.round(n / 1024 / 1024);
+
 export const siteLimitMessage = (max: number) =>
   `The free beta allows ${max} sites per account and this account already has that many. Delete a site you no longer need, or join the Pro list in your account.`;
 
-export function createPlans(db: SqlDatabase, rt: Runtime, limits: AccountLimits) {
+/** Total stored bytes of everything, kept for a minute: it is a full scan. */
+const totals = new WeakMap<SqlDatabase, { at: number; bytes: number }>();
+const TOTAL_TTL_MS = 60_000;
+
+export function createPlans(db: SqlDatabase, rt: Runtime, limits: ReturnType<typeof createLimits>) {
   const count = async (sql: string, ...params: unknown[]) =>
     Number(
       (
@@ -99,22 +93,66 @@ export function createPlans(db: SqlDatabase, rt: Runtime, limits: AccountLimits)
         accountId,
         monthStart(now),
       ),
-      limits,
+      limits: await limits.current(),
     };
   }
 
-  /** Refuses new content once the account is full. Unowned sites only have their per-site caps. */
-  async function assertStorageRoom(siteId: string, incoming: number): Promise<void> {
+  /** All bytes stored for all sites (for the fuse and the owner admin panel). */
+  async function platformBytes(maxAgeMs = 0): Promise<number> {
+    const hit = totals.get(db);
+    if (hit && rt.now() - hit.at < maxAgeMs) return hit.bytes;
+    const bytes = await count(`SELECT COALESCE(SUM(size), 0) AS n FROM blobs`);
+    totals.set(db, { at: rt.now(), bytes });
+    return bytes;
+  }
+
+  /**
+   * Refuses content that is new to the site once something is full. Call right before storing:
+   * the last step books the bytes against the day.
+   */
+  async function assertUploadRoom(siteId: string, incoming: number, max: AccountLimits) {
     if (incoming === 0) return;
     const site = await db
       .prepare(`SELECT account_id FROM sites WHERE id = ?`)
       .bind(siteId)
       .first<{ account_id: string | null }>();
-    if (!site?.account_id) return;
-    if ((await storedBytes(site.account_id)) + incoming > limits.storageBytes) {
+    const account = site?.account_id;
+    if (account) {
+      if ((await storedBytes(account)) + incoming > max.storageBytes) {
+        throw new CoreError(
+          'limit',
+          `This account has used its ${mb(max.storageBytes)} MB of beta storage (all sites, with version history). Delete a site you no longer need.`,
+        );
+      }
+    } else {
+      const stored = await count(
+        `SELECT COALESCE(SUM(size), 0) AS n FROM blobs WHERE site_id = ?`,
+        siteId,
+      );
+      if (stored + incoming > max.unclaimedSiteBytes) {
+        throw new CoreError(
+          'limit',
+          `A site without an owner can store ${mb(max.unclaimedSiteBytes)} MB, with version history. Claim the site to go on.`,
+        );
+      }
+    }
+    if ((await platformBytes(TOTAL_TTL_MS)) + incoming > max.platformStorageBytes) {
+      throw new CoreError('limit', 'Uploads are paused for now: Eolian storage is full.');
+    }
+    const booked =
+      incoming <= max.uploadBytesPerDay &&
+      (await db
+        .prepare(
+          `INSERT INTO usage_daily (owner, day, bytes) VALUES (?1, ?2, ?3)
+           ON CONFLICT (owner, day) DO UPDATE SET bytes = bytes + ?3 WHERE bytes + ?3 <= ?4
+           RETURNING bytes`,
+        )
+        .bind(account ?? siteId, dayOf(rt.now()), incoming, max.uploadBytesPerDay)
+        .first<{ bytes: number }>());
+    if (!booked) {
       throw new CoreError(
         'limit',
-        `This account has used its ${Math.round(limits.storageBytes / 1024 / 1024)} MB of beta storage (all sites, with version history). Delete a site you no longer need.`,
+        `The free beta takes ${mb(max.uploadBytesPerDay)} MB of new files a day. Try again tomorrow (UTC).`,
       );
     }
   }
@@ -132,20 +170,21 @@ export function createPlans(db: SqlDatabase, rt: Runtime, limits: AccountLimits)
       .first<{ account_id: string | null }>();
     if (!site?.account_id) return null;
     const month = monthOf(rt.now());
+    const { formMessagesPerMonth } = await limits.current();
     const row = await db
       .prepare(
         `INSERT INTO usage_monthly (account_id, month, forms) VALUES (?1, ?2, 1)
          ON CONFLICT (account_id, month) DO UPDATE SET forms = forms + 1 WHERE forms < ?3
          RETURNING forms`,
       )
-      .bind(site.account_id, month, limits.formMessagesPerMonth)
+      .bind(site.account_id, month, formMessagesPerMonth)
       .first<{ forms: number }>();
     if (!row) throw new CoreError('limit', 'This site cannot receive more messages this month.');
     return {
       accountId: site.account_id,
       month,
       used: row.forms,
-      limit: limits.formMessagesPerMonth,
+      limit: formMessagesPerMonth,
     };
   }
 
@@ -214,9 +253,9 @@ export function createPlans(db: SqlDatabase, rt: Runtime, limits: AccountLimits)
   }
 
   return {
-    limits,
     accountUsage,
-    assertStorageRoom,
+    platformBytes,
+    assertUploadRoom,
     countFormMessage,
     setProInterest,
     getProInterest,
