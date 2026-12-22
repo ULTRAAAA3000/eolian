@@ -1,5 +1,6 @@
 ---
 import Dash from '../../../layouts/Dash.astro';
+import ExtLogo from '../../../components/app/ExtLogo.astro';
 import ExtArt from '../../../components/app/ExtArt.astro';
 import Wind from '../../../components/app/Wind.astro';
 import Note from '../../../components/app/Note.astro';
@@ -57,6 +58,7 @@ const canInstall = !!rt.vault;
             <article class="catalog-card">
               <ExtArt id={e.id} name={e.name} />
               <div class="ext-body">
+                <ExtLogo id={e.id} name={e.name} size="lg" />
                 <div class="flex items-baseline justify-between gap-3">
                   <h2>{e.name}</h2>
                   {c && (
