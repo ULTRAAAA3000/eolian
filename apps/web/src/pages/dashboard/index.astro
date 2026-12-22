@@ -228,7 +228,7 @@ const about = featured
                 </p>
                 <svg width="104" height="34" viewBox="0 0 104 34" aria-hidden="true">
                   <polygon points={`0,34 ${sparkline(featured.daily, 104, 34)} 104,34`} />
-                  <polyline points={sparkline(featured.daily, 104, 34)} />
+                  <polyline pathLength="1" points={sparkline(featured.daily, 104, 34)} />
                 </svg>
               </div>
               <div class="flex gap-2">
