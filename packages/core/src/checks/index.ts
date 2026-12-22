@@ -1,4 +1,13 @@
-import { isCollectionPath, validateCollection } from '../collections';
+import {
+  isCollectionPath,
+  parseCollection,
+  refErrors,
+  validateCollection,
+  type CollectionDoc,
+} from '../collections';
+import { dynamicSite } from '../dynamic';
+import { isTemplatePath } from '../pages-config';
+import { parseTemplate, TemplateError } from '../template';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
 import { translationFindings } from './i18n';
@@ -200,6 +209,17 @@ export async function runChecks(
 ): Promise<Finding[]> {
   const out: Finding[] = [];
   const paths = new Set(files.map((f) => f.path));
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  // Pages built from collections: links to them are fine, and they are checked like any page.
+  const built = await dynamicSite({
+    siteName: 'Site',
+    paths: [...paths],
+    read: async (p) => {
+      const f = byPath.get(p);
+      return f ? decoder.decode(await f.bytes()) : '';
+    },
+  });
+  for (const p of built.pages.keys()) paths.add(p);
 
   // C-010 limits
   const total = files.reduce((n, f) => n + f.size, 0);
@@ -248,6 +268,55 @@ export async function runChecks(
       });
   }
 
+  // C-013 links between collections
+  const docs = new Map<string, CollectionDoc>();
+  for (const f of files.filter((x) => isCollectionPath(x.path))) {
+    const doc = parseCollection(decoder.decode(await f.bytes()));
+    if (doc) docs.set(f.path.slice('collections/'.length, -'.json'.length), doc);
+  }
+  for (const e of refErrors(docs).slice(0, 10)) {
+    out.push({
+      code: 'C-013',
+      level: 'block',
+      path: `collections/${e.name}.json`,
+      message: e.message,
+      fix: 'Fix the id or add the missing item.',
+    });
+  }
+
+  // C-012 templates and the pages made from them
+  const templateProblem = (message: string, path?: string) =>
+    out.push({
+      code: 'C-012',
+      level: 'block',
+      ...(path ? { path } : {}),
+      message,
+      fix: 'Fix the template or the collection settings.',
+    });
+  for (const p of built.problems) templateProblem(p);
+  for (const f of files.filter((x) => isTemplatePath(x.path))) {
+    try {
+      parseTemplate(decoder.decode(await f.bytes()));
+    } catch (e) {
+      if (!(e instanceof TemplateError)) throw e;
+      templateProblem(e.message, f.path);
+    }
+  }
+  if (!out.some((f) => f.code === 'C-012')) {
+    const seen = new Set<string>();
+    for (const page of built.pages.values()) {
+      if (!isHtml(page.path)) continue;
+      const found: Finding[] = [];
+      scanHtml(page.path, await page.render(), paths, found);
+      // The same template mistake on every post is one finding, not hundreds.
+      for (const f of found) {
+        const key = `${f.code}|${page.template}|${f.message}`;
+        if (!seen.has(key)) out.push(f);
+        seen.add(key);
+      }
+    }
+  }
+
   for (const f of files) {
     const ext = extensionOf(f.path);
     if (f.size > limits.maxFileBytes) {
@@ -294,6 +363,8 @@ export async function runChecks(
         break;
       }
     }
+    // Templates are checked through the pages they produce.
+    if (isTemplatePath(f.path)) continue;
     if (isHtml(f.path)) scanHtml(f.path, text, paths, out);
     else if (ext === 'css') scanCss(f.path, text, paths, out);
     if (

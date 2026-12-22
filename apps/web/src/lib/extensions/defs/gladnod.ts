@@ -6,6 +6,8 @@ import { forgetAllBanners } from '../gladnod/sites';
 export const gladnod: ExtensionDef = {
   id: 'gladnod',
   name: 'Gladnod',
+  category: 'Privacy',
+  accent: '#f5b700',
   tagline: 'A cookie banner for your site, set up in a click.',
   description:
     'Gladnod creates and manages the cookie banner for your site: look, regions, the cookies it finds, and where it appears. Eolian adds the banner script to your pages for you, so there is nothing to copy. Where the banner shows is up to you in Gladnod settings.',

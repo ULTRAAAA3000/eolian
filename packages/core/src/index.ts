@@ -60,7 +60,22 @@ export { validRedirectUri } from './oauth';
 export type { AccessInfo, Grant, OAuthClient, TokenSet } from './oauth';
 export { cleanFields, FORM_NAME } from './forms';
 export type { Submission } from './forms';
-export { validateCollection, COLLECTION_NAME } from './collections';
+export type { FormSettings } from './forms-spam';
+export {
+  validateCollection,
+  parseCollection,
+  listCollections,
+  readCollection,
+  readItems,
+  defineCollection,
+  upsertItems,
+  removeItems,
+  COLLECTION_NAME,
+} from './collections';
+export type { CollectionDoc, CollectionInfo, Item, FileApi } from './collections';
+export { FIELD_TYPES, type Field, type FieldType, type Schema } from './fields';
+export { isTemplatePath, type PagesConfig } from './pages-config';
+export { setupBlog, BLOG_SCHEMA } from './blog';
 export { languageName, languagesOf } from './i18n';
 export type { LanguageStatus, TranslationStatus } from './i18n';
 export { readTar, writeTar } from './archive';
@@ -92,6 +107,14 @@ export {
   parseHtml,
 } from './geo';
 export * from './touch';
+export {
+  purgeAnalytics,
+  pagePath,
+  dayOf,
+  ANALYTICS_KEEP_DAYS,
+  type AnalyticsReport,
+  type PageView,
+} from './analytics';
 export {
   applyRegionEdits,
   markRegions,

@@ -638,6 +638,61 @@ body:has(> .app) {
   background: #d6453a;
 }
 
+/* Extension catalog: install cards. */
+.app .ext-logo.xl {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgb(15 23 41 / 0.18);
+}
+.app .install-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app .install-banner {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 7rem;
+  padding: 1.25rem;
+  background:
+    radial-gradient(
+      circle at 85% 0%,
+      color-mix(in srgb, var(--accent) 38%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--accent) 14%, var(--color-paper-deep)),
+      var(--color-paper-deep)
+    );
+  border-bottom: 1px solid var(--color-rule);
+}
+.app .install-banner .ext-logo {
+  margin-bottom: -2.25rem;
+  background: var(--color-card);
+}
+.app .install-cat {
+  background: color-mix(in srgb, var(--color-card) 85%, transparent);
+  align-self: flex-start;
+}
+.app .install-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 3rem 1.25rem 1.25rem;
+}
+.app .install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: auto;
+  padding-top: 1.5rem;
+}
+
 /* Screens: the real site, scaled to fit. */
 .app .screen {
   position: relative;
@@ -946,6 +1001,73 @@ body:has(> .app) {
     height: 62vh;
     height: 62dvh;
   }
+}
+
+/* Visitors panel */
+.app .visitors .stats {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.app .visitors .stats > div {
+  padding: 0.75rem;
+}
+.app .visitors dt,
+.app .visitors .delta {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.app .visitors .figure {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.app .visitors .chart {
+  margin-inline: 0;
+  padding: 0.875rem;
+}
+.app .visitors figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.app .visitors .readout,
+.app .visitors .axis {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.app .visitors .bars {
+  display: flex;
+  height: 7rem;
+  margin-top: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+}
+.app .visitors .bar {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-end;
+  padding: 0;
+}
+.app .visitors .bar span {
+  width: 100%;
+  max-width: 24px;
+  margin-inline: auto;
+  border-radius: 4px 4px 0 0;
+  background: #0a7cc4;
+}
+:root[data-theme='dark'] .app .visitors .bar span {
+  background: #2f9fe6;
+}
+.app .visitors .bar:hover span,
+.app .visitors .bar:focus-visible span {
+  background: var(--color-link);
+}
+.app .visitors .axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.375rem;
 }
 
 /* Editing on the page. */

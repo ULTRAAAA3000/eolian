@@ -1,4 +1,5 @@
 import { languageName, variantsOf, type Languages } from '../i18n';
+import { isTemplatePath } from '../pages-config';
 import type { SiteInfo } from './info';
 
 /** Crawlers that build AI search results or fetch a page because a person asked an assistant. */
@@ -53,7 +54,7 @@ export function robotsTxt(info: SiteInfo, baseUrl: string): string {
 export function pagePaths(paths: string[]): string[] {
   const depth = (p: string) => p.split('/').length;
   return paths
-    .filter((p) => /\.html?$/i.test(p) && !/(^|\/)404\.html?$/i.test(p))
+    .filter((p) => /\.html?$/i.test(p) && !/(^|\/)404\.html?$/i.test(p) && !isTemplatePath(p))
     .sort(
       (a, b) =>
         Number(b === 'index.html') - Number(a === 'index.html') ||
