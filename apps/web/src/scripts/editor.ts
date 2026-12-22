@@ -1,4 +1,4 @@
-export {};
+import { shrink } from './shrink';
 
 /** The editor around the page: collects what was changed in the frame and saves it to the draft. */
 interface Region {
@@ -13,6 +13,7 @@ interface Change {
   href?: string;
   alt?: string;
   file?: File;
+  pick?: string;
 }
 
 const root = document.querySelector<HTMLElement>('[data-editor]')!;
@@ -66,16 +67,35 @@ pictureAlt.addEventListener('input', () => {
 picture.querySelector('[data-picture-close]')!.addEventListener('click', () => {
   picture.classList.add('hidden');
 });
-pictureFile.addEventListener('change', () => {
-  const file = pictureFile.files?.[0];
+pictureFile.addEventListener('change', async () => {
+  let file = pictureFile.files?.[0];
   if (!file) return;
   const id = selected;
-  change(id).file = file;
+  file = await shrink(file);
+  const c = change(id);
+  c.file = file;
+  delete c.pick;
+  show(id, file);
+  pictureFile.value = '';
+});
+
+/** The frame cannot fetch from here, so it gets the picture itself. */
+function show(id: number, file: Blob) {
   const reader = new FileReader();
   reader.onload = () =>
     frame.contentWindow!.postMessage({ type: 'picture', id, url: reader.result }, '*');
   reader.readAsDataURL(file);
-  pictureFile.value = '';
+}
+
+picture.addEventListener('click', async (e) => {
+  const button = (e.target as HTMLElement).closest<HTMLElement>('[data-pick]');
+  if (!button) return;
+  const id = selected;
+  const c = change(id);
+  c.pick = button.dataset.pick;
+  delete c.file;
+  const res = await fetch(button.querySelector('img')!.getAttribute('src')!);
+  if (res.ok) show(id, await res.blob());
 });
 
 async function save(): Promise<boolean> {

@@ -81,3 +81,5 @@ export {
   isPagePath,
 } from './pages';
 export type { PageInfo, Region, RegionEdit } from './pages';
+export { isImagePath } from './media';
+export type { ImageInfo, SiteInfo } from './media';

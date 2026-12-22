@@ -1,3 +1,4 @@
+import { PNG } from './fixtures';
 import { describe, expect, it } from 'vitest';
 import { slugify } from '../src/core';
 import type { CoreError } from '../src';
@@ -15,7 +16,7 @@ async function siteWithHome() {
     },
     { path: 'about.html', content: enc(PAGE('About')) },
     { path: 'style.css', content: enc('body{background:url(bg.png)}') },
-    { path: 'bg.png', content: new Uint8Array([1, 2, 3]) },
+    { path: 'bg.png', content: PNG },
     { path: 'site.json', content: enc('{"name":"Blue Door"}') },
   ]);
   return { ...s, site };
