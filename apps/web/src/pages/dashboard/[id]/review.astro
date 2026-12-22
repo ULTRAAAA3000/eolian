@@ -1,6 +1,6 @@
 ---
 import Dash from '../../../layouts/Dash.astro';
-import { CoreError } from '@eolian/core';
+import { CoreError, isPagePath, isTemplatePath } from '@eolian/core';
 import { getCms } from '../../../lib/cms/runtime';
 import { liveUrl, previewUrl } from '../../../lib/cms/urls';
 import { isSameOrigin } from '../../../lib/auth/cookies';
@@ -77,7 +77,7 @@ const findings = draft.exists ? await core.checkDraft(site.id) : [];
 const blockers = findings.filter((f) => f.level === 'block');
 
 // Pages that can be looked at: the changed ones first, the home page always.
-const isPage = (p: string) => /\.html?$/i.test(p);
+const isPage = (p: string) => isPagePath(p) && !isTemplatePath(p);
 const changedPages = draft.changes.filter((c) => isPage(c.path));
 const pages = [...new Set([...changedPages.map((c) => c.path), 'index.html'])].slice(0, 12);
 const page = pages.includes(q.get('page') ?? '') ? q.get('page')! : pages[0]!;
