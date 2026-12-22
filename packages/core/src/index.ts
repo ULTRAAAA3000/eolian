@@ -1,4 +1,4 @@
-export { createCore, type Core } from './core';
+export { createCore, IMPORT_PREFIX, type Core } from './core';
 export { BETA_LIMITS, PRO_WISHES } from './plans';
 export type { AccountLimits, AccountUsage, ProInterest, ProInterestRow } from './plans';
 export { CoreError, type CoreErrorCode } from './errors';
@@ -105,6 +105,9 @@ export type {
 export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';
 export type { ExtensionConnectionInfo } from './extensions';
 export type { HeadScript } from './head-scripts';
+export { readZip, isZip, inflate, type ArchiveEntry } from './zip';
+export { prepareSite, readArchive, NeedsBuildError, MAX_UPLOAD_BYTES } from './import';
+export type { NeedsBuild, PreparedSite, PrepareOptions } from './import';
 export { needsApproval, isPreviewLabel } from './approvals';
 export {
   AI_SEARCH_AGENTS,
