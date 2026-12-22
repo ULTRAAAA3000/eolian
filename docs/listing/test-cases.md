@@ -20,7 +20,9 @@ site's contact form, so the inbox is not empty.
 2. The account holds a sample site "Mila Bakery" with three published versions and a form message.
 3. Publishing and restoring on this account need the owner's approval, by design. Claude returns a
    review link; open it while signed in with the same test account and press Publish.
-4. The same can be checked in the dashboard: https://dash.eolian.app
+4. Restoring a version from the agent is refused while approval is on. To run it, open the site in
+   the dashboard (https://dash.eolian.app) and switch its publishing setting so the agent may publish
+   without asking, then repeat the prompt.
 
 ## Test cases
 
@@ -29,7 +31,7 @@ site's contact form, so the inbox is not empty.
 | 1   | Show me my sites' files and the version history of Mila Bakery.                | files_list, history                                         | The file list and three versions.                                                                      |
 | 2   | Change the Sunday hours on Mila Bakery to "Closed" and publish.                | file_read, draft_write, draft_check, draft_preview, publish | A review link. After Publish on that page, publish_status reports it and the live page shows "Closed". |
 | 3   | Add a flat white for 85 CZK to the menu.                                       | collection_get, collection_upsert, publish                  | The item is in the draft and published after approval.                                                 |
-| 4   | Restore the previous version of the site.                                      | history, rollback                                           | The agent cannot change the live site on its own: it asks for approval.                                |
+| 4   | Restore the previous version of the site.                                      | history, rollback                                           | Refused by design: only the owner restores a version, in the dashboard under Versions.                 |
 | 5   | Has anyone written through the contact form, and how many visitors were there? | forms_inbox, analytics_report                               | The form message and the visit counts.                                                                 |
 | 6   | Create a new site "Blue Door Cafe" with one page and publish it.               | site_create, draft_write, draft_check, publish              | A new site in the account; a review link.                                                              |
 | 7   | Is anything wrong with the domain wikipedia.org? Give me a fix plan.           | doctor_check, doctor_fix_plan                               | A score, findings and steps.                                                                           |
