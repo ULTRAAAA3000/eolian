@@ -6,7 +6,7 @@ interface Props {
   size?: 'md' | 'lg' | 'xl';
 }
 const { id, name, size = 'md' } = Astro.props;
-const marks = ['vane', 'gladnod'];
+const marks = ['vane', 'gladnod', 'touch'];
 ---
 
 <span class:list={['ext-logo', size === 'lg' && 'lg', size === 'xl' && 'xl']} aria-hidden="true">

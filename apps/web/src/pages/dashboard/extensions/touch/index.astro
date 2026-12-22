@@ -1,0 +1,88 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { touch } from '../../../../lib/extensions/defs/touch';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect(signInPath(touch.home!));
+const sites = await rt.core.listSitesForAccount(account.id);
+const steps = [
+  'Pick a site below. Its page opens with Design switched on.',
+  'Click or tap anything, then drag the handles or use the bar.',
+  'Press Publish when you like it.',
+];
+---
+
+<Dash
+  title={touch.name}
+  eyebrow={account.email}
+  heading={touch.name}
+  intro={touch.tagline}
+  signedIn
+  tab="extensions"
+>
+  <span slot="hero" class="chip ok">
+    <span class="dot" aria-hidden="true" />
+    Included
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions" class="linkbtn inline-block">
+      ← All extensions
+    </a>
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0 space-y-6">
+        <section class="card p-5 md:p-6">
+          <h2 class="display">Start designing</h2>
+          {sites.length === 0 ? (
+            <p class="mt-3 text-ink-soft">
+              You have no sites yet.{' '}
+              <a href="/dashboard" class="underline underline-offset-4">
+                Add your first site
+              </a>
+              , then come back.
+            </p>
+          ) : (
+            <ul class="mt-3 divide-y divide-rule">
+              {sites.map((s) => (
+                <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span class="min-w-0 truncate font-semibold">{s.name}</span>
+                  <a href={`/dashboard/${s.id}/editor?design=1`} class="btn btn-blue">
+                    Design <span class="arrow">→</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section class="card p-5 md:p-6">
+          <h2 class="display">About</h2>
+          <p class="mt-3 max-w-[64ch] text-ink-soft">{touch.description}</p>
+          <ul class="mt-4 flex flex-wrap gap-1.5">
+            {touch.features.map((f) => (
+              <li class="chip">{f}</li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      <aside class="min-w-0">
+        <section class="card p-5">
+          <h2 class="display">How it works</h2>
+          <ol class="mt-3 space-y-2 text-sm text-ink-soft">
+            {steps.map((text, i) => (
+              <li class="flex items-start gap-2.5">
+                <span class="step av !h-5 !w-5 shrink-0 !text-[0.6875rem]">{i + 1}</span>
+                {text}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </section>
+</Dash>
