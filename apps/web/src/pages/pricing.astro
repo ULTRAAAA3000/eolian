@@ -3,6 +3,9 @@ import Page from '../layouts/Page.astro';
 import Cta from '../components/Cta.astro';
 import ProPlan from '../components/ProPlan.astro';
 
+// Rendered on request: the beta limits shown here can be changed in /admin/limits.
+export const prerender = false;
+
 const tiers = [
   {
     name: 'Site Doctor',

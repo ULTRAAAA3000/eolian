@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { MemoryBlobStore } from '../src/adapters';
 import { DEFAULT_LIMITS } from '../src/checks';
 import { createCore } from '../src/core';
-import { BETA_LIMITS, type AccountLimits } from '../src/plans';
+import type { AccountLimits } from '../src/limits';
 import { applyMigrations } from '../src/schema';
 import type { SqlDatabase, SqlStatement } from '../src/ports';
 import type { ToolContext } from '../src/tools';
@@ -52,7 +52,7 @@ export async function setup(accountLimits: Partial<AccountLimits> = {}) {
       },
     },
     DEFAULT_LIMITS,
-    { ...BETA_LIMITS, ...accountLimits },
+    accountLimits,
   );
   return { db, blobs, core };
 }

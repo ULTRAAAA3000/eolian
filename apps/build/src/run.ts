@@ -38,6 +38,7 @@ export async function runBuild(job: BuildJob, deps: RunDeps): Promise<void> {
     // The result is an upload like any other: same file rules, checks and owner approval.
     const prepared = await prepareSite(await readArchive(new Uint8Array(await res.arrayBuffer())), {
       stripExternalScripts: job.stripExternalScripts,
+      limits: await deps.core.siteLimits(),
     });
     const { commit } = await deps.core.importSite(job.siteId, prepared, {
       message: job.message,

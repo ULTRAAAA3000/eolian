@@ -375,6 +375,9 @@ export async function purgeAuthData(deps: { db: SqlDatabase; runtime?: Runtime }
       .prepare(`DELETE FROM auth_tokens WHERE expires_at < ?1 OR used_at IS NOT NULL`)
       .bind(now - 24 * 3600_000),
     deps.db.prepare(`DELETE FROM auth_attempts WHERE at < ?1`).bind(now - 24 * 3600_000),
+    deps.db
+      .prepare(`DELETE FROM usage_daily WHERE day < ?1`)
+      .bind(new Date(now - 48 * 3600_000).toISOString().slice(0, 10)),
     deps.db.prepare(`DELETE FROM sessions WHERE expires_at < ?1`).bind(now),
     deps.db
       .prepare(`DELETE FROM abuse_reports WHERE status != 'open' AND resolved_at < ?1`)
