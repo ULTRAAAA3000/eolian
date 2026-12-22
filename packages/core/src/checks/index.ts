@@ -101,6 +101,8 @@ function decodeURIComponentSafe(s: string): string {
 /** A site path is served for these request paths (mirrors serve.ts candidate rules). */
 function refExists(target: string, paths: Set<string>): boolean {
   if (target === '') return paths.has('index.html');
+  // Sign-in pages of a closed part are made by the platform (circle).
+  if (target === '_circle' || target.startsWith('_circle/')) return true;
   return paths.has(target) || paths.has(`${target}.html`) || paths.has(`${target}/index.html`);
 }
 

@@ -68,10 +68,17 @@ interface Files {
 const titleOf = (item: Item): string =>
   String(typeof item.title === 'string' && item.title.trim() ? item.title : item.id).slice(0, 200);
 
-export function createSocial(db: SqlDatabase, rt: Runtime, files: Files) {
+export function createSocial(
+  db: SqlDatabase,
+  rt: Runtime,
+  files: Files,
+  /** Addresses of the closed part: they are never announced. */
+  closedOf: (siteId: string) => Promise<(path: string) => boolean> = async () => () => false,
+) {
   /** Posts visitors can read right now: items of collections that have pages and a feed. */
   async function livePosts(siteId: string): Promise<NewPost[]> {
     const out: NewPost[] = [];
+    const closed = await closedOf(siteId);
     const entries = (await files.listFiles(siteId, 'live'))
       .filter((f) => isCollectionPath(f.path))
       .sort((a, b) => a.path.localeCompare(b.path));
@@ -80,9 +87,10 @@ export function createSocial(db: SqlDatabase, rt: Runtime, files: Files) {
         new TextDecoder().decode(await files.readFile(siteId, f.path, 'live')),
       );
       const pages = doc?.pages as PagesConfig | undefined;
-      if (!doc || !pages?.feed) continue;
+      if (!doc || !pages?.feed || closed(f.path)) continue;
       const collection = f.path.slice('collections/'.length, -'.json'.length);
       for (const item of publicItems(doc.items)) {
+        if (closed(`${pages.path}/${item.id}.html`)) continue;
         out.push({ collection, item, path: `${pages.path}/${item.id}` });
       }
     }
