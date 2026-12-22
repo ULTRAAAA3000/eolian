@@ -1,0 +1,592 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import {
+  addDays,
+  CoreError,
+  describeSlotConfig,
+  formatWhen,
+  hoursText,
+  localDate,
+  localTime,
+  SLOT_LIMITS,
+  WEEKDAYS,
+} from '@eolian/core';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { isInstalled } from '../../../../lib/extensions/builtin';
+import { getSlotDeps } from '../../../../lib/slot/runtime';
+import { bookUrl } from '../../../../lib/slot/notify';
+import {
+  addBlock,
+  cancelByOwner,
+  configFromForm,
+  fromLocalInput,
+  STARTER,
+  switchBooking,
+} from '../../../../lib/slot/owner';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+const deps = await getSlotDeps();
+if (!rt || !deps) return new Response('Not found', { status: 404 });
+const core = rt.core;
+const here = `/dashboard/extensions/slot/${Astro.params.site}`;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath(here));
+if (!(await isInstalled(core, account.id, 'slot')))
+  return Astro.redirect('/dashboard/extensions/slot');
+const site = await core.siteOfAccount(account.id, Astro.params.site ?? '');
+if (!site) return Astro.redirect('/dashboard/extensions/slot');
+
+let problem: string | null = null;
+/** What the person typed, so that a refused save loses nothing. */
+let typed: FormData | null = null;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const field = (k: string) => String(form.get(k) ?? '');
+  const done = (what: string) => Astro.redirect(`${here}?done=${what}`, 303);
+  try {
+    const current = await core.getSlot(site.id);
+    if (action === 'save') {
+      typed = form;
+      await core.saveSlotConfig(site.id, configFromForm(form));
+      return done('saved');
+    }
+    if (action === 'on' || action === 'off') {
+      await switchBooking(core, rt.origin, site, action === 'on');
+      return done(action);
+    }
+    if (action === 'accept' || action === 'discard') {
+      await core.resolveSlotProposal(site.id, action === 'accept');
+      return done(action === 'accept' ? 'saved' : 'discarded');
+    }
+    if (action === 'add-block') {
+      await addBlock(core, rt.origin, site, field('page'));
+      return done('block');
+    }
+    if (action === 'cancel' && current) {
+      const r = await cancelByOwner(deps, site, current.config, field('id'));
+      return done(
+        r === 'told' ? 'cancelled-told' : r === 'not told' ? 'cancelled-silent' : 'cancelled',
+      );
+    }
+    if (action === 'erase') {
+      await core.deleteBooking(site.id, field('id'));
+      return done('erased');
+    }
+    if (action === 'close' && current) {
+      const zone = current.config.timezone;
+      await core.addTimeOff(site.id, {
+        staffId: field('staff'),
+        start: fromLocalInput(field('from'), zone),
+        end: fromLocalInput(field('to'), zone),
+        note: field('note'),
+      });
+      return done('closed');
+    }
+    if (action === 'reopen') {
+      await core.removeTimeOff(site.id, field('id'));
+      return done('reopened');
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const state = await core.getSlot(site.id);
+const config = state?.config ?? STARTER;
+const zone = config.timezone;
+const bookings = state ? await core.listBookings(site.id, { limit: 200 }) : [];
+const timeOff = state ? await core.listTimeOff(site.id) : [];
+const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
+const pages = draftFiles
+  .filter((p) => /\.html?$/i.test(p) && !p.startsWith('_') && p !== '404.html')
+  .sort((a, b) => Number(b === 'index.html') - Number(a === 'index.html') || a.localeCompare(b));
+const decoder = new TextDecoder();
+let onPage: string | null = null;
+for (const p of pages.slice(0, 40)) {
+  if (decoder.decode(await core.readFile(site.id, p, 'draft')).includes('data-eolian-booking')) {
+    onPage = p;
+    break;
+  }
+}
+const changes = (await core.draftStatus(site.id)).changes.length;
+
+const today = localDate(Date.now(), zone);
+const byDay = new Map<string, typeof bookings>();
+for (const b of bookings) {
+  const day = localDate(b.start, zone);
+  byDay.set(day, [...(byDay.get(day) ?? []), b]);
+}
+const dayName = (date: string) =>
+  date === today
+    ? 'Today'
+    : date === addDays(today, 1)
+      ? 'Tomorrow'
+      : new Intl.DateTimeFormat('en-GB', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          timeZone: 'UTC',
+        }).format(new Date(`${date}T00:00:00Z`));
+
+const NOTICES: Record<string, string> = {
+  saved: 'Saved.',
+  discarded: 'The change was discarded.',
+  on: 'Booking is on.',
+  off: 'Booking is off. Existing bookings stay.',
+  block: 'The block was added as a draft. Publish to show it.',
+  cancelled: 'Cancelled.',
+  'cancelled-told': 'Cancelled. The visitor was told by email.',
+  'cancelled-silent':
+    'Cancelled, but the email could not be sent. Please tell the visitor yourself.',
+  erased: 'The booking and the visitor’s details were deleted.',
+  closed: 'Closed. Existing bookings in that time stay until you cancel them.',
+  reopened: 'Open again.',
+};
+const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''] ?? null;
+
+const val = (name: string, fallback: string | number) =>
+  typed ? String(typed.get(name) ?? '') : String(fallback);
+const zones = Intl.supportedValuesOf('timeZone');
+if (!zones.includes(zone)) zones.unshift(zone);
+const rowCount = (kind: 'service' | 'staff', saved: number, spare: number, max: number) => {
+  let n = saved + spare;
+  if (typed) {
+    for (let i = 0; i < max; i++) if (typed.get(`${kind}-${i}-name`)) n = Math.max(n, i + 2);
+  }
+  return Math.min(max, Math.max(n, kind === 'service' ? 3 : 1));
+};
+const serviceRows = rowCount('service', config.services.length, 2, SLOT_LIMITS.services);
+const staffRows = rowCount('staff', config.staff.length, 1, SLOT_LIMITS.staff);
+const DAY_LABEL = {
+  mon: 'Monday',
+  tue: 'Tuesday',
+  wed: 'Wednesday',
+  thu: 'Thursday',
+  fri: 'Friday',
+  sat: 'Saturday',
+  sun: 'Sunday',
+} as const;
+---
+
+<Dash
+  title={`Bookings · ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  intro="Online booking"
+  signedIn
+  tab="slot"
+  ext={{ id: 'slot', name: 'Eolian Slot' }}
+>
+  <span slot="hero" class:list={['chip', state?.enabled && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {state?.enabled ? 'Booking is on' : 'Booking is off'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <div class="flex flex-wrap gap-4">
+      <a href="/dashboard/extensions/slot" class="linkbtn">
+        ← All sites
+      </a>
+      <a href={`/dashboard/${site.id}`} class="linkbtn">
+        Open the site
+      </a>
+    </div>
+    {notice && <Note tone="ok">{notice}</Note>}
+    {problem && <Note tone="warn">{problem}</Note>}
+    {!deps.mailEnabled && (
+      <Note tone="warn">
+        Email is not set up on this server, so visitors cannot confirm bookings yet.
+      </Note>
+    )}
+
+    {state?.proposed && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Your agent proposes a change</h2>
+        <pre class="mt-3 whitespace-pre-wrap font-sans text-sm text-ink-soft">{describeSlotConfig(state.proposed)}</pre>
+        <form method="post" class="mt-4 flex flex-wrap gap-3">
+          <button type="submit" name="action" value="accept" class="btn btn-solid">
+            Apply
+          </button>
+          <button type="submit" name="action" value="discard" class="btn">
+            Discard
+          </button>
+        </form>
+      </section>
+    )}
+
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0 space-y-6">
+        {state && (
+          <section aria-label="Bookings" class="space-y-4">
+            {byDay.size === 0 && (
+              <div class="empty">
+                <h3>No bookings yet</h3>
+                <p>
+                  {state.enabled
+                    ? 'They show up here as soon as a visitor confirms one.'
+                    : 'Switch booking on to start taking them.'}
+                </p>
+              </div>
+            )}
+            {[...byDay].map(([date, list]) => (
+              <section class="card p-5">
+                <h2 class="display">{dayName(date)}</h2>
+                <ul class="mt-2 divide-y divide-rule">
+                  {list.map((b) => (
+                    <li class="slot-visit">
+                      <span class="slot-time">
+                        {localTime(b.start, zone)}
+                        <small>{localTime(b.end, zone)}</small>
+                      </span>
+                      <span class="min-w-0 break-words">
+                        <strong>{b.name}</strong>
+                        {b.status === 'pending' && <span class="chip ml-2">Waiting for email</span>}
+                        <span class="block text-sm text-ink-soft">
+                          {b.serviceName} · {b.staffName}
+                        </span>
+                        <span class="block text-sm text-ink-soft">
+                          <a href={`mailto:${b.email}`} class="underline underline-offset-4">
+                            {b.email}
+                          </a>
+                          {b.phone ? ` · ${b.phone}` : ''}
+                        </span>
+                        {b.note && <span class="block text-sm">“{b.note}”</span>}
+                      </span>
+                      <form method="post" class="slot-actions">
+                        <input type="hidden" name="id" value={b.id} />
+                        <button type="submit" name="action" value="cancel" class="linkbtn">
+                          Cancel
+                        </button>
+                        <button type="submit" name="action" value="erase" class="linkbtn text-bad">
+                          Delete data
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </section>
+        )}
+
+        <section class="card p-5 md:p-6">
+          <h2 class="display">{state ? 'Services and hours' : 'Set up booking'}</h2>
+          <p class="mt-2 text-sm text-ink-soft">
+            Fill it in here, or tell your agent: “two barbers, haircut 45 minutes, closed on
+            Sunday”.
+          </p>
+          <form method="post" class="mt-4 space-y-6">
+            <input type="hidden" name="action" value="save" />
+            <label class="block max-w-[22rem]">
+              <span class="field-label">Time zone</span>
+              <select name="timezone" class="mt-1.5">
+                {zones.map((z) => (
+                  <option value={z} selected={z === val('timezone', zone)}>
+                    {z.replace(/_/g, ' ')}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <fieldset>
+              <legend class="field-label">Services (clear a name to remove it)</legend>
+              {Array.from({ length: serviceRows }, (_, i) => {
+                const s = config.services[i];
+                return (
+                  <div class="slot-row">
+                    <input
+                      type="hidden"
+                      name={`service-${i}-id`}
+                      value={val(`service-${i}-id`, s?.id ?? '')}
+                    />
+                    <input
+                      name={`service-${i}-name`}
+                      maxlength="60"
+                      placeholder={i === 0 ? 'Haircut' : 'Service'}
+                      aria-label="Service"
+                      value={val(`service-${i}-name`, s?.name ?? '')}
+                    />
+                    <input
+                      name={`service-${i}-minutes`}
+                      type="number"
+                      min="5"
+                      max="480"
+                      step="5"
+                      placeholder="30 min"
+                      aria-label="Minutes"
+                      value={val(`service-${i}-minutes`, s?.minutes ?? '')}
+                    />
+                    <input
+                      name={`service-${i}-price`}
+                      maxlength="30"
+                      placeholder="Price (optional)"
+                      aria-label="Price"
+                      value={val(`service-${i}-price`, s?.price ?? '')}
+                    />
+                  </div>
+                );
+              })}
+            </fieldset>
+
+            <fieldset>
+              <legend class="field-label">Who takes bookings</legend>
+              {Array.from({ length: staffRows }, (_, i) => {
+                const p = config.staff[i];
+                return (
+                  <details class="slot-person" open={i === 0}>
+                    <summary>{val(`staff-${i}-name`, p?.name ?? '') || 'Add a person'}</summary>
+                    <input
+                      type="hidden"
+                      name={`staff-${i}-id`}
+                      value={val(`staff-${i}-id`, p?.id ?? '')}
+                    />
+                    <input
+                      class="mt-3"
+                      name={`staff-${i}-name`}
+                      maxlength="60"
+                      placeholder="Name"
+                      aria-label="Name"
+                      value={val(`staff-${i}-name`, p?.name ?? '')}
+                    />
+                    <p class="mt-3 text-sm text-ink-soft">
+                      Hours like 09:00-13:00, 14:00-18:00. Empty is a day off.
+                    </p>
+                    {WEEKDAYS.map((d) => (
+                      <label class="slot-day">
+                        <span>{DAY_LABEL[d]}</span>
+                        <input
+                          name={`staff-${i}-${d}`}
+                          inputmode="text"
+                          value={val(
+                            `staff-${i}-${d}`,
+                            hoursText(p?.hours[d]) ||
+                              (!state && i === 0 && d !== 'sat' && d !== 'sun'
+                                ? '09:00-17:00'
+                                : ''),
+                          )}
+                        />
+                      </label>
+                    ))}
+                    {config.services.length > 1 && (
+                      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                        <span class="text-ink-soft">Only does (none ticked = everything):</span>
+                        {config.services.map((s) => (
+                          <label class="flex items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              name={`staff-${i}-does`}
+                              value={s.id}
+                              checked={
+                                typed
+                                  ? typed.getAll(`staff-${i}-does`).includes(s.id)
+                                  : p?.services.includes(s.id)
+                              }
+                            />
+                            {s.name}
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </details>
+                );
+              })}
+            </fieldset>
+
+            <details class="slot-person">
+              <summary>Rules</summary>
+              <div class="slot-rules">
+                <label>
+                  <span class="field-label">Start times every (min)</span>
+                  <input
+                    name="step"
+                    type="number"
+                    min="5"
+                    max="120"
+                    value={val('step', config.step)}
+                  />
+                </label>
+                <label>
+                  <span class="field-label">Break after a visit (min)</span>
+                  <input
+                    name="buffer"
+                    type="number"
+                    min="0"
+                    max="120"
+                    value={val('buffer', config.buffer)}
+                  />
+                </label>
+                <label>
+                  <span class="field-label">Minimum notice (hours)</span>
+                  <input
+                    name="noticeHours"
+                    type="number"
+                    min="0"
+                    max="336"
+                    step="0.5"
+                    value={val('noticeHours', config.notice / 60)}
+                  />
+                </label>
+                <label>
+                  <span class="field-label">Days ahead</span>
+                  <input
+                    name="horizon"
+                    type="number"
+                    min="1"
+                    max="180"
+                    value={val('horizon', config.horizon)}
+                  />
+                </label>
+                <label>
+                  <span class="field-label">Changes allowed until (hours before)</span>
+                  <input
+                    name="cancelHours"
+                    type="number"
+                    min="0"
+                    max="168"
+                    value={val('cancelHours', config.cancelHours)}
+                  />
+                </label>
+              </div>
+            </details>
+            <button type="submit" class="btn btn-solid">
+              Save
+            </button>
+          </form>
+        </section>
+      </div>
+
+      <aside class="min-w-0 space-y-6">
+        {state && (
+          <section class="card p-5">
+            <h2 class="display">On your site</h2>
+            <form method="post" class="mt-3">
+              {state.enabled ? (
+                <button type="submit" name="action" value="off" class="btn">
+                  Switch booking off
+                </button>
+              ) : (
+                <button type="submit" name="action" value="on" class="btn btn-solid">
+                  Switch booking on
+                </button>
+              )}
+            </form>
+            {state.enabled && (
+              <p class="sub mt-3 break-all">
+                Booking link to share:{' '}
+                <a href={bookUrl(deps, site.slug)} class="underline underline-offset-4">
+                  {bookUrl(deps, site.slug)}
+                </a>
+              </p>
+            )}
+            <div class="mt-4 border-t border-rule pt-4">
+              {onPage ? (
+                <p class="text-sm text-ink-soft">
+                  The block is on {onPage}.{' '}
+                  <a
+                    href={`/dashboard/${site.id}/editor?path=${encodeURIComponent(onPage)}`}
+                    class="underline underline-offset-4"
+                  >
+                    Edit the page
+                  </a>
+                </p>
+              ) : pages.length ? (
+                <form method="post">
+                  <input type="hidden" name="action" value="add-block" />
+                  <label class="block">
+                    <span class="field-label">Add the booking block to</span>
+                    <select name="page" class="mt-1.5">
+                      {pages.map((p) => (
+                        <option value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="submit" class="btn mt-3">
+                    Add block
+                  </button>
+                </form>
+              ) : (
+                <p class="text-sm text-ink-soft">The site has no pages yet.</p>
+              )}
+              {changes > 0 && (
+                <a href={`/dashboard/${site.id}/review`} class="btn btn-blue mt-3">
+                  Review and publish <span class="arrow">→</span>
+                </a>
+              )}
+            </div>
+          </section>
+        )}
+        {state && (
+          <section class="card p-5">
+            <h2 class="display">Close a time</h2>
+            {timeOff.length > 0 && (
+              <ul class="mt-2 divide-y divide-rule text-sm">
+                {timeOff.map((o) => (
+                  <li class="py-2">
+                    <span class="block">
+                      {formatWhen(o.start, zone)} to {formatWhen(o.end, zone)}
+                    </span>
+                    <span class="text-ink-soft">
+                      {o.staffId
+                        ? (config.staff.find((p) => p.id === o.staffId)?.name ?? 'Removed person')
+                        : 'Everyone'}
+                      {o.note ? ` · ${o.note}` : ''}
+                    </span>
+                    <form method="post" class="inline">
+                      <input type="hidden" name="id" value={o.id} />
+                      <button type="submit" name="action" value="reopen" class="linkbtn ml-2">
+                        Open again
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form method="post" class="mt-3 space-y-3">
+              <input type="hidden" name="action" value="close" />
+              <label class="block">
+                <span class="field-label">From</span>
+                <input class="mt-1.5" type="datetime-local" name="from" required />
+              </label>
+              <label class="block">
+                <span class="field-label">To</span>
+                <input class="mt-1.5" type="datetime-local" name="to" required />
+              </label>
+              <label class="block">
+                <span class="field-label">Who</span>
+                <select name="staff" class="mt-1.5">
+                  <option value="">Everyone</option>
+                  {config.staff.map((p) => (
+                    <option value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label class="block">
+                <span class="field-label">Note for yourself</span>
+                <input class="mt-1.5" name="note" maxlength="100" />
+              </label>
+              <button type="submit" class="btn">
+                Close
+              </button>
+            </form>
+          </section>
+        )}
+        <section class="card p-5 text-sm text-ink-soft">
+          <h2 class="display">Visitors’ data</h2>
+          <p class="mt-3">
+            You are responsible for your visitors’ details. They are deleted 90 days after the
+            visit. Mention booking on your privacy page.
+          </p>
+        </section>
+      </aside>
+    </div>
+  </section>
+</Dash>

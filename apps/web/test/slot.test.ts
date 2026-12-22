@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyMigrations,
+  createCore,
+  localDate,
+  MemoryBlobStore,
+  addDays,
+  validateSlotConfig,
+} from '@eolian/core';
+import { handleManage, handleSlot, type SlotDeps } from '../src/lib/slot/api';
+import { sendReminders } from '../src/lib/slot/notify';
+import {
+  addBlock,
+  configFromForm,
+  switchBooking,
+  switchOffEverywhere,
+} from '../src/lib/slot/owner';
+import type { MailMessage, Mailer } from '../src/lib/waitlist/mailer';
+import { sqliteD1 } from './support';
+
+const ORIGIN = 'https://eolian.test';
+const HOURS = { mon: '09:00-17:00', tue: '09:00-17:00', wed: '09:00-17:00', thu: '09:00-17:00' };
+const ALL = { ...HOURS, fri: '09:00-17:00', sat: '09:00-17:00', sun: '09:00-17:00' };
+
+async function world(opts: { dailyEmails?: number; mailFails?: boolean } = {}) {
+  const db = sqliteD1();
+  await applyMigrations(db);
+  const clock = { now: Date.parse('2027-03-01T06:00:00Z') };
+  let n = 0;
+  const core = createCore({
+    db,
+    blobs: new MemoryBlobStore(),
+    runtime: { now: () => clock.now, id: (p) => `${p}_${(++n).toString(16).padStart(10, '0')}` },
+  });
+  const owner = await core.upsertAccount({ googleSub: 'g', email: 'owner@example.com' });
+  const site = await core.createSite({ name: 'Blue Door', accountId: owner.id });
+  await core.writeDraft(site.id, [
+    {
+      path: 'index.html',
+      content: new TextEncoder().encode(
+        '<!doctype html><title>x</title><meta name="description" content="d"><body><footer>f</footer></body>',
+      ),
+    },
+  ]);
+  await core.publish(site.id, { message: 'v1', author: 'user' });
+  await core.setExtensionConnection(owner.id, 'slot', { sealed: 'builtin' });
+  await core.saveSlotConfig(site.id, {
+    timezone: 'Europe/Prague',
+    services: [{ name: 'Haircut', minutes: 60 }],
+    staff: [{ name: 'Jana', hours: ALL }],
+    step: 60,
+  });
+  await switchBooking(core, ORIGIN, await core.getSite(site.id), true);
+  const sent: MailMessage[] = [];
+  const mailer: Mailer = {
+    send: async (m) =>
+      opts.mailFails ? { status: 'failed', reason: 'x' } : (sent.push(m), { status: 'sent' }),
+  };
+  const deps: SlotDeps = {
+    core,
+    mailer,
+    mailEnabled: true,
+    origin: ORIGIN,
+    dailyEmails: opts.dailyEmails,
+    now: () => clock.now,
+  };
+  const tomorrow = addDays(localDate(clock.now, 'Europe/Prague'), 1);
+  return { core, db, owner, site, deps, sent, clock, tomorrow };
+}
+type World = Awaited<ReturnType<typeof world>>;
+interface Answer {
+  booking: { status: string; start: number };
+  services: { name: string }[];
+  staff: { hours?: unknown }[];
+  days: Record<string, number[]>;
+}
+
+const call = (w: World, op: string, body?: object, ip = '1.2.3.4') =>
+  handleSlot(
+    new Request(`${ORIGIN}/api/slot/${w.site.slug}/${op}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+      body: body ? JSON.stringify(body) : undefined,
+    }),
+    w.site.slug,
+    op.split('?')[0]!,
+    w.deps,
+  );
+const manage = async (w: World, body: object) => {
+  const res = await handleManage(
+    new Request(`${ORIGIN}/api/slot/manage`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    w.deps,
+  );
+  return { status: res.status, body: (await res.json()) as Answer };
+};
+const starts = async (w: World): Promise<number[]> => {
+  const res = await call(w, `times?service=haircut&from=${w.tomorrow}`);
+  return ((await res.json()) as Answer).days[w.tomorrow];
+};
+const booking = (start: number, email = 'ann@example.com', extra: object = {}) => ({
+  service: 'haircut',
+  start,
+  name: 'Ann',
+  email,
+  ...extra,
+});
+const tokenOf = (m: MailMessage) => m.text.match(/#t=([0-9a-f]{48})/)![1]!;
+
+describe('public booking API', () => {
+  it('books, confirms, moves and cancels, telling both sides', async () => {
+    const w = await world();
+    const info = (await (await call(w, '')).json()) as Answer;
+    expect(info.services[0].name).toBe('Haircut');
+    expect(info.staff[0].hours).toBeUndefined();
+
+    const [first, second] = await starts(w);
+    const res = await call(w, 'book', booking(first!, 'ann@example.com', { note: 'secret-note' }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0]!.to).toBe('ann@example.com');
+    // Nothing the visitor typed goes to an address that is not proven yet.
+    expect(w.sent[0]!.html).not.toContain('secret-note');
+    expect(w.sent[0]!.html).not.toContain('Ann');
+    const token = tokenOf(w.sent[0]!);
+
+    expect((await manage(w, { token, action: 'view' })).body.booking.status).toBe('pending');
+    expect((await manage(w, { token, action: 'confirm' })).body.booking.status).toBe('confirmed');
+    await manage(w, { token, action: 'confirm' });
+    expect(w.sent.map((m) => m.to).slice(1)).toEqual(['ann@example.com', 'owner@example.com']);
+
+    const moved = await manage(w, { token, action: 'move', start: second });
+    expect(moved.body.booking.start).toBe(second);
+    const cancelled = await manage(w, { token, action: 'cancel' });
+    expect(cancelled.body.booking.status).toBe('cancelled');
+    expect(w.sent).toHaveLength(7);
+    expect(await starts(w)).toContain(first);
+  });
+
+  it('refuses a taken time, bad input and unknown links', async () => {
+    const w = await world();
+    const [first] = await starts(w);
+    await call(w, 'book', booking(first!));
+    expect((await call(w, 'book', booking(first!, 'b@example.com'))).status).toBe(409);
+    expect((await call(w, 'book', booking(first! + 1000, 'b@example.com'))).status).toBe(409);
+    expect((await call(w, 'book', booking(first! + 3600_000, 'not-an-email'))).status).toBe(400);
+    expect((await manage(w, { token: 'f'.repeat(48), action: 'view' })).status).toBe(404);
+    const form = new Request(`${ORIGIN}/api/slot/${w.site.slug}/book`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'service=haircut',
+    });
+    expect((await handleSlot(form, w.site.slug, 'book', w.deps)).status).toBe(400);
+  });
+
+  it('keeps bots and floods out', async () => {
+    const w = await world();
+    const times = await starts(w);
+    await call(w, 'book', booking(times[0]!, 'bot@example.com', { _gotcha: 'x' }));
+    expect(w.sent).toHaveLength(0);
+    const codes: number[] = [];
+    for (let i = 0; i < 8; i++)
+      codes.push((await call(w, 'book', booking(times[i]!, `v${i}@example.com`))).status);
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 429, 429]);
+  });
+
+  it('cannot be used to flood one mailbox', async () => {
+    const w = await world();
+    const times = await starts(w);
+    let ok = 0;
+    for (let i = 0; i < 8; i++) {
+      w.clock.now += 31 * 60_000;
+      const res = await call(w, 'book', booking(times[i]!, 'victim@example.com'), `9.9.9.${i}`);
+      if (res.status === 200) ok++;
+    }
+    expect(ok).toBeLessThanOrEqual(4);
+    expect(w.sent.length).toBeLessThanOrEqual(4);
+  });
+
+  it('holds nothing when the email cannot go out', async () => {
+    for (const w of [await world({ mailFails: true }), await world({ dailyEmails: 1 })]) {
+      const times = await starts(w);
+      if (w.deps.dailyEmails) await call(w, 'book', booking(times[7]!, 'first@example.com'));
+      const res = await call(w, 'book', booking(times[0]!));
+      expect(res.status).toBe(503);
+      expect(await starts(w)).toContain(times[0]);
+    }
+  });
+
+  it('closes when switched off, uninstalled or suspended, and still lets people cancel', async () => {
+    const w = await world();
+    const [first] = await starts(w);
+    await call(w, 'book', booking(first!));
+    const token = tokenOf(w.sent[0]!);
+    await manage(w, { token, action: 'confirm' });
+    await switchOffEverywhere(w.core, w.owner.id);
+    expect((await call(w, '')).status).toBe(404);
+    expect(await w.core.headScriptsOf(w.site.id)).toEqual([]);
+    expect((await manage(w, { token, action: 'move', start: first })).status).toBe(403);
+    expect((await manage(w, { token, action: 'cancel' })).status).toBe(200);
+    await switchBooking(w.core, ORIGIN, await w.core.getSite(w.site.id), true);
+    await w.core.removeExtensionConnection(w.owner.id, 'slot');
+    expect((await call(w, '')).status).toBe(404);
+  });
+
+  it('stops online changes close to the visit', async () => {
+    const w = await world();
+    const [first] = await starts(w);
+    await call(w, 'book', booking(first!));
+    const token = tokenOf(w.sent[0]!);
+    await manage(w, { token, action: 'confirm' });
+    w.clock.now = first! - 3600_000;
+    expect((await manage(w, { token, action: 'cancel' })).status).toBe(403);
+  });
+
+  it('sends one reminder with a working link', async () => {
+    const w = await world();
+    const [first] = await starts(w);
+    w.clock.now -= 24 * 3600_000;
+    await call(w, 'book', booking(first!));
+    await manage(w, { token: tokenOf(w.sent[0]!), action: 'confirm' });
+    w.clock.now = first! - 20 * 3600_000;
+    w.sent.length = 0;
+    expect(await sendReminders(w.deps)).toEqual({ sent: 1, due: 1 });
+    expect(await sendReminders(w.deps)).toEqual({ sent: 0, due: 0 });
+    expect((await manage(w, { token: tokenOf(w.sent[0]!), action: 'view' })).status).toBe(200);
+  });
+});
+
+describe('owner side', () => {
+  it('adds the block above the footer once, as a draft', async () => {
+    const w = await world();
+    await addBlock(w.core, ORIGIN, w.site, 'index.html');
+    const html = new TextDecoder().decode(await w.core.readFile(w.site.id, 'index.html', 'draft'));
+    expect(html.indexOf('data-eolian-booking')).toBeLessThan(html.indexOf('<footer'));
+    expect((await w.core.checkDraft(w.site.id)).filter((f) => f.level === 'block')).toEqual([]);
+    await expect(addBlock(w.core, ORIGIN, w.site, 'index.html')).rejects.toThrow(/already/);
+  });
+
+  it('reads the settings form', () => {
+    const form = new FormData();
+    form.set('timezone', 'Europe/Prague');
+    form.set('noticeHours', '1.5');
+    form.set('service-0-name', 'Cut');
+    form.set('service-0-id', 'cut');
+    form.set('service-0-minutes', '45');
+    form.set('staff-0-name', 'Jana');
+    form.set('staff-0-mon', '9-13, 14-18');
+    form.append('staff-0-does', 'cut');
+    form.append('staff-0-does', 'removed-service');
+    const config = validateSlotConfig(configFromForm(form));
+    expect(config.notice).toBe(90);
+    expect(config.staff[0]).toMatchObject({
+      services: ['cut'],
+      hours: {
+        mon: [
+          [540, 780],
+          [840, 1080],
+        ],
+      },
+    });
+  });
+});

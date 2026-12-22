@@ -104,6 +104,31 @@ export type {
 } from './admin-directory';
 export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';
 export type { ExtensionConnectionInfo } from './extensions';
+export {
+  validateSlotConfig,
+  plainLabel,
+  parseHours,
+  hoursText,
+  clockText,
+  SLOT_LIMITS,
+  describeSlotConfig,
+  bookingSnippet,
+  withKnownIds,
+  type SlotConfig,
+  type SlotService,
+  type SlotStaff,
+} from './booking/config';
+export { HOLD_MS, KEEP_MS, SLOT_CAPS } from './booking/store';
+export type { Booking, BookingStatus, TimeOff, SlotSite, FreeTime } from './booking/store';
+export {
+  WEEKDAYS,
+  zonedToUtc,
+  localDate,
+  localTime,
+  formatWhen,
+  addDays,
+  type Weekday,
+} from './booking/time';
 export type { HeadScript } from './head-scripts';
 export { readZip, isZip, inflate, type ArchiveEntry } from './zip';
 export { prepareSite, readArchive, NeedsBuildError, MAX_UPLOAD_BYTES } from './import';

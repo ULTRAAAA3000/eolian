@@ -222,6 +222,9 @@ export async function deleteSiteData(
       )
       .bind(id),
     deps.db.prepare(`DELETE FROM draft_files WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM slot_bookings WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM slot_timeoff WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM slot_sites WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM publish_requests WHERE site_id = ?1`).bind(id),
     deps.db

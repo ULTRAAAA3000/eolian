@@ -522,6 +522,15 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 через несколько минут сайт опубликуется. Не заработало: лог сборки на странице сайта и логи Worker
 `eolian-build`.
 
+### 4.10 Eolian Slot: онлайн-запись
+
+Extensions → Eolian Slot → Install, затем услуги и часы, «Switch booking on» и блок на страницу.
+Письма с подтверждением уходят через тот же `RESEND_API_KEY` на Worker `eolian`. Чтобы за день до
+визита уходили **напоминания**, добавьте тот же ключ Secret-ом на Worker **`eolian-serve`**.
+Бесплатный Resend даёт 100 писем в день на всё, а одна запись стоит до 4 писем (около 20 записей
+в день на все сайты). Записи по умолчанию берут не больше 80 писем в день; на платном тарифе
+поднимите `SLOT_DAILY_EMAILS` на обоих Worker. Подробнее: `docs/slot.md`.
+
 ## 5. Все переменные и секреты в одном месте
 
 «Secret» после сохранения читать нельзя, только заменить. Привязки `WAITLIST_DB`, `CMS_DB` (D1) и
@@ -562,6 +571,7 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 | ----------------- | -------- | --------- | ------------------------------------- |
 | `SITES_DOMAIN`    | Variable | нет       | По умолчанию `eolian.fyi` (в коде)    |
 | `LIVE_CHECK_MODE` | Variable | нет       | `http`: проверка по настоящему адресу |
+| `RESEND_API_KEY`  | Secret   | Slot      | напоминания о записи, см. 4.10        |
 
 ### Worker `gladnod` и проект Vane (чужие репозитории)
 

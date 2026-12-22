@@ -7,6 +7,7 @@ import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
+import { createBooking } from './booking/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
@@ -1228,6 +1229,7 @@ export function createCore(
     ...createOAuth(db, rt),
     ...createForms(db, rt, plans),
     ...createAnalytics(db, rt),
+    ...createBooking(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...createSocial(db, rt, { listFiles, readFile }),
