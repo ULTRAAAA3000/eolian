@@ -6,8 +6,14 @@ const DAY = 86_400_000;
 export interface HomeSite {
   site: Site;
   /** Visitors per day for the last seven days, oldest first. */
-  daily: number[];
+  daily: { day: string; visitors: number }[];
   week: number;
+  /** Visitors in the seven days before these. */
+  before: number;
+  /** Messages in the last seven days. */
+  leads: number;
+  /** The version that is live now. */
+  head: { seq: number; message: string; by: string; at: number } | null;
   /** Messages from the last day. */
   fresh: number;
   /** Files that differ from the live site. */
@@ -22,6 +28,7 @@ export interface HomeEvent {
   siteName: string;
   kind: 'message' | 'waiting' | 'published';
   title: string;
+  detail: string;
   by: string;
   at: number;
   href: string;
@@ -47,12 +54,15 @@ export async function homeData(core: Core, accountId: string, sites: Site[], now
         core.draftStatus(site.id),
       ]);
       const about = { siteId: site.id, siteName: site.name };
+      const who = (author: string) =>
+        author === 'agent' ? 'Your agent' : author === 'user' ? 'You' : 'Eolian';
       for (const c of history.commits) {
         events.push({
           ...about,
           kind: 'published',
-          title: c.message,
-          by: c.author === 'agent' ? 'Your agent' : c.author === 'user' ? 'You' : 'Eolian',
+          title: `Published version ${c.seq}`,
+          detail: c.message,
+          by: who(c.author),
           at: c.createdAt,
           href: here,
         });
@@ -62,8 +72,9 @@ export async function homeData(core: Core, accountId: string, sites: Site[], now
         events.push({
           ...about,
           kind: 'message',
-          title: `“${text.slice(0, 120)}”`,
-          by: m.fields.name || m.fields.email || m.form,
+          title: `Message from ${m.fields.name || m.fields.email || m.form}`,
+          detail: `“${text.slice(0, 120)}”`,
+          by: 'Visitor',
           at: m.createdAt,
           href: `${here}/messages`,
         });
@@ -73,17 +84,23 @@ export async function homeData(core: Core, accountId: string, sites: Site[], now
         events.push({
           ...about,
           kind: 'waiting',
-          title: request.message,
+          title: 'Asks to publish',
+          detail: request.message,
           by: 'Your agent',
           at: request.createdAt,
           href: `${here}/review`,
         });
       }
-      const daily = report.daily.map((d) => d.visitors);
+      const head = history.commits[0];
       return {
         site,
-        daily,
-        week: daily.reduce((n, v) => n + v, 0),
+        daily: report.daily.map(({ day, visitors }) => ({ day, visitors })),
+        week: report.visitors,
+        before: report.previous.visitors,
+        leads: report.leads,
+        head: head
+          ? { seq: head.seq, message: head.message, by: who(head.author), at: head.createdAt }
+          : null,
         fresh: inbox.submissions.filter((m) => m.createdAt > now - DAY).length,
         changes: draft.changes.length,
         waiting: waiting.has(site.id),
@@ -103,7 +120,7 @@ export async function homeData(core: Core, accountId: string, sites: Site[], now
       b.touched - a.touched,
   );
   events.sort((a, b) => b.at - a.at);
-  return { cards, events: events.slice(0, 4), needs: needsOf(cards) };
+  return { cards, events: events.slice(0, 5), needs: needsOf(cards) };
 }
 
 /** Everything that waits for the owner, the most urgent first. */
@@ -129,21 +146,23 @@ export function needsOf(cards: HomeSite[]): Need[] {
     .filter((c) => !c.waiting && c.changes > 0 && c.site.liveCommitId)
     .map((c) => ({
       kind: 'draft',
-      text: `Unpublished changes on ${c.site.name}`,
-      action: 'Look',
+      text: `${c.changes} ${c.changes === 1 ? 'change' : 'changes'} to publish on ${c.site.name}`,
+      action: 'Review',
       href: `${at(c)}/review`,
     }));
   return [...approvals, ...messages, ...drafts];
 }
 
-/** Points of a small area chart in a `width` × `height` box; a quiet week is a flat floor. */
-export function sparkline(values: number[], width: number, height: number): string {
-  const max = Math.max(1, ...values);
-  const step = values.length > 1 ? width / (values.length - 1) : 0;
-  return values
-    .map((v, i) => `${(i * step).toFixed(1)},${(height - 2 - (v / max) * (height - 6)).toFixed(1)}`)
-    .join(' ');
+/** How this week compares with the one before, such as `+18%`; nothing without a past week. */
+export function trend(week: number, before: number): string | null {
+  if (!before) return null;
+  const change = Math.round(((week - before) / before) * 100);
+  return `${change > 0 ? '+' : ''}${change}%`;
 }
+
+/** `2026-12-22` as `Tue`. */
+export const weekday = (day: string) =>
+  new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 
 export function ago(at: number, now = Date.now()): string {
   const min = Math.max(1, Math.round((now - at) / 60_000));
