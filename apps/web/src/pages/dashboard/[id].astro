@@ -579,8 +579,23 @@ const fmt = (ms: number) =>
                     ].map((r) => (
                       <>
                         <dt class="font-mono text-xs text-ink-soft">{r.type}</dt>
-                        <dd class="break-all font-mono text-xs">
-                          {r.name} → {r.value}
+                        <dd class="space-y-1 font-mono text-xs">
+                          {[
+                            ['name', r.name],
+                            ['value', r.value],
+                          ].map(([what, text]) => (
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="min-w-0 break-all">{text}</span>
+                              <button
+                                type="button"
+                                class="btn shrink-0"
+                                data-copy={text}
+                                aria-label={`Copy the ${r.type} ${what}`}
+                              >
+                                Copy
+                              </button>
+                            </div>
+                          ))}
                         </dd>
                       </>
                     ))}
