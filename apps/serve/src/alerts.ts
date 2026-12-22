@@ -3,7 +3,7 @@
  * filling up, a backup that stopped, pages the abuse scan flagged. One email, and the same
  * subject again only after a day.
  */
-import { readCursor, writeCursor, type Core } from '@eolian/core';
+import { dumpIsLate, readCursor, writeCursor, type Core } from '@eolian/core';
 import type { Mailer } from '../../web/src/lib/waitlist/mailer';
 import {
   button,
@@ -64,11 +64,11 @@ export async function findProblems(env: Env, core: Core, now = Date.now()): Prom
     });
   }
 
-  if (env.CMS_BACKUP) {
-    const last = (await core.admin.listJobs()).find((j) => j.job === 'backup_database');
-    if (last && now - last.lastRunAt > 26 * HOUR) {
-      out.push({ kind: 'backup', text: 'The database backup has not run for more than a day.' });
-    }
+  if (env.CMS_BACKUP && (await dumpIsLate(env.CMS_DB, now))) {
+    out.push({
+      kind: 'backup',
+      text: 'There has been no finished copy of the database for more than a day. See docs/operations.md.',
+    });
   }
 
   const flags = await env.CMS_DB.prepare(

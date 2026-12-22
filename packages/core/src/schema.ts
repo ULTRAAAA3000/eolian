@@ -720,6 +720,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX commit_files_blob ON commit_files (blob_hash)`,
       `CREATE INDEX commits_abuse_pending ON commits (created_at)
          WHERE abuse_scanned_at IS NULL OR abuse_scanned_at BETWEEN -4 AND -1`,
+      `DROP INDEX commits_abuse_unscanned`,
       `CREATE INDEX sites_unclaimed_expiry ON sites (expires_at)
          WHERE status = 'anonymous' AND expires_at IS NOT NULL`,
       `CREATE INDEX accounts_email ON accounts (email)`,

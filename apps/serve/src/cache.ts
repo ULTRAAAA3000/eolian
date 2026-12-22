@@ -100,6 +100,17 @@ function fromCache(hit: Response, ifNoneMatch: string | null): Answer {
   return { status: 200, headers, body: hit.body };
 }
 
+/** Only an answer that says it is for everyone may be kept: never a page made for one person. */
+export function isShared(headers: Record<string, string>): boolean {
+  const names = Object.keys(headers).map((n) => n.toLowerCase());
+  const control = headers['cache-control'] ?? '';
+  return (
+    !names.includes('set-cookie') &&
+    /\bpublic\b/i.test(control) &&
+    !/\b(?:private|no-store|no-cache)\b/i.test(control)
+  );
+}
+
 export async function cached(opts: {
   cache: EdgeCache;
   key: Request;
@@ -117,7 +128,7 @@ export async function cached(opts: {
 
   const res = await opts.render();
   if (res.status !== 200 || !(res.body instanceof Uint8Array)) return res;
-  if (res.body.byteLength <= MAX_BYTES) {
+  if (res.body.byteLength <= MAX_BYTES && isShared(res.headers)) {
     const headers = new Headers(res.headers);
     for (const name of KEPT) {
       if (res.headers[name]) headers.set(`x-eolian-${name}`, res.headers[name]);

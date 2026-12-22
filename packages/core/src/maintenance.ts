@@ -31,6 +31,8 @@ export interface VerifyDeps {
   /** Attempts before the site is rolled back. One attempt per cron run. */
   maxAttempts?: number;
   limit?: number;
+  /** Versions older than this are left alone (default a week). */
+  maxAgeMs?: number;
 }
 
 export interface VerifyResult {
@@ -73,10 +75,16 @@ export async function verifyLive(deps: VerifyDeps): Promise<VerifyResult> {
       .prepare(
         `SELECT c.id, c.site_id, c.seq, c.verify_attempts, s.slug FROM commits c
          CROSS JOIN sites s ON s.id = c.site_id AND s.live_commit_id = c.id
-         WHERE c.verify_state IS NULL AND c.kind = 'publish' AND c.created_at <= ? AND s.status != 'suspended'
+         WHERE c.verify_state IS NULL AND c.kind = 'publish' AND c.created_at <= ? AND c.created_at > ? AND s.status != 'suspended'
          ORDER BY c.created_at LIMIT ?`,
       )
-      .bind(rt.now() - (deps.minAgeMs ?? 60_000), deps.limit ?? 25)
+      // A version replaced before its check is never checked. The lower bound keeps those from
+      // being read again every minute for ever.
+      .bind(
+        rt.now() - (deps.minAgeMs ?? 60_000),
+        rt.now() - (deps.maxAgeMs ?? 7 * 24 * 3600_000),
+        deps.limit ?? 25,
+      )
       .all<{ id: string; site_id: string; seq: number; verify_attempts: number; slug: string }>()
   ).results;
 
@@ -369,6 +377,16 @@ export async function collectOrphanBlobs(deps: {
     last = r;
     if (!r.orphan) continue;
     try {
+      // Removing takes a while, and somebody may have added the same file again meanwhile.
+      const used = await deps.db
+        .prepare(
+          `SELECT EXISTS (SELECT 1 FROM draft_files WHERE site_id = ?1 AND blob_hash = ?2)
+             OR EXISTS (SELECT 1 FROM commit_files f CROSS JOIN commits c ON c.id = f.commit_id
+                        WHERE f.blob_hash = ?2 AND c.site_id = ?1) AS used`,
+        )
+        .bind(r.site_id, r.hash)
+        .first<{ used: number }>();
+      if (used?.used) continue;
       await deps.blobs.delete(blobKey(r.site_id, r.hash));
       await deps.db
         .prepare(

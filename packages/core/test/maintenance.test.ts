@@ -14,7 +14,8 @@ async function published(links = '<a href="about.html">a</a>') {
   return { ...s, site, v1 };
 }
 
-const runtime = { now: () => 4e12, id: (p: string) => p };
+// A little after the clock of setup().
+const runtime = { now: () => 1_800_003_600_000, id: (p: string) => p };
 
 /** Serve straight from the core, optionally breaking some paths. */
 const liveVia =

@@ -153,7 +153,7 @@ describe('serve worker', () => {
 
   it('runs the scheduled jobs (migrations, purge, live check) without a domain being reachable', async () => {
     const { env, db, site, core } = await world();
-    await db.prepare(`UPDATE commits SET created_at = 1`).run();
+    await db.prepare(`UPDATE commits SET created_at = created_at - 120000`).run();
     const r = await handleScheduled(env);
     expect(r.verified).toMatchObject({ checked: 1, ok: 1 });
     expect(r.purged).toBe(0);

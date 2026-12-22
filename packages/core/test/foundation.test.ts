@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryBlobStore } from '../src/adapters';
-import { copyBlobs, dumpDatabase, expireBackups, KEEP_GONE_DAYS } from '../src/backup';
+import { copyBlobs, dumpDatabase, dumpIsLate, expireBackups, KEEP_GONE_DAYS } from '../src/backup';
 import { createCore } from '../src/core';
 import { blobKey } from '../src/hash';
-import { collectOrphanBlobs, deleteSiteData } from '../src/maintenance';
+import { collectOrphanBlobs, deleteSiteData, verifyLive } from '../src/maintenance';
+import { scanLive } from '../src/moderation';
 import { applyMigrations } from '../src/schema';
 import { etagMatches } from '../src/serving';
 import { dec, enc, PAGE, setup, sqliteD1 } from './helpers';
@@ -92,6 +93,130 @@ describe('backup and restore', () => {
     const days = [...backup.map.keys()].filter((k) => k.endsWith('manifest.json'));
     expect(days.length).toBe(14);
   });
+
+  it('can be loaded when a site was made while the dump was being written', async () => {
+    const { db, blobs, core } = await setup();
+    const site = await published(core, 'Before');
+    const backup = new MemoryBlobStore();
+    let late: { id: string } | undefined;
+    // The sites are read before the versions: here a whole new site appears in between.
+    const busy: typeof db = {
+      ...db,
+      prepare(sql) {
+        const statement = db.prepare(sql);
+        if (!/FROM "commits"/.test(sql)) return statement;
+        return {
+          ...statement,
+          bind: (...values) => {
+            const bound = statement.bind(...values);
+            return {
+              ...bound,
+              all: async <T>() => {
+                late ??= await published(core, 'During');
+                return bound.all<T>();
+              },
+            };
+          },
+        };
+      },
+    };
+    const runtime = { now: () => 1_800_000_000_000, id: () => 'x' };
+    const dump = await dumpDatabase({ db: busy, blobs, backup, runtime });
+    const fresh = sqliteD1();
+    await applyMigrations(fresh);
+    for (let n = 0; n < dump!.parts; n++) {
+      const key = `db/${dump!.day}/${String(n).padStart(3, '0')}.sql.gz`;
+      await execFile(fresh, await ungzip((await backup.get(key))!));
+    }
+    const restored = createCore({ db: fresh, blobs });
+    expect((await restored.serve(site.id, '/')).status).toBe(200);
+    expect(late).toBeDefined();
+    await expect(restored.getSite(late!.id)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('removes the parts of a dump that never finished', async () => {
+    const { db, blobs, core } = await setup();
+    await published(core, 'Half');
+    const backup = new MemoryBlobStore();
+    const put = backup.put.bind(backup);
+    backup.put = async (key, bytes) => {
+      if (key.endsWith('manifest.json')) throw new Error('cut off');
+      await put(key, bytes);
+    };
+    let now = 1_800_000_000_000;
+    const deps = { db, blobs, backup, runtime: { now: () => now, id: () => 'x' } };
+    await expect(dumpDatabase(deps)).rejects.toThrow('cut off');
+    const day = [...backup.map.keys()][0]!.split('/')[1]!;
+    expect(await dumpIsLate(db, now + 3600_000)).toBe(false);
+    expect(await dumpIsLate(db, now + 2 * DAY)).toBe(true);
+    backup.put = put;
+    now += 15 * DAY;
+    await dumpDatabase(deps);
+    expect([...backup.map.keys()].some((k) => k.startsWith(`db/${day}/`))).toBe(false);
+    expect(await dumpIsLate(db, now + 3600_000)).toBe(false);
+  });
+
+  it('expires in small steps and keeps a file that came back', async () => {
+    const { db, blobs, core } = await setup();
+    const gone = [
+      await published(core, 'A'),
+      await published(core, 'B'),
+      await published(core, 'C'),
+    ];
+    const kept = await published(core, 'D');
+    const backup = new MemoryBlobStore();
+    let now = 1_800_000_000_000 + DAY;
+    const deps = { db, blobs, backup, runtime: { now: () => now, id: () => 'x' } };
+    await copyBlobs(deps);
+    for (const s of gone) await deleteSiteData({ db, blobs }, s.id);
+    const sweep = async () => {
+      let removed = 0;
+      for (let run = 0; run < 10; run++) removed += (await expireBackups(deps, 2, 1)).removed;
+      return removed;
+    };
+    expect(await sweep()).toBe(0);
+    await db.prepare(`UPDATE backup_blobs SET gone_at = 1 WHERE site_id = ?`).bind(kept.id).run();
+    now += (KEEP_GONE_DAYS + 1) * DAY;
+    expect(await sweep()).toBe(3);
+    expect([...backup.map.keys()].every((k) => k.includes(kept.id))).toBe(true);
+    expect(backup.map.size).toBe(1);
+  });
+});
+
+describe('versions replaced before their turn', () => {
+  it('do not stay in the queues of the cron', async () => {
+    const { db, blobs, core } = await setup();
+    const site = await published(core, 'Quick');
+    for (let n = 0; n < 3; n++) {
+      await core.writeDraft(site.id, [{ path: 'a.txt', content: enc(`v${n}`) }]);
+      await core.publish(site.id, { message: `v${n}`, author: 'user' });
+    }
+    expect((await scanLive({ db, blobs })).scanned).toBe(1);
+    const pending = await db
+      .prepare(`SELECT COUNT(*) AS n FROM commits WHERE abuse_scanned_at IS NULL`)
+      .first<{ n: number }>();
+    expect(pending!.n).toBe(0);
+    const fetchLive = async (s: { id: string }, path: string) => {
+      const r = await core.serve(s.id, path);
+      return { status: r.status, contentType: r.headers['content-type'], body: dec(r.body!) };
+    };
+    const now = (await core.history(site.id)).commits[0]!.createdAt;
+    const at = (ms: number) => ({ now: () => now + ms, id: () => 'x' });
+    expect((await verifyLive({ db, core, fetchLive, runtime: at(8 * DAY) })).checked).toBe(0);
+    expect((await verifyLive({ db, core, fetchLive, runtime: at(120_000) })).ok).toBe(1);
+  });
+
+  it('are found through an index', async () => {
+    const { db } = await setup();
+    const { results } = await db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT c.id FROM commits c
+         WHERE (c.abuse_scanned_at IS NULL OR c.abuse_scanned_at BETWEEN -4 AND -1)
+         ORDER BY c.created_at LIMIT 500`,
+      )
+      .all<{ detail: string }>();
+    expect(results[0]!.detail).toContain('commits_abuse_pending');
+  });
 });
 
 describe('orphan files', () => {
@@ -112,6 +237,29 @@ describe('orphan files', () => {
     expect(blobs.map.size).toBe(1);
     const only = (await core.listFiles(site.id))[0]!;
     expect(blobs.map.has(blobKey(site.id, only.hash))).toBe(true);
+  });
+});
+
+describe('orphan files and uploads', () => {
+  it('keeps a file that is added again while the cleanup runs', async () => {
+    const { db, blobs, core } = await setup();
+    const site = await published(core, 'Again');
+    const files = ['one', 'two'].map((n) => ({ path: `${n}.txt`, content: enc(n) }));
+    await core.writeDraft(site.id, files);
+    await core.discardDraft(site.id);
+    const remove = blobs.delete.bind(blobs);
+    let first = true;
+    blobs.delete = async (key) => {
+      if (first) {
+        first = false;
+        await core.writeDraft(site.id, files);
+      }
+      await remove(key);
+    };
+    const runtime = { now: () => 1_900_000_000_000, id: () => 'x' };
+    // Only the file whose turn had already come is in question; the other one must stay.
+    expect((await collectOrphanBlobs({ db, blobs, runtime })).removed).toBe(1);
+    expect(blobs.map.size).toBe(2);
   });
 });
 

@@ -10,6 +10,7 @@ import {
 } from '@eolian/core';
 import { handleFetch, handleScheduled, type Env } from '../src';
 import { raiseAlerts } from '../src/alerts';
+import { cached, isShared } from '../src/cache';
 
 /** Real SQL on node:sqlite, counting the statements run and able to fail like an outage. */
 function sqliteD1() {
@@ -203,6 +204,69 @@ describe('edge cache', () => {
     const { get } = await world();
     expect((await get('/nope')).status).toBe(404);
     expect(cache.stored.size).toBe(0);
+  });
+
+  it('never keeps an answer made for one person', async () => {
+    const answer = (headers: Record<string, string>) =>
+      cached({
+        cache,
+        key: new Request('https://sites.test/__edge/x'),
+        ttl: 60,
+        ifNoneMatch: null,
+        render: async () => ({ status: 200, headers, body: enc('members only') }),
+        stillCurrent: async () => true,
+      });
+    await answer({ 'cache-control': 'private, no-store' });
+    await answer({ 'cache-control': 'public, max-age=0', 'set-cookie': 'a=b' });
+    await answer({});
+    expect(cache.stored.size).toBe(0);
+    await answer({ 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' });
+    expect(cache.stored.size).toBe(1);
+    expect(isShared({ 'cache-control': 'public, no-cache' })).toBe(false);
+  });
+
+  it('never stores a draft preview', async () => {
+    const { get, core, env, site } = await world();
+    await get();
+    const before = cache.stored.size;
+    await core.writeDraft(site.id, [
+      { path: 'index.html', content: enc(page('Cafe', 'secret draft')) },
+    ]);
+    const label = await core.previewLabel(site.id);
+    const res = await handleFetch(new Request(`https://${label}.sites.test/`), env);
+    expect(await res.text()).toContain('secret draft');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await (await get()).text()).toContain('first');
+    expect(cache.stored.size).toBe(before);
+  });
+
+  it('does not keep a page of a site that changed while it was made', async () => {
+    const { get, put, core, site, blobs } = await world();
+    const read = blobs.get.bind(blobs);
+    let once = true;
+    blobs.get = async (key) => {
+      const bytes = await read(key);
+      if (once) {
+        once = false;
+        await put({ 'index.html': page('Cafe', 'second') });
+      }
+      return bytes;
+    };
+    await get();
+    expect(cache.stored.size).toBe(0);
+    expect(await (await get()).text()).toContain('second');
+    expect((await core.getSite(site.id)).liveCommitId).toBeTruthy();
+  });
+
+  it('keeps sites and domains apart', async () => {
+    const { get, env, core } = await world();
+    await get();
+    const other = await core.createSite({ name: 'Other', accountId: 'acc' });
+    await core.writeDraft(other.id, [{ path: 'index.html', content: enc(page('Other', 'mine')) }]);
+    await core.publish(other.id, { message: 'v', author: 'user' });
+    const res = await handleFetch(new Request(`https://${other.slug}.sites.test/`), env);
+    expect(await res.text()).toContain('mine');
+    expect(cache.stored.size).toBe(2);
   });
 
   it('counts visits answered from the cache', async () => {

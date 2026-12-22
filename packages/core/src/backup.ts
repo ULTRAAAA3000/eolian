@@ -19,6 +19,10 @@ import { systemRuntime } from './ports';
 // notice a deletion.
 export const KEEP_GONE_DAYS = 21;
 export const KEEP_DUMP_DAYS = 14;
+/** While new dumps fail the old ones stay longer, but never past those 30 days. */
+const KEEP_DUMP_AT_MOST_DAYS = 28;
+/** How long after the first try (or the last success) a missing dump is a problem. */
+const DUMP_LATE_MS = 26 * 60 * 60 * 1000;
 
 const DAY = 24 * 60 * 60 * 1000;
 const PART_BYTES = 4 * 1024 * 1024;
@@ -70,47 +74,62 @@ export async function copyBlobs(deps: BackupDeps, limit = 200): Promise<{ copied
   return { copied };
 }
 
-/** Removes from the copy what has been deleted for long enough. Looks at `scan` files per run. */
-export async function expireBackups(deps: BackupDeps, scan = 1000): Promise<{ removed: number }> {
+/**
+ * Removes from the copy what has been deleted for long enough. Looks at `scan` files per run and
+ * removes at most `limit`: D1 allows a run 1000 queries.
+ */
+export async function expireBackups(
+  deps: BackupDeps,
+  scan = 5000,
+  limit = 200,
+): Promise<{ removed: number }> {
   const now = (deps.runtime ?? systemRuntime).now();
   const [site = '', hash = ''] = ((await readCursor(deps.db, 'backup_expire')) ?? '').split(' ');
+  // The last file of this step; none when fewer than `scan` are left.
+  const end = await deps.db
+    .prepare(
+      `SELECT site_id, hash FROM backup_blobs WHERE (site_id, hash) > (?1, ?2)
+       ORDER BY site_id, hash LIMIT 1 OFFSET ?3`,
+    )
+    .bind(site, hash, scan - 1)
+    .first<{ site_id: string; hash: string }>();
+  // Text sorts before any blob value, so X'' stands for "to the end".
+  const step = `(site_id, hash) > (?1, ?2) AND (site_id, hash) <= (${end ? '?3, ?4' : `X'', X''`})`;
+  const range = end ? [site, hash, end.site_id, end.hash] : [site, hash];
+  const live = `EXISTS (SELECT 1 FROM blobs b
+    WHERE b.site_id = backup_blobs.site_id AND b.hash = backup_blobs.hash)`;
+  const at = `?${range.length + 1}`;
+  await deps.db.batch([
+    deps.db
+      .prepare(
+        `UPDATE backup_blobs SET gone_at = NULL WHERE ${step} AND gone_at IS NOT NULL AND ${live}`,
+      )
+      .bind(...range),
+    deps.db
+      .prepare(
+        `UPDATE backup_blobs SET gone_at = ${at} WHERE ${step} AND gone_at IS NULL AND NOT ${live}`,
+      )
+      .bind(...range, now),
+  ]);
   const { results } = await deps.db
     .prepare(
-      `SELECT k.site_id, k.hash, k.gone_at,
-         EXISTS (SELECT 1 FROM blobs b WHERE b.site_id = k.site_id AND b.hash = k.hash) AS live
-       FROM backup_blobs k WHERE (k.site_id, k.hash) > (?1, ?2)
-       ORDER BY k.site_id, k.hash LIMIT ?3`,
+      `SELECT site_id, hash FROM backup_blobs WHERE ${step} AND gone_at <= ${at}
+       ORDER BY site_id, hash LIMIT ?${range.length + 2}`,
     )
-    .bind(site, hash, scan)
-    .all<{ site_id: string; hash: string; gone_at: number | null; live: number }>();
-  let removed = 0;
+    .bind(...range, now - KEEP_GONE_DAYS * DAY, limit)
+    .all<{ site_id: string; hash: string }>();
   for (const r of results) {
-    const where = `WHERE site_id = ? AND hash = ?`;
-    if (r.live) {
-      if (r.gone_at !== null) {
-        await deps.db
-          .prepare(`UPDATE backup_blobs SET gone_at = NULL ${where}`)
-          .bind(r.site_id, r.hash)
-          .run();
-      }
-    } else if (r.gone_at === null) {
-      await deps.db
-        .prepare(`UPDATE backup_blobs SET gone_at = ? ${where}`)
-        .bind(now, r.site_id, r.hash)
-        .run();
-    } else if (now - r.gone_at >= KEEP_GONE_DAYS * DAY) {
-      await deps.backup.delete(blobKey(r.site_id, r.hash));
-      await deps.db.prepare(`DELETE FROM backup_blobs ${where}`).bind(r.site_id, r.hash).run();
-      removed++;
-    }
+    await deps.backup.delete(blobKey(r.site_id, r.hash));
+    await deps.db
+      .prepare(`DELETE FROM backup_blobs WHERE site_id = ? AND hash = ?`)
+      .bind(r.site_id, r.hash)
+      .run();
   }
-  const last = results.at(-1);
-  await writeCursor(
-    deps.db,
-    'backup_expire',
-    results.length < scan || !last ? '' : `${last.site_id} ${last.hash}`,
-  );
-  return { removed };
+  // More to remove here: the next run looks at the same files again.
+  if (results.length < limit) {
+    await writeCursor(deps.db, 'backup_expire', end ? `${end.site_id} ${end.hash}` : '');
+  }
+  return { removed: results.length };
 }
 
 /** Rows that only matter for minutes, or can be made again: not worth keeping a copy of. */
@@ -161,11 +180,38 @@ function pieces(text: string): string[] {
   return out;
 }
 
-/** One row as SQL: an insert, then one update for each further piece of a long value. */
+interface Reference {
+  from: string;
+  table: string;
+  to: string;
+}
+
+/** What each table points to must be loaded before it. Otherwise the given order stays. */
+function parentsFirst(tables: string[], references: Map<string, Reference[]>): string[] {
+  const out = new Set<string>();
+  const entered = new Set<string>();
+  const visit = (table: string) => {
+    if (entered.has(table) || !references.has(table)) return;
+    entered.add(table);
+    for (const r of references.get(table)!) visit(r.table);
+    out.add(table);
+  };
+  tables.forEach(visit);
+  return [...out];
+}
+
+/**
+ * One row as SQL: an insert, then one update for each further piece of a long value.
+ *
+ * The tables are read one after another while people work, so a row can point to a parent made
+ * after the parent's table was read. D1 always checks references, and one such row would make
+ * it refuse the whole file, so a row is only loaded when its parents are there.
+ */
 function statements(
   table: string,
   columns: string[],
   keys: string[],
+  references: Reference[],
   row: Record<string, unknown>,
 ): string {
   const long = new Map<string, string[]>();
@@ -174,7 +220,16 @@ function statements(
     if (typeof v === 'string' && v.length > PIECE && keys.length) long.set(c, pieces(v));
   }
   const values = columns.map((c) => literal(long.has(c) ? long.get(c)![0] : row[c]));
-  let sql = `INSERT OR REPLACE INTO ${quote(table)} (${columns.map(quote).join(', ')}) VALUES (${values.join(', ')});\n`;
+  const parents = references
+    .filter((r) => row[r.from] !== null && row[r.from] !== undefined)
+    .map(
+      (r) =>
+        `EXISTS (SELECT 1 FROM ${quote(r.table)} WHERE ${quote(r.to)} = ${literal(row[r.from])})`,
+    );
+  const what = parents.length
+    ? `SELECT ${values.join(', ')} WHERE ${parents.join(' AND ')}`
+    : `VALUES (${values.join(', ')})`;
+  let sql = `INSERT OR REPLACE INTO ${quote(table)} (${columns.map(quote).join(', ')}) ${what};\n`;
   const where = keys.map((k) => `${quote(k)} = ${literal(row[k])}`).join(' AND ');
   for (const [column, [, ...rest]] of long) {
     for (const piece of rest) {
@@ -190,7 +245,41 @@ async function gzip(text: string): Promise<Uint8Array> {
 }
 
 const manifestKey = (day: string) => `db/${day}/manifest.json`;
+/** How many parts were ever begun that day: a dump that broke off has no manifest. */
+const startedKey = (day: string) => `db/${day}/started.json`;
+const partKey = (day: string, n: number) => `db/${day}/${String(n).padStart(3, '0')}.sql.gz`;
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+async function readStarted(backup: BlobStore, day: string): Promise<number | null> {
+  const raw = await backup.get(startedKey(day));
+  return raw ? (JSON.parse(new TextDecoder().decode(raw)) as { parts: number }).parts : null;
+}
+
+const writeStarted = (backup: BlobStore, day: string, parts: number) =>
+  backup.put(startedKey(day), new TextEncoder().encode(JSON.stringify({ parts })));
+
+/** Removes dumps of `days` and more ago. Three weeks back are looked at, for days the cron missed. */
+async function dropDumps(backup: BlobStore, now: number, days: number): Promise<void> {
+  for (let age = days; age < days + 21; age++) {
+    const day = dayOf(now - age * DAY);
+    const parts = await readStarted(backup, day);
+    if (parts === null) continue;
+    await backup.delete(manifestKey(day));
+    for (let n = 0; n < parts; n++) await backup.delete(partKey(day, n));
+    await backup.delete(startedKey(day));
+  }
+}
+
+/**
+ * True when there should be a dump by now and there is none. A run that is cut off (too much
+ * work for one cron run) records nothing about itself, so this looks at what was finished.
+ */
+export async function dumpIsLate(db: SqlDatabase, now: number): Promise<boolean> {
+  const since = Number(await readCursor(db, 'backup_dump_done'));
+  const first = Number(await readCursor(db, 'backup_dump_first'));
+  const from = Math.max(since || 0, first || 0);
+  return from > 0 && now - from > DUMP_LATE_MS;
+}
 
 /**
  * Writes today's dump (once a day) as db/<day>/000.sql.gz, ... with a manifest written last: a
@@ -202,8 +291,14 @@ export async function dumpDatabase(
   const now = (deps.runtime ?? systemRuntime).now();
   const day = dayOf(now);
   if (await deps.backup.get(manifestKey(day))) return null;
+  if (!(await readCursor(deps.db, 'backup_dump_first'))) {
+    await writeCursor(deps.db, 'backup_dump_first', String(now));
+  }
+  await dropDumps(deps.backup, now, KEEP_DUMP_AT_MOST_DAYS);
+  let started = (await readStarted(deps.backup, day)) ?? 0;
+  if (!started) await writeStarted(deps.backup, day, 0);
 
-  const tables = (
+  const names = (
     await deps.db
       .prepare(
         `SELECT name FROM sqlite_master WHERE type = 'table'
@@ -214,14 +309,27 @@ export async function dumpDatabase(
     .map((t) => t.name)
     .filter((t) => !SKIP.has(t));
   const rank = (t: string) => (FIRST.includes(t) ? FIRST.indexOf(t) : FIRST.length);
-  tables.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  names.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const references = new Map<string, Reference[]>();
+  for (const table of names) {
+    const { results } = await deps.db
+      .prepare(`SELECT "from", "table", "to" FROM pragma_foreign_key_list(?)`)
+      .bind(table)
+      .all<Reference>();
+    references.set(table, results);
+  }
+  const tables = parentsFirst(names, references);
 
   const parts: string[] = [];
   let buffer = '';
   let rows = 0;
   const flush = async () => {
     if (!buffer) return;
-    const key = `db/${day}/${String(parts.length).padStart(3, '0')}.sql.gz`;
+    const key = partKey(day, parts.length);
+    if (parts.length >= started) {
+      started = parts.length + 1;
+      await writeStarted(deps.backup, day, started);
+    }
     // Each part is its own transaction when loaded, so each defers the reference checks.
     await deps.backup.put(key, await gzip(`PRAGMA defer_foreign_keys = true;\n${buffer}`));
     parts.push(key);
@@ -252,7 +360,7 @@ export async function dumpDatabase(
         .bind(...(after ?? []))
         .all<Record<string, unknown>>();
       for (const r of results) {
-        buffer += statements(table, columns, keys, r);
+        buffer += statements(table, columns, keys, references.get(table)!, r);
         rows++;
         if (buffer.length >= PART_BYTES) await flush();
       }
@@ -267,14 +375,7 @@ export async function dumpDatabase(
     new TextEncoder().encode(JSON.stringify({ day, at: now, rows, parts, tables })),
   );
 
-  // Old dumps. A few weeks back are looked at, so days the cron missed are covered too.
-  for (let age = KEEP_DUMP_DAYS; age < KEEP_DUMP_DAYS + 21; age++) {
-    const old = manifestKey(dayOf(now - age * DAY));
-    const raw = await deps.backup.get(old);
-    if (!raw) continue;
-    for (const key of (JSON.parse(new TextDecoder().decode(raw)) as { parts: string[] }).parts)
-      await deps.backup.delete(key);
-    await deps.backup.delete(old);
-  }
+  await writeCursor(deps.db, 'backup_dump_done', String(now));
+  await dropDumps(deps.backup, now, KEEP_DUMP_DAYS);
   return { day, rows, parts: parts.length };
 }
