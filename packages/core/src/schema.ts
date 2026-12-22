@@ -420,7 +420,8 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    id: 17,
+    // 17 is taken by the custom domains work.
+    id: 18,
     name: 'social_announcements',
     statements: [
       // Set by the owner only: an agent that could switch this on would post in the owner's name.
