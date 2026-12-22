@@ -1,6 +1,7 @@
 import {
   CoreError,
   DEFAULT_LIMITS,
+  IMPORT_PREFIX,
   MAX_UPLOAD_BYTES,
   NeedsBuildError,
   hasBlockers,
@@ -39,7 +40,12 @@ export interface ImportInput {
 export interface Imported {
   site: Site;
   created: boolean;
-  version: number;
+  /** The published version; null while the owner still has to approve it. */
+  version: number | null;
+  /** Set with a null version: whether the owner should be told now. */
+  notify: boolean;
+  /** Commit message of the upload. */
+  message: string;
   files: number;
   framework: string | null;
   notes: string[];
@@ -92,14 +98,17 @@ export async function importWebsite(input: ImportInput): Promise<Imported> {
     site = await core.createSite({ name, accountId: input.accountId });
     created = true;
   }
-  const { commit, warnings } = await core.importSite(site.id, prepared, {
-    message: `Imported ${label}`.slice(0, 200),
+  const message = `${IMPORT_PREFIX}${label}`.slice(0, 200);
+  const { commit, warnings, notify } = await core.importSite(site.id, prepared, {
+    message,
     author: input.author ?? 'user',
   });
   return {
     site: await core.getSite(site.id),
     created,
-    version: commit.seq,
+    version: commit?.seq ?? null,
+    notify: notify ?? false,
+    message,
     files: prepared.files.length,
     framework: prepared.framework,
     notes: prepared.notes,

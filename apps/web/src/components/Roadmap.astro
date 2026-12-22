@@ -3,26 +3,26 @@ const stages = [
   {
     state: 'Live',
     tone: 'text-ok',
+    name: 'Publish over MCP',
+    text: 'Drafts, publish checks, hosting on eolian.fyi, version history and rollback.',
+  },
+  {
+    state: 'Live',
+    tone: 'text-ok',
     name: 'Site Doctor',
-    text: 'Free domain diagnostics in the browser, over an HTTP API, and as an MCP server.',
+    text: 'Free domain diagnostics in the browser, over an HTTP API, and over MCP.',
   },
   {
-    state: 'Building',
+    state: 'Beta',
     tone: 'text-warn',
-    name: 'Core and MCP editing',
-    text: 'Sites as git repositories, the Site Spec, and the MCP tools that read and edit a site.',
+    name: 'Dashboard',
+    text: 'Claim sites, restore versions, read form messages, download files, connect Gladnod and Vane.',
   },
   {
     state: 'Planned',
     tone: 'text-ink-soft',
-    name: 'Publishing and export',
-    text: 'Hosting on Cloudflare, custom domains, one-step rollback, and git export.',
-  },
-  {
-    state: 'Planned',
-    tone: 'text-ink-soft',
-    name: 'Partner integrations',
-    text: 'Gladnod, Vane and Visora connections, and paid AI features.',
+    name: 'Next',
+    text: 'Custom domains, git export, importing an existing site, Visora and paid AI features.',
   },
 ];
 ---
@@ -41,7 +41,7 @@ const stages = [
       ></span>
       <span
         aria-hidden="true"
-        class={`absolute -left-[0.4rem] top-0 h-3 w-3 rounded-full border border-ink md:-top-[0.4rem] md:left-0 ${n === 0 ? 'bg-brand-deep' : 'bg-paper'}`}
+        class={`absolute -left-[0.4rem] top-0 h-3 w-3 rounded-full border border-ink md:-top-[0.4rem] md:left-0 ${s.state === 'Live' ? 'bg-brand-deep' : 'bg-paper'}`}
       ></span>
       <div class="md:pt-8">
         <span class={`tag ${s.tone}`}>{s.state}</span>

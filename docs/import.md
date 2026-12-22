@@ -20,6 +20,9 @@ unclaimed site is made and the answer has `siteToken` and `claimUrl`. Query: `gi
 
 - Eolian runs no code from uploads. A project's built folder (`dist`, `build`, `out`, ...) is
   published; an unbuilt one is answered with the build steps and a GitHub Actions workflow.
+- On a site with an owner, agent and API uploads wait for the owner's approval (the API answers
+  202 with `reviewUrl`). A newer upload replaces one that is still waiting. Dashboard uploads are
+  the owner's own and publish directly.
 - An import replaces the site's files. `collections/` and `site.json` made on Eolian stay unless
   the upload has its own.
 - Single-page apps get `"fallback": "index.html"` in `site.json`, so deep links work.

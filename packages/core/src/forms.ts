@@ -1,4 +1,5 @@
 import { CoreError } from './errors';
+import type { createPlans } from './plans';
 import type { Runtime, SqlDatabase } from './ports';
 
 /** Visitor form submissions. Stored per site, newest 500 kept, never versioned. */
@@ -32,15 +33,16 @@ export function cleanFields(input: Record<string, unknown>): Record<string, stri
   return out;
 }
 
-export function createForms(db: SqlDatabase, rt: Runtime) {
+export function createForms(db: SqlDatabase, rt: Runtime, plans: ReturnType<typeof createPlans>) {
   async function recordSubmission(
     siteId: string,
     form: string,
     fields: Record<string, string>,
-  ): Promise<Submission> {
+  ): Promise<Submission & { usage: Awaited<ReturnType<typeof plans.countFormMessage>> }> {
     if (!FORM_NAME.test(form))
       throw new CoreError('invalid', 'Form name must be lowercase letters, digits and "-".');
     if (Object.keys(fields).length === 0) throw new CoreError('invalid', 'The form was empty.');
+    const usage = await plans.countFormMessage(siteId);
     const id = rt.id('sub');
     const now = rt.now();
     await db.batch([
@@ -56,7 +58,7 @@ export function createForms(db: SqlDatabase, rt: Runtime) {
         )
         .bind(siteId),
     ]);
-    return { id, form, fields, createdAt: now };
+    return { id, form, fields, createdAt: now, usage };
   }
 
   async function markNotified(submissionId: string): Promise<void> {

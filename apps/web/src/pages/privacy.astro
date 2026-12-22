@@ -4,10 +4,10 @@ import Page from '../layouts/Page.astro';
 
 <Page
   title="Privacy policy (draft)"
-  description="Draft privacy policy for eolian.app, covering the waitlist and Site Doctor. To be reviewed by a lawyer before launch."
+  description="Draft privacy policy for eolian.app, covering accounts, published sites, agent access and Site Doctor. Still to be reviewed by a lawyer."
   eyebrow="Legal · draft"
   heading="Privacy, <em>in plain words.</em>"
-  lede="Last updated 19 December 2026."
+  lede="Last updated 21 December 2026."
   draft
 >
   <section class="py-12 md:py-20">
@@ -24,12 +24,13 @@ import Page from '../layouts/Page.astro';
       <h2>What we collect</h2>
       <ul>
         <li>
-          <strong>Waitlist email.</strong> If you join the waitlist we store your email address to
-          send you a message when Eolian opens. Legal basis: your consent (GDPR art. 6(1)(a)). You
-          can withdraw it at any time with the unsubscribe link in every email. We use double
-          opt-in: we email you a confirmation link first, and keep the time of signup, the time of
-          confirmation and the page you signed up on as proof of consent. We do not store your IP
-          address with it and our emails contain no tracking pixels.
+          <strong>Waitlist email.</strong> Before the open beta we ran a waitlist. If you joined it,
+          we store your email address to send you a message when Eolian opens. Legal basis: your
+          consent (GDPR art. 6(1)(a)). You can withdraw it at any time with the unsubscribe link in
+          every email. We use double opt-in: we email you a confirmation link first, and keep the
+          time of signup, the time of confirmation and the page you signed up on as proof of
+          consent. We do not store your IP address with it and our emails contain no tracking
+          pixels.
         </li>
         <li>
           <strong>Site Doctor requests.</strong> The domain you check and the report are processed
@@ -55,6 +56,21 @@ import Page from '../layouts/Page.astro';
           (art. 6(1)(b)) and security (art. 6(1)(f)).
         </li>
         <li>
+          <strong>Sites and what is on them.</strong> We store the files of your sites, their
+          earlier versions and the short site brief your agent saves. Published files are public.
+          Your AI agent sends us only what its tool calls contain; we do not receive or read the
+          rest of your conversation. Legal basis: performing the service (art. 6(1)(b)).
+        </li>
+        <li>
+          <strong>Form messages.</strong> What visitors send through a form on your site is stored
+          for you and emailed to you. You decide why it is collected; we process it on your behalf.
+        </li>
+        <li>
+          <strong>Agent access and connections.</strong> We store hashed access tokens, which app
+          you allowed, and counts of tool calls. If you connect Gladnod or Vane, we store the
+          connection key in encrypted form and send that service what you ask it to do.
+        </li>
+        <li>
           <strong>Abuse reports.</strong> If you report a site we store what you write, the address
           you name, your email if you give it, and a one-way hash of your IP address to limit
           repeats. Legal basis: our legal obligations and legitimate interest in keeping the service
@@ -69,14 +85,18 @@ import Page from '../layouts/Page.astro';
       <p>We do not use advertising cookies or trackers on this site.</p>
       <h2>Who processes data for us</h2>
       <p>
-        Cloudflare hosts the site and may process request data. Resend sends our waitlist emails
-        (confirmation and launch notice) on our behalf. Where data leaves the EEA we rely on the
-        safeguards the provider offers, such as standard contractual clauses.
+        Cloudflare hosts the site and may process request data. Resend sends our emails (sign-in
+        links, form messages, waitlist notices) on our behalf. Google is involved if you sign in
+        with Google, and Gladnod runs the cookie banner on this website. Your AI agent's provider
+        has its own privacy policy. Where data leaves the EEA we rely on the safeguards the provider
+        offers, such as standard contractual clauses.
       </p>
       <h2>How long we keep it</h2>
       <p>
-        Waitlist emails are kept until Eolian opens and you have had the chance to sign up, or until
-        you ask us to delete them. Cached Site Doctor reports are short-lived.
+        Unclaimed sites are deleted 48 hours after they are created. Your account, sites, versions
+        and form messages are kept until you delete them. Waitlist emails are kept until you have
+        had the chance to sign up, or until you ask us to delete them. Cached Site Doctor reports
+        are short-lived.
       </p>
       <h2>Your rights</h2>
       <p>

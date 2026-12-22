@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "eolian",
+  "version": "1.0.0",
+  "description": "Build, publish and update a real website by asking. Drafts, publish checks, hosting, version history and a free domain checker.",
+  "author": { "name": "Eolian", "url": "https://eolian.app" },
+  "homepage": "https://eolian.app",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Eolian",
+        "shortDescription": "Publish websites by asking",
+        "longDescription": "Eolian is a cloud CMS with no admin panel. Ask for a website: it is written into a draft, checked, approved by you and published with hosting included. Change it in plain words, roll back any version, and diagnose a domain with Site Doctor. The open beta is free.",
+        "developerName": "Eolian",
+        "category": "Productivity",
+        "capabilities": [],
+        "websiteURL": "https://eolian.app",
+        "supportURL": "https://eolian.app/docs#support",
+        "privacyPolicyURL": "https://eolian.app/privacy",
+        "termsOfServiceURL": "https://eolian.app/terms",
+        "defaultPrompt": [
+          "Make a one-page site for my cafe and publish it",
+          "Check why my domain is not working",
+          "Undo the last change to my site"
+        ],
+        "brandColor": "#0072b5",
+        "brandColorDark": "#00a6ff",
+        "composerIcon": "./assets/icon.png",
+        "composerIconDark": "./assets/icon-dark.png",
+        "logo": "./assets/logo.png",
+        "logoDark": "./assets/logo-dark.png"
+      }
+    }
+  }
+}

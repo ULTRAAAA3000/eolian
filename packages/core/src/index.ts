@@ -1,4 +1,6 @@
-export { createCore, type Core } from './core';
+export { createCore, IMPORT_PREFIX, type Core } from './core';
+export { BETA_LIMITS, PRO_WISHES } from './plans';
+export type { AccountLimits, AccountUsage, ProInterest, ProInterestRow } from './plans';
 export { CoreError, type CoreErrorCode } from './errors';
 export { applyMigrations, MIGRATIONS } from './schema';
 export { r2BlobStore, MemoryBlobStore, type R2BucketLike } from './adapters';
@@ -13,8 +15,25 @@ export {
 } from './checks';
 export type { CheckFile, CheckLevel, Finding, Limits } from './checks';
 export { validatePath, contentTypeOf } from './paths';
-export { callTool, toolList, AGENT_RULES, type ToolContext, type ToolResult } from './tools';
-export type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site, SiteStatus } from './types';
+export {
+  callTool,
+  toolList,
+  AGENT_RULES,
+  type ToolContext,
+  type ToolResult,
+  type Device,
+} from './tools';
+export type {
+  Author,
+  Commit,
+  DraftOp,
+  DraftStatus,
+  FileEntry,
+  PublishMode,
+  PublishRequest,
+  Site,
+  SiteStatus,
+} from './types';
 export {
   verifyLive,
   purgeExpiredSites,
@@ -62,6 +81,7 @@ export type { HeadScript } from './head-scripts';
 export { readZip, isZip, inflate, type ArchiveEntry } from './zip';
 export { prepareSite, readArchive, NeedsBuildError, MAX_UPLOAD_BYTES } from './import';
 export type { NeedsBuild, PreparedSite, PrepareOptions } from './import';
+export { needsApproval, isPreviewLabel } from './approvals';
 export {
   AI_SEARCH_AGENTS,
   AI_TRAINING_AGENTS,
@@ -72,3 +92,14 @@ export {
   toMarkdown,
   parseHtml,
 } from './geo';
+export * from './touch';
+export {
+  applyRegionEdits,
+  markRegions,
+  pageMeta,
+  pageUrl,
+  pathForAddress,
+  regionsOf,
+  isPagePath,
+} from './pages';
+export type { PageInfo, Region, RegionEdit } from './pages';

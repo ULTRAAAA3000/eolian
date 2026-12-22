@@ -2,7 +2,9 @@
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
-import { CoreError } from '@eolian/core';
+import PublishNote from '../../components/app/PublishNote.astro';
+import PublishMode from '../../components/app/PublishMode.astro';
+import { CoreError, needsApproval } from '@eolian/core';
 import { importWebsite, sourceFromForm } from '../../lib/import/service';
 import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/cloudflare';
 import { getCms } from '../../lib/cms/runtime';
@@ -140,6 +142,7 @@ else if (Astro.url.searchParams.get('imported')) {
   notice = 'Domain updated.';
 }
 if (Astro.url.searchParams.get('revoked')) panel = 'agent';
+if (Astro.url.searchParams.get('publishing')) panel = 'agent';
 if (Astro.url.searchParams.get('domain')) panel = 'domain';
 
 if (cms.saas) {
@@ -153,6 +156,10 @@ if (cms.saas) {
   }
 }
 const domains = await core.listDomains(site.id);
+/** Agents signed in to the account that may edit this site. */
+const agents = (await core.listGrants(account.id))
+  .filter((g) => !g.siteId || g.siteId === site.id)
+  .map((g) => g.clientName);
 
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
@@ -200,8 +207,8 @@ const fmt = (ms: number) =>
           <a href={live} target="_blank" rel="noopener" class="btn btn-sm">
             Open site
           </a>
-          <a href={`${here}/edit`} class="btn btn-sm btn-blue">
-            Edit text
+          <a href={`${here}/editor`} class="btn btn-sm btn-blue">
+            Edit on the page
           </a>
         </Fragment>
       )}
@@ -217,6 +224,8 @@ const fmt = (ms: number) =>
       </p>
     )}
 
+    <PublishNote core={core} site={site} />
+
     <div class="studio-main">
       <div id="canvas-wrap" class="canvas">
         {site.liveCommitId ? (
@@ -229,7 +238,11 @@ const fmt = (ms: number) =>
             <p>Tell your agent what this site should be, and ask it to publish.</p>
           </div>
         )}
-        <Ask about={`my site "${site.name}" (${live})`} />
+        <Ask
+          about={`my site "${site.name}" (id ${site.id}, ${live})`}
+          connector={`${origin}/mcp/account`}
+          agents={agents}
+        />
       </div>
 
       <div class="dock">
@@ -263,7 +276,9 @@ const fmt = (ms: number) =>
               ? 'Account agents only'
               : `${tokens.length} ${tokens.length === 1 ? 'token' : 'tokens'}`}
           </span>
-          <span class="dock-sub">Who can edit this site</span>
+          <span class="dock-sub">
+            {needsApproval(site) ? 'Publishing needs your OK' : 'Agents publish on their own'}
+          </span>
         </button>
         <button type="button" class="dock-card" data-sheet="files">
           <span class="dock-title">Files and export</span>
@@ -433,6 +448,7 @@ const fmt = (ms: number) =>
         {problem}
       </p>
     )}
+    <PublishMode site={site} />
     <section>
       <p class="mt-4 max-w-[60ch] text-ink-soft">
         Agents you connected through <code class="font-mono text-sm">{origin}/mcp/account</code>{' '}

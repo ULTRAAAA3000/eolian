@@ -13,7 +13,7 @@ export function agentPrompt(origin: string): string {
 1. Run the build (for Next.js set output: "export" first). Find the folder with index.html (usually dist or out).
 2. Run this, replacing "dist" with that folder:
    ${curlCommand(origin)}
-3. Give me the "url" and the "claimUrl" from the answer, and keep "siteToken". To update the same site, send it as the header "Authorization: Bearer <siteToken>".`;
+3. Give me the "url" and the "claimUrl" (or "reviewUrl", if I have to approve first) from the answer, and keep "siteToken". To update the same site, send it as the header "Authorization: Bearer <siteToken>".`;
 }
 
 export function chatPrompt(origin: string): string {
@@ -23,7 +23,9 @@ export function chatPrompt(origin: string): string {
 export function githubWorkflow(origin: string, build?: NeedsBuild): string {
   const command = build?.command ?? 'npm install && npm run build';
   const output = build?.output ?? 'dist';
-  return `name: Publish to Eolian
+  return `# On a site you own, each upload waits for your OK in the Eolian dashboard.
+# To publish pushes directly, set the site to publish without asking.
+name: Publish to Eolian
 on:
   push:
     branches: [main]

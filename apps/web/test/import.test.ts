@@ -42,6 +42,7 @@ async function harness() {
         fetchImpl,
         liveUrl: (s) => `https://${s.slug}.sites.test/`,
         claimUrl: (c) => `https://dash.test/claim?c=${c}`,
+        reviewUrl: (s) => `https://dash.test/dashboard/${s.id}/review`,
       },
     );
   const ext = createCmsExtension({ core, origin: 'https://eolian.test', store, fetchImpl });
@@ -151,5 +152,27 @@ describe('import_site over MCP', () => {
     const c = await call('site_create', { name: 'Cafe' });
     const r = await call('upload_key', { site_token: c.structuredContent.siteToken });
     expect(r.structuredContent.command).toContain('/api/deploy');
+  });
+});
+
+describe('uploads to a site that has an owner', () => {
+  it('wait for the owner instead of going live, and a newer upload replaces them', async () => {
+    const { deploy, core } = await harness();
+    const account = await core.upsertAccount({ googleSub: 'g', email: 'o@example.com' });
+    const site = await core.createSite({ name: 'Owned', accountId: account.id });
+    const token = await core.issueSiteToken(site.id, 'ci');
+
+    for (const title of ['One', 'Two']) {
+      const res = await deploy(zip({ 'index.html': page(title) }), '', token);
+      expect(res.status).toBe(202);
+      expect(await res.json()).toMatchObject({
+        status: 'awaiting_approval',
+        reviewUrl: `https://dash.test/dashboard/${site.id}/review`,
+      });
+    }
+    expect((await core.getSite(site.id)).liveCommitId).toBeNull();
+    const draft = await core.draftStatus(site.id);
+    await core.approvePublish(site.id, draft.rev);
+    expect(new TextDecoder().decode(await core.readFile(site.id, 'index.html'))).toContain('Two');
   });
 });

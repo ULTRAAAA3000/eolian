@@ -3,6 +3,7 @@ import { createAccounts } from './accounts';
 import { createAdminStore } from './admin';
 import { createAdminDirectory } from './admin-directory';
 import { createAdminOps } from './admin-ops';
+import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
 import { createForms } from './forms';
@@ -24,6 +25,8 @@ import { deleteAccountData, deleteOwnedSite } from './maintenance';
 import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
+import { createPages } from './pages';
+import { BETA_LIMITS, createPlans, siteLimitMessage, type AccountLimits } from './plans';
 import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
@@ -36,6 +39,8 @@ import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from '.
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
 const MAX_OPS_PER_WRITE = 100;
+/** Commit messages of uploads start with this (apps/web/src/lib/import). */
+export const IMPORT_PREFIX = 'Imported ';
 const ANONYMOUS_TTL_MS = 48 * 60 * 60 * 1000;
 const MAX_MESSAGE = 200;
 const MAX_BRIEF = 20_000;
@@ -49,6 +54,7 @@ interface SiteRow {
   name: string;
   brief: string;
   status: Site['status'];
+  publish_mode: Site['publishMode'];
   live_commit_id: string | null;
   created_at: number;
   expires_at: number | null;
@@ -71,6 +77,7 @@ const toSite = (r: SiteRow): Site => ({
   name: r.name,
   brief: r.brief,
   status: r.status,
+  publishMode: r.publish_mode,
   liveCommitId: r.live_commit_id,
   createdAt: r.created_at,
   expiresAt: r.expires_at,
@@ -127,11 +134,17 @@ const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',
  * The CMS core. Every method takes a siteId: authorization (which sites a caller may touch)
  * belongs to the layer above (see tools.ts / docs/core-architecture.md).
  */
-export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
+export function createCore(
+  deps: CoreDeps,
+  limits: Limits = DEFAULT_LIMITS,
+  accountLimits: AccountLimits = BETA_LIMITS,
+) {
   const { db, blobs } = deps;
   const rt: Runtime = deps.runtime ?? systemRuntime;
 
   const headScripts = createHeadScripts(db, rt);
+  const approvals = createApprovals(db, rt);
+  const plans = createPlans(db, rt, accountLimits);
 
   async function getSite(siteId: string): Promise<Site> {
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
@@ -153,10 +166,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const anonymous = !input.accountId;
     // A random suffix keeps slugs unique without a lookup loop and makes them unguessable.
     const slug = `${slugify(name)}-${rt.id('x').slice(-6)}`;
+    let inserted: { meta?: { changes?: number } };
     try {
-      await db
+      // The count is part of the insert, so parallel calls cannot pass the account's site limit.
+      inserted = await db
         .prepare(
-          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at) VALUES (?,?,?,?,?,?,?)`,
+          `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+           WHERE ?2 IS NULL OR (SELECT COUNT(*) FROM sites WHERE account_id = ?2) < ?8`,
         )
         .bind(
           id,
@@ -166,11 +183,14 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
           anonymous ? 'anonymous' : 'claimed',
           now,
           anonymous ? now + ANONYMOUS_TTL_MS : null,
+          accountLimits.sites,
         )
         .run();
     } catch {
       throw new CoreError('conflict', 'Could not allocate a site address, try again.');
     }
+    if (inserted.meta?.changes === 0)
+      throw new CoreError('limit', siteLimitMessage(accountLimits.sites));
     return getSite(id);
   }
 
@@ -394,6 +414,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         'Too much unpublished content is stored for this site. Publish or discard the draft and try again later.',
       );
     }
+    await plans.assertStorageRoom(siteId, incoming);
   }
 
   async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
@@ -435,12 +456,13 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       prepared.push({ path: op.path, hash, size: op.content.byteLength });
     }
 
-    // 2. Metadata in one transaction.
+    // 2. Metadata in one transaction. A new draft counts its revisions from the current time, so a
+    // draft that was discarded and started over never repeats a revision the owner has looked at.
     const st: SqlStatement[] = [
       db
         .prepare(
           `INSERT OR IGNORE INTO drafts (site_id, base_commit_id, rev, updated_at)
-           SELECT id, live_commit_id, 0, ? FROM sites WHERE id = ?`,
+           SELECT id, live_commit_id, ?1, ?1 FROM sites WHERE id = ?2`,
         )
         .bind(now, siteId),
     ];
@@ -503,6 +525,9 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     await db.batch([
       db.prepare(`DELETE FROM draft_files WHERE site_id = ?`).bind(siteId),
       db.prepare(`DELETE FROM drafts WHERE site_id = ?`).bind(siteId),
+      db
+        .prepare(`DELETE FROM publish_requests WHERE site_id = ? AND status = 'pending'`)
+        .bind(siteId),
     ]);
   }
 
@@ -563,15 +588,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     return m;
   }
 
-  /**
-   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
-   * and moves the live pointer. If anything changed concurrently the pointer does not move.
-   */
-  async function publish(
-    siteId: string,
-    input: { message: string; author?: Author },
-  ): Promise<{ commit: Commit; warnings: Finding[] }> {
-    const message = validMessage(input.message);
+  /** Everything that must hold before the draft can go live. */
+  async function preflight(siteId: string) {
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const d = await draftRow(siteId);
@@ -595,6 +613,53 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         'Publishing is blocked by failed checks. Fix them in the draft and publish again.',
         findings,
       );
+    }
+    return { site, d, findings };
+  }
+
+  /** Ask the owner to publish the draft. It must pass the checks first. */
+  async function requestPublish(siteId: string, input: { message: string }) {
+    const message = validMessage(input.message);
+    const { findings } = await preflight(siteId);
+    const { notify } = await approvals.savePublishRequest(siteId, message);
+    return { notify, warnings: findings };
+  }
+
+  /**
+   * The owner's OK. `rev` is the draft revision the owner looked at: if the agent changed the
+   * draft since, nothing is published and the owner is shown the new one.
+   */
+  async function approvePublish(siteId: string, rev: number) {
+    const request = await approvals.publishRequest(siteId);
+    if (request?.status !== 'pending')
+      throw new CoreError('conflict', 'There is nothing waiting for your OK.');
+    const published = await publish(siteId, {
+      message: request.message,
+      author: 'agent',
+      approvedRev: rev,
+    });
+    return published;
+  }
+
+  /**
+   * Publish the open draft: checks, then one transaction that creates the commit, its manifest
+   * and moves the live pointer. If anything changed concurrently the pointer does not move.
+   * An agent (the default author) is refused on sites that need the owner's OK.
+   */
+  async function publish(
+    siteId: string,
+    input: { message: string; author?: Author; approvedRev?: number },
+  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+    const message = validMessage(input.message);
+    const { site, d, findings } = await preflight(siteId);
+    if (input.approvedRev !== undefined) {
+      if (d.rev !== input.approvedRev)
+        throw new CoreError(
+          'conflict',
+          'The draft changed while you were looking at it. Check the new version and publish again.',
+        );
+    } else if ((input.author ?? 'agent') === 'agent' && needsApproval(site)) {
+      throw new CoreError('blocked', 'The owner has to approve this before it goes live.');
     }
 
     const id = rt.id('c');
@@ -634,6 +699,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       );
     }
     const row = await db.prepare(`SELECT * FROM commits WHERE id = ?`).bind(id).first<CommitRow>();
+    // Whatever an agent was waiting to publish is now live (approved, or published by the owner).
+    await approvals.markPublished(siteId, row!.seq);
     return { commit: toCommit(row!), warnings: findings };
   }
 
@@ -674,6 +741,12 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     if (!target) throw new CoreError('not_found', 'No such version on this site.');
     if (target.id === site.liveCommitId)
       throw new CoreError('invalid', 'That version is already live.');
+    if ((input.author ?? 'agent') === 'agent' && needsApproval(site)) {
+      throw new CoreError(
+        'blocked',
+        'Only the owner can restore a version of this site: it is one button in the dashboard, under Versions.',
+      );
+    }
     const message = validMessage(input.message ?? `Restored version ${target.seq}`);
     const id = rt.id('c');
     const now = rt.now();
@@ -791,7 +864,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     const preview = ref === 'draft';
     const base: Record<string, string> = {
       'x-content-type-options': 'nosniff',
-      'referrer-policy': 'strict-origin-when-cross-origin',
+      // A preview address is a secret: it must not travel to other sites in the Referer header.
+      'referrer-policy': preview ? 'no-referrer' : 'strict-origin-when-cross-origin',
       ...(preview ? { 'x-robots-tag': 'noindex', 'cache-control': 'no-store' } : {}),
     };
     const caching: Record<string, string> = preview
@@ -976,17 +1050,8 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
         'There is an open draft. Publish or discard it before importing.',
       );
     }
-    const keep = new Set(files.map((f) => f.path));
-    const ops: DraftOp[] = files.map((f) => ({ path: f.path, content: f.content }));
-    if (site.liveCommitId) {
-      for (const e of await listFiles(siteId, 'live')) {
-        if (!keep.has(e.path) && !input.keep?.(e.path)) ops.push({ path: e.path, delete: true });
-      }
-    }
     try {
-      for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE) {
-        await writeDraft(siteId, ops.slice(i, i + MAX_OPS_PER_WRITE));
-      }
+      await stageFiles(site, files, input.keep);
       return await publish(siteId, input);
     } catch (e) {
       await discardDraft(siteId);
@@ -994,15 +1059,36 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
   }
 
+  /** Writes the files into a fresh draft as the whole new content of the site. */
+  async function stageFiles(
+    site: Site,
+    files: { path: string; content: Uint8Array }[],
+    keepLive?: (path: string) => boolean,
+  ): Promise<void> {
+    const keep = new Set(files.map((f) => f.path));
+    const ops: DraftOp[] = files.map((f) => ({ path: f.path, content: f.content }));
+    if (site.liveCommitId) {
+      for (const e of await listFiles(site.id, 'live')) {
+        if (!keep.has(e.path) && !keepLive?.(e.path)) ops.push({ path: e.path, delete: true });
+      }
+    }
+    for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE) {
+      await writeDraft(site.id, ops.slice(i, i + MAX_OPS_PER_WRITE));
+    }
+  }
+
   /**
    * Publishes an uploaded site (see import.ts) over the current one. Files come from the upload,
    * but what was made on Eolian and is not in it stays: collections and site.json.
+   *
+   * An agent's upload to a site that needs the owner's OK stops at the draft and asks for it:
+   * `commit` is then null and `notify` says whether the owner should be told.
    */
   async function importSite(
     siteId: string,
     prepared: PreparedSite,
     input: { message: string; author?: Author },
-  ): Promise<{ commit: Commit; warnings: Finding[] }> {
+  ): Promise<{ commit: Commit | null; warnings: Finding[]; notify?: boolean }> {
     let files = prepared.files;
     const live = prepared.generatedSiteJson
       ? (await lookup(siteId, 'live', ['site.json'])).get('site.json')
@@ -1017,7 +1103,30 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
       const content = new TextEncoder().encode(`${JSON.stringify(json, null, 2)}\n`);
       files = files.map((f) => (f.path === 'site.json' ? { path: f.path, content } : f));
     }
-    return importFiles(siteId, files, { ...input, keep: isCollectionPath });
+    const site = await getSite(siteId);
+    if ((input.author ?? 'agent') !== 'agent' || !needsApproval(site)) {
+      return importFiles(siteId, files, { ...input, keep: isCollectionPath });
+    }
+    if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    if ((await draftStatus(siteId)).exists) {
+      // A newer upload replaces one the owner has not answered yet; other drafts are left alone.
+      const waiting = await approvals.publishRequest(siteId);
+      if (waiting?.status !== 'pending' || !waiting.message.startsWith(IMPORT_PREFIX)) {
+        throw new CoreError(
+          'conflict',
+          'There is an open draft. Publish or discard it before importing.',
+        );
+      }
+      await discardDraft(siteId);
+    }
+    try {
+      await stageFiles(site, files, isCollectionPath);
+      const asked = await requestPublish(siteId, input);
+      return { commit: null, ...asked };
+    } catch (e) {
+      await discardDraft(siteId);
+      throw e;
+    }
   }
 
   /** True when site.json asks for index.html at unknown page addresses (single-page apps). */
@@ -1032,17 +1141,21 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     }
   }
 
-  const accounts = createAccounts(db, rt, getSite);
+  const accounts = createAccounts(db, rt, getSite, accountLimits.sites);
   const passwords = createPasswords(db, rt, accounts);
 
   return {
     ...accounts,
     ...passwords,
     ...createOAuth(db, rt),
-    ...createForms(db, rt),
+    ...createForms(db, rt, plans),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
+    ...approvals,
+    requestPublish,
+    approvePublish,
+    ...createPages({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
@@ -1056,6 +1169,7 @@ export function createCore(deps: CoreDeps, limits: Limits = DEFAULT_LIMITS) {
     deleteSite: (accountId: string, siteId: string) =>
       deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
+    plans,
     getSite,
     getSiteBySlug,
     setBrief,

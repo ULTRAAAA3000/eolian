@@ -53,9 +53,11 @@ const cms = await getCms();
 const sites = await deps.core.listSitesForAccount(account.id);
 const suspended = await deps.core.suspendedSitesOf(account.id);
 const grants = await deps.core.listGrants(account.id);
+const waiting = await deps.core.sitesAwaitingApproval(account.id);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
+const siteLimit = Astro.url.searchParams.get('claim') === 'limit';
 const address = (slug: string) =>
   cms?.sitesDomain ? `https://${slug}.${cms.sitesDomain}/` : `${deps.origin}/s/${slug}/`;
 const activity = (
@@ -114,6 +116,16 @@ const fmt = (ms: number) =>
       </p>
     )}
 
+    {siteLimit && (
+      <p role="alert" class="border border-warn px-4 py-3 text-warn">
+        The site was not added: the free beta allows a limited number of sites per account and yours
+        is full. Delete one, then open the claim link again.{' '}
+        <a href="/dashboard/account/pro" class="underline underline-offset-4">
+          Plan and usage
+        </a>
+      </p>
+    )}
+
     {sites.length === 0 ? (
       <section class="start on-dark">
         <div>
@@ -166,10 +178,14 @@ const fmt = (ms: number) =>
               )}
               <span class="flex items-center justify-between gap-3 px-4 pb-1 pt-3">
                 <span class="min-w-0 truncate text-base font-semibold">{s.name}</span>
-                <span class:list={['chip', s.liveCommitId && 'ok']}>
-                  <span class="dot" aria-hidden="true" />
-                  {s.liveCommitId ? 'Live' : 'Draft'}
-                </span>
+                {waiting.has(s.id) ? (
+                  <span class="chip text-warn">Needs your OK</span>
+                ) : (
+                  <span class:list={['chip', s.liveCommitId && 'ok']}>
+                    <span class="dot" aria-hidden="true" />
+                    {s.liveCommitId ? 'Live' : 'Draft'}
+                  </span>
+                )}
               </span>
               <span class="block truncate px-4 pb-4 text-xs text-ink-soft">
                 {address(s.slug).replace(/^https:\/\/|\/$/g, '')}

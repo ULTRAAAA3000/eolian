@@ -23,6 +23,9 @@ export interface DeployDeps {
   store: KeyValueStore;
   liveUrl(site: Site): string;
   claimUrl(code: string): string;
+  /** Where the owner approves an upload to their site. */
+  reviewUrl(site: Site): string;
+  notifyApproval?(site: Site, message: string): Promise<void>;
   fetchImpl?: typeof fetch;
 }
 
@@ -89,7 +92,17 @@ export async function handleDeploy(request: Request, deps: DeployDeps): Promise<
             expiresAt: r.site.expiresAt ? new Date(r.site.expiresAt).toISOString() : null,
           }
         : {};
-    return json(200, {
+    if (r.version === null && r.notify) await deps.notifyApproval?.(r.site, r.message);
+    const waiting =
+      r.version === null
+        ? {
+            status: 'awaiting_approval',
+            reviewUrl: deps.reviewUrl(r.site),
+            message: 'Not live yet: the owner of the site has to approve it at reviewUrl.',
+          }
+        : { status: 'published' };
+    return json(r.version === null ? 202 : 200, {
+      ...waiting,
       url: deps.liveUrl(r.site),
       version: r.version,
       files: r.files,

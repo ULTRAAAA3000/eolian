@@ -1,0 +1,357 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import Sheet from '../../../components/app/Sheet.astro';
+import { CoreError, isPagePath, pageUrl } from '@eolian/core';
+import { getCms } from '../../../lib/cms/runtime';
+import { editorDocument } from '../../../lib/cms/editor-frame';
+import { savePage } from '../../../lib/cms/editor-save';
+import TouchLayer from '../../../components/app/TouchLayer.astro';
+import { touchAsk, touchSave } from '../../../lib/touch/actions';
+import { touchDocument } from '../../../lib/touch/frame';
+import { askModelsOfHost } from '../../../lib/touch/runtime';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
+
+export const prerender = false;
+
+const cms = await getCms();
+if (!cms) return new Response('Not found', { status: 404 });
+const { core } = cms;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}/editor`));
+const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
+if (!site) return Astro.redirect('/dashboard?site=missing');
+
+const here = `/dashboard/${site.id}/editor`;
+const at = (p: string, extra = '') => `${here}?path=${encodeURIComponent(p)}${extra}`;
+let path = Astro.url.searchParams.get('path') ?? 'index.html';
+let problem: string | null = null;
+let panel = '';
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, cms.dashOrigin))
+    return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  path = String(form.get('path') ?? path);
+  // The page editor saves in the background and keeps the screen if something is wrong.
+  if (action === 'save') return savePage(core, site.id, form);
+  if (action === 'touch-save') return touchSave(core, site.id, form);
+  if (action === 'touch-ask') {
+    const { models, counter } = await askModelsOfHost();
+    return touchAsk(models, counter, account.id, form);
+  }
+  try {
+    if (action === 'publish') {
+      await core.publish(site.id, {
+        message: 'Edited in the dashboard',
+        author: 'user',
+      });
+      return Astro.redirect(at(path, '&published=1'), 303);
+    }
+    if (action === 'discard') {
+      await core.discardDraft(site.id);
+      const stays = (await core.listFiles(site.id)).some((f) => f.path === path);
+      return Astro.redirect(at(stays ? path : 'index.html'), 303);
+    }
+    if (action === 'rebase') {
+      await core.rebaseDraft(site.id);
+      return Astro.redirect(at(path), 303);
+    }
+    if (action === 'new-page') {
+      panel = 'new-page';
+      const made = await core.createPage(site.id, {
+        title: String(form.get('title') ?? ''),
+        address: String(form.get('address') ?? ''),
+        copyFrom: path,
+      });
+      return Astro.redirect(at(made), 303);
+    }
+    if (action === 'page') {
+      panel = 'page';
+      await core.editPage(site.id, path, {
+        title: String(form.get('title') ?? ''),
+        description: String(form.get('description') ?? ''),
+      });
+      const address = String(form.get('address') ?? '').trim();
+      const moved =
+        address && address !== pageUrl(path) && path !== 'index.html'
+          ? await core.movePage(site.id, path, address)
+          : path;
+      return Astro.redirect(at(moved), 303);
+    }
+    if (action === 'delete-page') {
+      panel = 'page';
+      await core.deletePage(site.id, path);
+      return Astro.redirect(at('index.html'), 303);
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    const bad = (e.findings ?? [])
+      .filter((f) => f.level === 'block')
+      .slice(0, 3)
+      .map((f) => `${f.path ? f.path + ': ' : ''}${f.message}`)
+      .join(' ');
+    problem = bad ? `${e.message} ${bad}` : e.message;
+  }
+}
+
+const files = await core.listFiles(site.id, 'draft');
+if (!files.some((f) => f.path === path && isPagePath(f.path))) {
+  path = files.find((f) => isPagePath(f.path))?.path ?? '';
+}
+if (!path) return Astro.redirect(`/dashboard/${site.id}`);
+const pages = await core.listPages(site.id);
+const page = await core.editablePage(site.id, path);
+const draft = await core.draftStatus(site.id);
+const current = pages.find((p) => p.path === path);
+const changed = draft.changes.length;
+---
+
+<Dash
+  title={`Edit ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  signedIn
+  tab="sites"
+  bare
+>
+  <div class="studio editor" data-editor data-path={path} data-hash={page.hash} data-action={here}>
+    <div class="studio-bar">
+      <a href={`/dashboard/${site.id}`} class="btn btn-sm">
+        ← {site.name}
+      </a>
+      <label class="min-w-0 flex-1 basis-40">
+        <span class="sr-only">Page</span>
+        <select data-page-switch>
+          {pages.map((p) => (
+            <option value={at(p.path)} selected={p.path === path}>
+              {p.title || p.url} · {p.url}
+              {p.change ? ' •' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="button" class="btn btn-sm" data-sheet="new-page">
+        New page
+      </button>
+      <button type="button" class="btn btn-sm" data-sheet="page">
+        Page settings
+      </button>
+      <div class="seg" role="group" aria-label="What you are changing">
+        <button type="button" data-mode="text" aria-pressed="true">
+          Text
+        </button>
+        <button type="button" data-mode="design" aria-pressed="false">
+          Design
+        </button>
+      </div>
+      <div class="seg device-switch" role="group" aria-label="Preview size">
+        <button type="button" data-device="1280" data-target="canvas" aria-pressed="true">
+          Desktop
+        </button>
+        <button type="button" data-device="834" data-target="canvas" aria-pressed="false">
+          Tablet
+        </button>
+        <button type="button" data-device="390" data-target="canvas" aria-pressed="false">
+          Phone
+        </button>
+      </div>
+    </div>
+
+    {problem && !panel && (
+      <p role="alert" class="border border-bad px-4 py-2.5 text-sm text-bad">
+        {problem}
+      </p>
+    )}
+    <p role="alert" class="hidden border border-bad px-4 py-2.5 text-sm text-bad" data-save-error />
+    {Astro.url.searchParams.get('published') && (
+      <p role="status" class="border border-ok px-4 py-2.5 text-sm text-ok">
+        Published. Visitors see it now.
+      </p>
+    )}
+
+    <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
+      <iframe
+        title={`Editing ${current?.title || path}`}
+        sandbox="allow-scripts"
+        srcdoc={touchDocument(editorDocument(page.document))}
+      />
+      <TouchLayer part="layer" />
+    </div>
+
+    <TouchLayer part="dock" />
+
+    <div class="picture card hidden" data-picture>
+      <label class="btn btn-blue">
+        Replace picture
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+          class="sr-only"
+        />
+      </label>
+      <label class="min-w-0 flex-1 basis-48">
+        <span class="sr-only">Description of the picture</span>
+        <input type="text" maxlength="300" placeholder="Describe the picture" />
+      </label>
+      <button type="button" class="btn btn-sm" data-picture-close>
+        Done
+      </button>
+    </div>
+    <div class="picture card hidden" data-link>
+      <label class="min-w-0 flex-1 basis-48">
+        <span class="sr-only">Where this link goes</span>
+        <input
+          type="text"
+          maxlength="2000"
+          placeholder="/menu or https://..."
+          list="page-addresses"
+        />
+      </label>
+      <datalist id="page-addresses">
+        {pages.map((p) => (
+          <option value={p.url}>{p.title}</option>
+        ))}
+      </datalist>
+      <span class="text-xs text-ink-soft">Where the link goes</span>
+    </div>
+
+    <div class="savebar">
+      <p class="min-w-0 flex-1 basis-48 text-sm" data-state>
+        {changed
+          ? `${changed} unpublished ${changed === 1 ? 'change' : 'changes'}. Visitors do not see ${changed === 1 ? 'it' : 'them'} yet.`
+          : 'Tap any text or picture to change it.'}
+      </p>
+      <button type="button" class="btn" data-save disabled>
+        Save draft
+      </button>
+      {draft.exists && draft.stale ? (
+        <form method="post">
+          <input type="hidden" name="path" value={path} />
+          <button name="action" value="rebase" class="btn btn-blue">
+            Update to the latest version
+          </button>
+        </form>
+      ) : (
+        <button type="button" class="btn btn-blue" data-publish disabled={changed === 0}>
+          Publish
+        </button>
+      )}
+      {changed > 0 && (
+        <button type="button" class="btn" data-sheet="changes">
+          Changes
+        </button>
+      )}
+      <form method="post" data-publish-form class="hidden">
+        <input type="hidden" name="path" value={path} />
+        <input type="hidden" name="action" value="publish" />
+      </form>
+    </div>
+  </div>
+
+  <Sheet id="changes" title="Unpublished changes">
+    <ul class="card overflow-hidden">
+      {draft.changes.map((c) => (
+        <li class="row">
+          <span class="min-w-0 break-all font-mono text-xs">{c.path}</span>
+          <span class="chip">{c.change}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="text-ink-soft">
+      This is everything that will go live, including anything your agent has not published yet.
+    </p>
+    <form method="post">
+      <input type="hidden" name="path" value={path} />
+      <button name="action" value="discard" class="btn text-bad">
+        Discard all changes
+      </button>
+    </form>
+  </Sheet>
+
+  <Sheet id="new-page" title="New page" open={panel === 'new-page'}>
+    {panel === 'new-page' && problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    <p class="text-ink-soft">
+      The new page starts as a copy of the one you are on, so it keeps the design. Then change its
+      words.
+    </p>
+    <form method="post" class="flex flex-col gap-3">
+      <input type="hidden" name="action" value="new-page" />
+      <input type="hidden" name="path" value={path} />
+      <label>
+        <span class="eyebrow">Title</span>
+        <input name="title" required maxlength="200" placeholder="Our menu" class="mt-1.5" />
+      </label>
+      <label>
+        <span class="eyebrow">Address (optional)</span>
+        <input name="address" maxlength="120" placeholder="menu" class="mt-1.5" />
+      </label>
+      <button class="btn btn-blue">Create page</button>
+    </form>
+  </Sheet>
+
+  <Sheet id="page" title="Page settings" open={panel === 'page'}>
+    {panel === 'page' && problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    <form method="post" class="flex flex-col gap-3">
+      <input type="hidden" name="action" value="page" />
+      <input type="hidden" name="path" value={path} />
+      <label>
+        <span class="eyebrow">Title in the browser tab and search results</span>
+        <input name="title" maxlength="200" value={page.meta.title} class="mt-1.5" />
+      </label>
+      <label>
+        <span class="eyebrow">Description for search results</span>
+        <textarea
+          name="description"
+          maxlength="500"
+          rows="3"
+          class="mt-1.5"
+        >{page.meta.description}</textarea>
+      </label>
+      {path !== 'index.html' && (
+        <label>
+          <span class="eyebrow">Address</span>
+          <input name="address" maxlength="120" value={pageUrl(path)} class="mt-1.5" />
+        </label>
+      )}
+      <button class="btn btn-blue">Save to draft</button>
+    </form>
+    <a href={`/dashboard/${site.id}/edit?path=${encodeURIComponent(path)}`} class="linkbtn">
+      Edit the code of this page
+    </a>
+    {path !== 'index.html' && (
+      <details class="card danger-zone p-4">
+        <summary class="cursor-pointer font-semibold">Delete this page</summary>
+        <p class="mt-2 text-ink-soft">Nothing changes for visitors until you publish.</p>
+        <form method="post" class="mt-3">
+          <input type="hidden" name="path" value={path} />
+          <button name="action" value="delete-page" class="btn text-bad">
+            Delete page
+          </button>
+        </form>
+      </details>
+    )}
+  </Sheet>
+
+  <script
+    type="application/json"
+    id="regions"
+    set:html={JSON.stringify(page.regions).replace(/</g, '\\u003c')}
+  />
+</Dash>
+
+<script>
+  import '../../../scripts/screens';
+  import '../../../scripts/editor';
+  import '../../../scripts/touch';
+</script>

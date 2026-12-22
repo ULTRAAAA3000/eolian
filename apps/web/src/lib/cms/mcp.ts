@@ -1,4 +1,5 @@
 import { claimCodeFrom } from '../auth/next';
+import { notSignedIn } from './handoff';
 import {
   CoreError,
   callTool,
@@ -7,6 +8,10 @@ import {
   type Site,
   type ToolContext,
 } from '@eolian/core';
+import type { Mailer } from '../waitlist/mailer';
+import { compare, type BrowserBinding } from './screenshot';
+import { liveUrl, previewUrl, reviewUrl } from './urls';
+import { sendApprovalMail } from './notify';
 import type { McpExtension } from '../doctor/mcp';
 import { consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
@@ -50,14 +55,19 @@ const SITE_ADD = {
     },
     additionalProperties: false,
   },
-  annotations: { idempotentHint: true },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    openWorldHint: false,
+    idempotentHint: true,
+  },
 };
 
 const IMPORT_SITE = {
   name: 'import_site',
   title: 'Publish an existing website',
   description:
-    'Publish a website that already exists, from a public GitHub or GitLab repository: plain HTML, or a project with its built output (dist, build, out) committed. Without "site" a new site is created; with it that site\'s files are replaced. Eolian does not run builds: a source project is answered with the steps. For a folder on your own computer, call upload_key and run the command it returns.',
+    'Publish a website that already exists, from a public GitHub or GitLab repository: plain HTML, or a project with its built output (dist, build, out) committed. Without "site" a new site is created; with it that site\'s files are replaced. On a site with an owner the result waits for their approval (review link). Eolian does not run builds: a source project is answered with the steps. For a folder on your own computer, call upload_key and run the command it returns.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -73,7 +83,7 @@ const IMPORT_SITE = {
     required: ['git_url'],
     additionalProperties: false,
   },
-  annotations: { destructiveHint: true },
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 };
 
 const UPLOAD_KEY = {
@@ -86,7 +96,7 @@ const UPLOAD_KEY = {
     properties: { site: { type: 'string', description: 'Site id or slug.' } },
     additionalProperties: false,
   },
-  annotations: {},
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
 
 const UPLOAD_KEY_TTL_MS = 60 * 60 * 1000;
@@ -101,6 +111,13 @@ const fail = (text: string) => ({ content: [{ type: 'text', text }], isError: tr
 const bearer = (request: Request) =>
   /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
 
+/** Pictures are rendered on a shared, metered browser. */
+export const SCREENSHOT_POLICY: RateLimitPolicy = {
+  scope: 'screenshot',
+  limit: 20,
+  windowSeconds: 3600,
+};
+
 export interface CmsMcpDeps {
   core: Core;
   /** Public origin of the site, e.g. https://eolian.app */
@@ -110,6 +127,10 @@ export interface CmsMcpDeps {
   /** When set, published sites live at https://<slug>.<sitesDomain>/ (served by apps/serve). */
   sitesDomain?: string;
   store: KeyValueStore;
+  /** Sends the "waiting for your OK" email. Without it the agent's review link is the only way. */
+  mailer?: Mailer;
+  /** Cloudflare Browser Run; absent: previews come without screenshots. */
+  browser?: BrowserBinding;
   createPolicy?: RateLimitPolicy;
   /** True on /mcp/account: tools are described for a signed-in agent. */
   accountMode?: boolean;
@@ -119,10 +140,21 @@ export interface CmsMcpDeps {
 
 export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
   const policy = deps.createPolicy ?? CREATE_POLICY;
-  const siteUrl = (s: Site) =>
-    deps.sitesDomain ? `https://${s.slug}.${deps.sitesDomain}/` : `${deps.origin}/s/${s.slug}/`;
+  const siteUrl = (s: Site) => liveUrl(deps, s);
   const claimUrl = (code: string) =>
     `${deps.dashOrigin ?? deps.origin}/claim?c=${encodeURIComponent(code)}`;
+
+  const notifyApproval = (site: Site, message: string) => sendApprovalMail(deps, site, message);
+
+  async function screenshot(
+    site: Site,
+    urls: { before: string | null; after: string },
+    device: 'phone' | 'desktop',
+  ) {
+    const rate = await consume(deps.store, site.id, SCREENSHOT_POLICY);
+    if (!rate.allowed) return { error: 'No screenshot: too many in the last hour.' };
+    return compare(deps.browser!, urls, device);
+  }
 
   const anonymousTools = [...toolList(), IMPORT_SITE, UPLOAD_KEY].map((t) => {
     if (t.name === 'site_create') return t;
@@ -146,8 +178,8 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     tools,
     ...(deps.accountMode ? { serverInfo: { name: 'eolian', title: 'Eolian' } } : {}),
     instructions: deps.accountMode
-      ? 'An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder). Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, then publish and give the user the live address. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add.'
-      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. Signed-in users can connect to /mcp/account instead and use their account. An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder).',
+      ? 'Eolian CMS, signed in: site_create makes a site in the user\'s account; it appears in their dashboard at once. Write files with draft_write, run draft_check, show the draft with draft_preview, then publish. publish normally answers "awaiting_approval": give the user the review link, and report the site as updated only when publish_status says it was published. With several sites pass "site" (id or slug). A site published earlier without an account is added with site_add. An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder).'
+      : 'Eolian CMS: create a site with site_create (returns an access token), write files with draft_write, run draft_check, then publish. Pass the token as site_token in every later call. Show the draft with draft_preview before publishing. If publish answers "awaiting_approval" (the site has an owner), give the user the review link and wait for publish_status. After publishing always give the user both the live address and the claim link from the result: opening the claim link puts the site in their dashboard, otherwise it is deleted after 48 hours. This connection is not signed in: it cannot edit sites that are already in someone\'s account. For those, tell the person to replace this connector with /mcp/account. An existing website is published with import_site (from GitHub/GitLab) or upload_key (from a folder).',
     async call(name, rawArgs, request, client) {
       const result = await handle(name, rawArgs, request, client);
       // Usage counter for the owner admin panel; must never affect the call itself.
@@ -210,7 +242,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
           content: [
             {
               type: 'text',
-              text: 'Missing "site_token". Call site_create first and pass the token it returns, or connect through /mcp/account to use your account.',
+              text: `Missing "site_token". ${notSignedIn(deps.origin)}`,
             },
           ],
           isError: true,
@@ -222,7 +254,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
           content: [
             {
               type: 'text',
-              text: 'The access token is invalid, revoked or the site has expired.',
+              text: `The access token is invalid, revoked or the site has expired. ${notSignedIn(deps.origin)}`,
             },
           ],
           isError: true,
@@ -283,8 +315,12 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         if (authed && (!ref || ref === authed.id || ref === authed.slug)) return authed;
         return { error: 'This token does not give access to that site.' };
       },
+      notifyApproval,
+      ...(deps.browser ? { screenshot } : {}),
       urls: {
         live: siteUrl,
+        preview: async (s) => previewUrl(deps, await deps.core.previewLabel(s.id)),
+        review: (s) => reviewUrl(deps, s),
         claim: claimUrl,
         // Form posts go to the main origin (pages/f/[site]/[form].ts), whatever domain serves the site.
         form: (s, form) => `${deps.origin}/f/${s.slug}/${encodeURIComponent(form)}`,
@@ -336,6 +372,20 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
       const url = siteUrl(r.site);
       const fresh = r.created && !accountId;
       const siteToken = fresh ? await deps.core.issueSiteToken(r.site.id, 'import') : undefined;
+      if (r.version === null) {
+        if (r.notify) await ctx.notifyApproval?.(r.site, r.message);
+        const review = reviewUrl(deps, r.site);
+        const waiting = `NOT PUBLISHED YET: the owner has to approve.\nGive the user this review link:\n${review}\nThen use publish_status to learn the answer.`;
+        return {
+          content: [{ type: 'text', text: waiting }],
+          structuredContent: {
+            message: waiting,
+            status: 'awaiting_approval',
+            reviewUrl: review,
+            site: { id: r.site.id, slug: r.site.slug },
+          },
+        };
+      }
       const claim =
         r.site.status === 'anonymous'
           ? claimUrl(await deps.core.createClaimCode(r.site.id))
