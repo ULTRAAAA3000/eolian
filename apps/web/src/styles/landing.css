@@ -535,6 +535,20 @@
   .dock .menu {
     display: flex;
   }
+  .sheetmenu.show {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 66px;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px rgba(16, 20, 31, 0.1),
+      0 16px 40px -10px rgba(16, 30, 60, 0.25);
+    border-radius: 22px;
+    padding: 10px;
+  }
   .url {
     border-radius: 22px;
     padding: 18px;
