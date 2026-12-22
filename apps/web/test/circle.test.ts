@@ -246,8 +246,18 @@ describe('the members area on a site', () => {
     const ann = await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
     const { cookie } = await w.signIn('ann@example.com');
     const ticket = async () =>
-      ((await (await w.call('/_circle/ticket', { form: {}, cookie })).json()) as { ticket: string })
-        .ticket;
+      // As the widget sends it: no body and no content type.
+      (
+        (await (
+          await handleFetch(
+            new Request(`${w.host}/_circle/ticket`, {
+              method: 'POST',
+              headers: { cookie, origin: w.host },
+            }),
+            { CMS_DB: w.db, CMS_FILES: w.r2 },
+          )
+        ).json()) as { ticket: string }
+      ).ticket;
     // Not in the group yet.
     expect((await book(await ticket())).status).toBe(403);
     await w.core.circle.updateMember(w.site.id, ann.id, { groups: [group] });

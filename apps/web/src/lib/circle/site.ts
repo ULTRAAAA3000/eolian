@@ -289,7 +289,9 @@ export async function handleCircle(
   if (method === 'POST' && !sameOrigin(request, url))
     return new Response('Forbidden', { status: 403, headers: PAGE_HEADERS });
   const form = method === 'POST' ? await formOf(request) : null;
-  if (method === 'POST' && !form) return new Response('Bad request', { status: 400 });
+  // The booking widget asks for its ticket with an empty request, not with a form.
+  if (method === 'POST' && !form && path !== '/_circle/ticket')
+    return new Response('Bad request', { status: 400 });
 
   // The secret link: the owner's look-around works even when members cannot sign in.
   if (path === '/_circle/enter') {
