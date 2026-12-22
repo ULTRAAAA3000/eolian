@@ -670,7 +670,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // Pre-orders and capacity: only added columns, so bookings made before stay as they are.
+    // Pre-orders and capacity: only additions, so bookings made before stay as they are.
     id: 27,
     name: 'slot_orders',
     statements: [
@@ -679,6 +679,8 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `ALTER TABLE slot_bookings ADD COLUMN total INTEGER NOT NULL DEFAULT 0`,
       `ALTER TABLE slot_bookings ADD COLUMN currency TEXT NOT NULL DEFAULT ''`,
       `ALTER TABLE slot_bookings ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
+      // The monthly limit is counted on every booking.
+      `CREATE INDEX slot_bookings_made ON slot_bookings (site_id, created_at)`,
     ],
   },
 ];

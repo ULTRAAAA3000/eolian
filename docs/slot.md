@@ -31,9 +31,9 @@ A built-in extension: installed per account, set up and switched on per site.
 | Holds per visitor address            | 6 an hour, 15 a day                                                     |
 | Confirmation emails to one mailbox   | 4 a day ("+tag" and Gmail dots do not make a new mailbox)               |
 | Moves of one booking                 | 4 a day                                                                 |
-| Unconfirmed holds                    | 30 per site, 2 per email                                                |
+| Unconfirmed holds                    | 30 per site (100 for services where several fit at once), 2 per email   |
 | Upcoming bookings per email and site | 5                                                                       |
-| Bookings per site and month          | 500                                                                     |
+| Bookings per site and month          | 2000 (the owner is warned at 80%)                                       |
 | Booking emails a day, all sites      | `SLOT_DAILY_EMAILS`, default 300; one site gets at most 3/4             |
 | Personal data                        | deleted 90 days after the visit; unconfirmed requests after about a day |
 
@@ -41,14 +41,17 @@ A built-in extension: installed per account, set up and switched on per site.
 
 Three fields on a service cover the cases; there are no modes to pick.
 
-| Business                 | Setup                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------- |
-| Appointments             | a service with a length; a person per calendar                                        |
-| Pre-orders               | a service with `order: true`, `items` with prices, `capacity` = orders per start time |
-| Tables, rentals, classes | `capacity` = places at once, `maxPeople` = most one booking takes                     |
+| Business                 | Setup                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------- |
+| Appointments             | a service with a length; a person per calendar                                                |
+| Pre-orders               | a service with `order: true`, `items` with prices, `capacity` = orders per start time         |
+| Tables, rentals, classes | `capacity` = seats or places in all (a party of four takes four), `maxPeople` = largest party |
 
 - Capacity is counted at the fullest moment, inside the same conditional write that takes the time.
-  Another service of the same person blocks the time.
+  Another service of the same person blocks the time, so a kitchen and a dining room are two
+  "people", each with its own services; the settings warn about it.
+- An order without a length is as long as the step, so each start time has its full capacity. The
+  break after a visit does not apply to orders.
 - Prices and totals are counted by the server from the settings; the booking keeps a copy, so a
   later price change does not alter it. Payment is on the spot; there is no online payment.
 - One order: at most 20 of an item and 100 pieces. Pictures of items are files of the site itself.
@@ -69,6 +72,10 @@ month, then $0.35 per 1000. Cloudflare also sets its own daily quota, which star
 accounts and grows; it publishes no number (see Email Sending > Settings > Limits). Mail for new
 requests stops at 60% of the Eolian budget; the rest is kept for people who already booked and for
 owners.
+
+This budget is the first thing a busy shop reaches, not the monthly limit: at the default of 300 it
+is about 75 confirmed orders a day for one site and 100 for all sites together. Raise
+`SLOT_DAILY_EMAILS` on both Workers when shops start to use pre-orders.
 
 Resend is the backup: when Cloudflare cannot send (quota, domain not set up, outage), up to 80
 emails a day go through Resend. An address Cloudflare has suppressed is not retried there. Without

@@ -254,7 +254,7 @@ const TOOLS: ToolDef[] = [
     name: 'booking_setup',
     title: 'Set up online booking',
     description:
-      'Set up online booking from what the owner tells you about the business. Appointments: services with a length. Pre-orders (bakery, pizza): one service such as "Pick up" with order: true, a list of items with prices, capacity = orders per start time. Tables, rentals, workshops: capacity = tables or places at once, maxPeople = how many one visitor may take, the person is the room or the class. Payment is always on the spot. Lists you pass replace the current ones; leave a list out to keep it. Use only facts the owner gave. Switching booking on is done by the owner; while it is on and the site needs their approval, a change waits for them.',
+      'Set up online booking from what the owner tells you about the business. Appointments: services with a length. Pre-orders (bakery, pizza): one service such as "Pick up" with order: true, a list of items with prices, capacity = orders per start time (leave minutes out, or not longer than step). Restaurant tables, workshops: capacity = seats or places in all, not tables, because a party of four takes four; maxPeople = the largest party; the person is the room or the class. Rentals: capacity = how many you have. Services of one person block each other, so give things that run side by side (kitchen and dining room) a person each, with their own services list. Payment is always on the spot. Lists you pass replace the current ones; leave a list out to keep it. Use only facts the owner gave. Switching booking on is done by the owner; while it is on and the site needs their approval, a change waits for them.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -270,7 +270,8 @@ const TOOLS: ToolDef[] = [
               price: { type: 'string', description: 'Shown as written. No payment is taken.' },
               capacity: {
                 type: 'integer',
-                description: 'How many bookings or places fit at once per person. Default 1.',
+                description:
+                  'How many places (one per guest) or orders fit at once per person. Default 1.',
               },
               maxPeople: {
                 type: 'integer',

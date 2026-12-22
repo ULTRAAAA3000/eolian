@@ -40,6 +40,10 @@ const PROBLEMS: Record<string, [string, string]> = {
       'Kalendář od vás teď nemůže přijmout další žádosti. Potvrďte e-mail, který už máte, nebo se ozvěte přímo provozovně.',
       'Сейчас календарь не принимает от вас новые заявки. Подтвердите письмо, которое уже получили, или свяжитесь с заведением напрямую.',
     ],
+  'Online booking is full for this month. Contact the business directly.': [
+    'Online rezervace jsou na tento měsíc plné. Ozvěte se přímo provozovně.',
+    'Онлайн-запись на этот месяц заполнена. Свяжитесь с заведением напрямую.',
+  ],
   'Enter a valid email address.': [
     'Zadejte platnou e-mailovou adresu.',
     'Введите настоящий адрес почты.',

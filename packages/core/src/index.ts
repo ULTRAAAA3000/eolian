@@ -120,6 +120,8 @@ export {
   type SlotStaff,
   unlinked,
   type SlotItem,
+  clashingStaff,
+  isItemPicture,
 } from './booking/config';
 export { HOLD_MS, KEEP_MS, SLOT_CAPS } from './booking/store';
 export type {

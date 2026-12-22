@@ -358,16 +358,22 @@ export async function handleSlot(
         ...publicConfig(slot.config, d.filesBase?.(site.slug) ?? ''),
       });
     }
-    if (op === 'times' && request.method === 'GET')
+    if (op === 'times' && request.method === 'GET') {
+      const service = slot.config.services.find((s) => s.id === url.searchParams.get('service'));
+      const units = Number(url.searchParams.get('units') ?? 1);
+      // More than one booking may take would only reveal how much is left.
+      if (service && !(Number.isInteger(units) && units >= 1 && units <= service.maxPeople))
+        return problem(400, 'Choose how many people are coming.', lang);
       return json(200, {
         ok: true,
         days: await times(d, c, {
           service: url.searchParams.get('service') ?? '',
           staff: url.searchParams.get('staff') ?? '',
           from: url.searchParams.get('from') ?? '',
-          units: Number(url.searchParams.get('units') ?? 1) || 1,
+          units,
         }),
       });
+    }
     if (op === 'book' && request.method === 'POST') {
       const body = await readBody(request);
       if (!body) return problem(400, 'The request could not be read.', lang);

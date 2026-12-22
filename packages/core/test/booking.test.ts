@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMigrations, callTool, createCore, MemoryBlobStore } from '../src';
-import { unlinked, validateSlotConfig, withKnownIds } from '../src/booking/config';
+import { clashingStaff, unlinked, validateSlotConfig, withKnownIds } from '../src/booking/config';
 import { HOLD_MS, SLOT_CAPS } from '../src/booking/store';
 import { addDays, dayClock, localTime, zonedToUtc } from '../src/booking/time';
 import { enc, PAGE, sqliteD1, toolCtx } from './helpers';
@@ -340,6 +340,82 @@ describe('pre-order settings', () => {
       expect(() => validateSlotConfig({ ...BAKERY, items: [item] })).toThrow();
     }
     expect(() => validateSlotConfig({ ...BAKERY, items: [] })).toThrow(/item/);
+  });
+
+  it('never moves an id to another entry, whatever the order or the alphabet', () => {
+    const items = (list: object[]) => validateSlotConfig({ ...BAKERY, items: list }).items;
+    const [bread, bun] = items([
+      { name: 'Хлеб', price: 1 },
+      { name: '面包', price: 1 },
+    ]);
+    expect(bread!.id).toBe('khleb');
+    // The first is removed and a new one is put above the kept one in the same save.
+    const next = items([{ name: '蛋糕', price: 2 }, { ...bun! }]);
+    expect(next[1]!.id).toBe(bun!.id);
+    expect([bread!.id, bun!.id]).not.toContain(next[0]!.id);
+    // A new entry whose name gives an id that a later row already has.
+    expect(
+      items([
+        { name: 'Bun', price: 1 },
+        { id: 'bun', name: 'Roll', price: 1 },
+      ])[1]!.id,
+    ).toBe('bun');
+  });
+
+  it('gives every start time its full capacity, with a break set and no length', async () => {
+    const w = await world({
+      ...BAKERY,
+      step: 15,
+      buffer: 30,
+      services: [{ name: 'Pick up', order: true, capacity: 2 }],
+    });
+    const order = (hhmm: string, n: number) =>
+      w.core.holdBooking(w.site.id, w.slot, {
+        serviceId: 'pick-up',
+        start: w.at('2027-03-01', hhmm),
+        name: 'Ann',
+        email: `a${n}@example.com`,
+        order: [{ id: 'bread', qty: 1 }],
+      });
+    const many = await Promise.allSettled([1, 2, 3, 4].map((n) => order('10:00', n)));
+    expect(many.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+    await order('10:15', 5);
+    await order('10:15', 6);
+    await expect(order('10:15', 7)).rejects.toThrow(/taken/);
+  });
+
+  it('warns when tables and take-away share a person', () => {
+    const services = [
+      { name: 'Table', minutes: 90, capacity: 20, maxPeople: 6 },
+      { name: 'Take away', order: true, capacity: 4 },
+    ];
+    const hours = CONFIG.staff[0]!.hours;
+    const one = validateSlotConfig({ ...BAKERY, services, staff: [{ name: 'Us', hours }] });
+    expect(clashingStaff(one)).toEqual(['Us']);
+    const two = validateSlotConfig({
+      ...BAKERY,
+      services,
+      staff: [
+        { name: 'Hall', hours, services: ['Table'] },
+        { name: 'Kitchen', hours, services: ['Take away'] },
+      ],
+    });
+    expect(clashingStaff(two)).toEqual([]);
+  });
+
+  it('says so when the month is full', async () => {
+    const w = await world();
+    await w.db
+      .prepare(
+        `WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < ?1)
+         INSERT INTO slot_bookings (id, site_id, staff_id, staff_name, service_id, service_name,
+           start_at, end_at, busy_end, status, name, email, phone, note, token_hash, hold_until,
+           created_at, updated_at)
+         SELECT 'b' || n, ?2, 'x', '', 's', '', 0, 0, 0, 'cancelled', '', '', '', '', '', 0, ?3, ?3 FROM k`,
+      )
+      .bind(SLOT_CAPS.perSiteMonth, w.site.id, NOW)
+      .run();
+    await expect(w.hold(w.at('2027-03-01', '10:30'))).rejects.toThrow(/full for this month/);
   });
 
   it('reads settings saved before pre-orders existed', async () => {

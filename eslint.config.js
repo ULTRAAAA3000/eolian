@@ -44,6 +44,7 @@ export default [
         Blob: 'readonly',
         MutationObserver: 'readonly',
         setTimeout: 'readonly',
+        clearTimeout: 'readonly',
       },
     },
   },

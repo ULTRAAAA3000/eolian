@@ -85,6 +85,10 @@
       cancelled: 'This booking is cancelled.',
       expired: 'This request has expired.',
       unsent: 'We could not send the email, so please note the time below.',
+      pendingOrder: 'Not ordered yet. Confirm to place the order.',
+      confirmedOrder: 'Ordered.',
+      cancelledOrder: 'This order is cancelled.',
+      cancelOrder: 'Cancel order',
       confirm: 'Confirm booking',
       confirmOrder: 'Confirm order',
       done: 'Done.',
@@ -141,6 +145,10 @@
       cancelled: 'Tato rezervace je zrušená.',
       expired: 'Žádost vypršela.',
       unsent: 'E-mail se nepodařilo odeslat, poznamenejte si prosím termín níže.',
+      pendingOrder: 'Ještě neobjednáno. Objednávka platí až po potvrzení.',
+      confirmedOrder: 'Objednáno.',
+      cancelledOrder: 'Tato objednávka je zrušená.',
+      cancelOrder: 'Zrušit objednávku',
       confirm: 'Potvrdit rezervaci',
       confirmOrder: 'Potvrdit objednávku',
       done: 'Hotovo.',
@@ -197,6 +205,10 @@
       cancelled: 'Эта запись отменена.',
       expired: 'Заявка истекла.',
       unsent: 'Письмо отправить не удалось, запишите время ниже.',
+      pendingOrder: 'Ещё не заказано. Подтвердите, чтобы заказ приняли.',
+      confirmedOrder: 'Заказано.',
+      cancelledOrder: 'Этот заказ отменён.',
+      cancelOrder: 'Отменить заказ',
       confirm: 'Подтвердить запись',
       confirmOrder: 'Подтвердить заказ',
       done: 'Готово.',
@@ -564,7 +576,9 @@
         sum();
       }
 
+      var waiting = 0;
       function guests() {
+        clearTimeout(waiting);
         var max = current().maxPeople;
         state.units = 1;
         if (!(max > 1)) return fill(party, []);
@@ -579,14 +593,22 @@
             },
             function (n) {
               state.units = n;
-              pickTimes();
+              // The old choice may not fit any more; ask once the tapping stops.
+              asking++;
+              state.start = null;
+              ready();
+              clearTimeout(waiting);
+              waiting = setTimeout(pickTimes, 350);
             },
           ),
         ]);
       }
 
       var times = null;
+      var asking = 0;
       function pickTimes() {
+        // An answer to an earlier question must not undo a choice made since.
+        var mine = ++asking;
         times = picker(
           t,
           cfg.timezone,
@@ -609,6 +631,7 @@
             );
           },
           function (start) {
+            if (mine !== asking) return;
             state.start = start;
             ready();
           },
@@ -673,6 +696,22 @@
         );
       });
 
+      /* Something may have sold out or changed since the page was opened. */
+      function restock() {
+        request(site + '?lang=' + t.lang).then(function (fresh) {
+          if (!fresh.ok) return;
+          cfg.items = fresh.items;
+          cfg.currency = fresh.currency;
+          Object.keys(state.order).forEach(function (id) {
+            var there = cfg.items.some(function (i) {
+              return i.id === id && !i.soldOut;
+            });
+            if (!there) delete state.order[id];
+          });
+          stock();
+        });
+      }
+
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         if (go.disabled || !form.reportValidity()) return;
@@ -712,6 +751,7 @@
           ready();
           // Only a taken time needs a new choice; a typo in the phone number does not.
           if (res.status === 409) times.reload();
+          if (order && (res.status === 409 || res.status === 400)) restock();
         });
       });
 
@@ -823,7 +863,7 @@
           buttons.push(
             el('button', {
               type: 'button',
-              text: t('cancel'),
+              text: t(order ? 'cancelOrder' : 'cancel'),
               onclick: function (e) {
                 if (e.currentTarget.getAttribute('data-sure'))
                   return run('cancel', null, 'cancelledDone');
@@ -846,7 +886,7 @@
         }),
         order ? el('p', { text: b.order.join(', ') + ' · ' + t('total') + ': ' + b.total }) : null,
         el('p', { text: b.when }),
-        el('p', { text: t(b.status) }),
+        el('p', { text: t(order && b.status !== 'expired' ? b.status + 'Order' : b.status) }),
         b.status === 'confirmed' && !b.canChange
           ? el('p', {
               class: 'fine',

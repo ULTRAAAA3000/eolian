@@ -3,13 +3,16 @@ import Dash from '../../../../layouts/Dash.astro';
 import Note from '../../../../components/app/Note.astro';
 import {
   addDays,
+  clashingStaff,
   CoreError,
   describeSlotConfig,
   formatMoney,
   formatWhen,
   hoursText,
+  isItemPicture,
   localDate,
   localTime,
+  SLOT_CAPS,
   SLOT_LIMITS,
   WEEKDAYS,
 } from '@eolian/core';
@@ -103,10 +106,14 @@ if (Astro.request.method === 'POST') {
   }
 }
 
+/** The nearest ones; a busy shop has more than fits on a page. */
+const SHOWN = 300;
 const state = await core.getSlot(site.id);
 const config = state?.config ?? STARTER;
 const zone = config.timezone;
-const bookings = state ? await core.listBookings(site.id, { limit: 200 }) : [];
+const bookings = state ? await core.listBookings(site.id, { limit: SHOWN }) : [];
+const madeThisMonth = state ? await core.bookingsThisMonth(site.id) : 0;
+const clashes = clashingStaff(config);
 const timeOff = state ? await core.listTimeOff(site.id) : [];
 const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
 const pages = draftFiles
@@ -179,7 +186,7 @@ const serviceRows = rowCount('service', config.services.length, 2, SLOT_LIMITS.s
 const staffRows = rowCount('staff', config.staff.length, 1, SLOT_LIMITS.staff);
 const itemRows = rowCount('item', config.items.length, 3, SLOT_LIMITS.items);
 const takesOrders = config.services.some((s) => s.order);
-const pictures = draftFiles.filter((p) => /\.(jpe?g|png|webp|avif|gif)$/i.test(p));
+const pictures = draftFiles.filter((p) => isItemPicture(p));
 const ticked = (name: string, saved: boolean | undefined) => (typed ? typed.has(name) : !!saved);
 const DAY_LABEL = {
   mon: 'Monday',
@@ -222,6 +229,13 @@ const DAY_LABEL = {
       </Note>
     )}
 
+    {madeThisMonth >= SLOT_CAPS.perSiteMonth * 0.8 && (
+      <Note tone="warn">
+        {madeThisMonth} of {SLOT_CAPS.perSiteMonth} online bookings this month are used. After that,
+        visitors are asked to contact you.
+      </Note>
+    )}
+
     {state?.proposed && (
       <section class="card p-5 md:p-6">
         <h2 class="display">Your agent proposes a change</h2>
@@ -252,6 +266,9 @@ const DAY_LABEL = {
                 </p>
               </div>
             )}
+            {bookings.length === SHOWN && (
+              <p class="text-sm text-ink-soft">The nearest {SHOWN} are shown.</p>
+            )}
             {[...byDay].map(([date, list]) => (
               <section class="card p-5">
                 <h2 class="display">{dayName(date)}</h2>
@@ -276,7 +293,10 @@ const DAY_LABEL = {
                           </span>
                         )}
                         <span class="block text-sm text-ink-soft">
-                          <a href={`mailto:${b.email}`} class="underline underline-offset-4">
+                          <a
+                            href={`mailto:${encodeURIComponent(b.email)}`}
+                            class="underline underline-offset-4"
+                          >
                             {b.email}
                           </a>
                           {b.phone ? ` · ${b.phone}` : ''}
@@ -370,7 +390,7 @@ const DAY_LABEL = {
                         Pre-order: visitors pick items below, then a time
                       </label>
                       <label>
-                        <span class="field-label">Fit at once (tables, places, orders)</span>
+                        <span class="field-label">Fit at once (seats, places, orders)</span>
                         <input
                           name={`service-${i}-capacity`}
                           type="number"
@@ -380,7 +400,7 @@ const DAY_LABEL = {
                         />
                       </label>
                       <label>
-                        <span class="field-label">Most one booking may take</span>
+                        <span class="field-label">Largest party (each guest takes one)</span>
                         <input
                           name={`service-${i}-maxPeople`}
                           type="number"
@@ -475,6 +495,13 @@ const DAY_LABEL = {
 
             <fieldset>
               <legend class="field-label">Who takes bookings</legend>
+              {clashes.map((name) => (
+                <p class="mt-2 text-sm text-ink-soft">
+                  A booking of one service with {name} blocks that time for their other services. If
+                  they can run side by side, add a “person” for each, such as Kitchen and Hall, and
+                  tick what each one does.
+                </p>
+              ))}
               {Array.from({ length: staffRows }, (_, i) => {
                 const p = config.staff[i];
                 return (

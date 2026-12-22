@@ -392,6 +392,9 @@ describe('pre-orders and capacity', () => {
     expect((await table('c@example.com', 5, '3.0.0.3')).status).toBe(400);
     expect(await free('table', 3)).not.toContain(start);
     expect(await free('table', 2)).toContain(start);
+    // Asking for more than one booking may take would reveal what is left.
+    expect((await call(w, 'times?service=table&units=5')).status).toBe(400);
+    expect((await call(w, 'times?service=table&units=-5')).status).toBe(400);
     expect((await table('d@example.com', 2, '3.0.0.4')).status).toBe(200);
     // Full, and the same people cannot serve another kind of booking meanwhile.
     expect(await free('table')).not.toContain(start);

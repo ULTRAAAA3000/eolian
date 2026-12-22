@@ -1,4 +1,5 @@
 import { CoreError } from '../errors';
+import { transliterate } from '../translit';
 import { isTimeZone, WEEKDAYS, type Weekday } from './time';
 
 /**
@@ -13,7 +14,10 @@ export interface SlotService {
   minutes: number;
   /** Free text shown next to the service, e.g. "450 CZK". No payment is taken. */
   price: string;
-  /** How much fits at once with one person: tables, seats, orders per time. 1 is a normal visit. */
+  /**
+   * How much fits at once with one person: seats, places, orders. A party of four takes four.
+   * 1 is a normal visit.
+   */
   capacity: number;
   /** How many of those one booking may take (guests, places). 1: the visitor is not asked. */
   maxPeople: number;
@@ -94,16 +98,18 @@ function money(value: unknown, what: string): number {
   return Number(s);
 }
 
+/** A path that can be the photo of an item: a picture file with a plain name. */
+export const isItemPicture = (path: string): boolean =>
+  path.length <= 200 &&
+  /^[A-Za-z0-9_\-./]+\.(jpe?g|png|webp|avif|gif)$/i.test(path) &&
+  !path.split('/').some((part) => part === '' || part.startsWith('.'));
+
 function picture(value: unknown, what: string): string {
   const s = String(value ?? '')
     .trim()
     .replace(/^\/+/, '');
   if (!s) return '';
-  const ok =
-    s.length <= 200 &&
-    /^[A-Za-z0-9_\-./]+\.(jpe?g|png|webp|avif|gif)$/i.test(s) &&
-    !s.split('/').some((part) => part === '' || part.startsWith('.'));
-  if (!ok)
+  if (!isItemPicture(s))
     throw new CoreError('invalid', `${what}: give a picture of the site, like images/a.jpg.`);
   return s;
 }
@@ -194,23 +200,33 @@ export function parseHours(input: unknown, what: string): [number, number][] {
 export const hoursText = (intervals: [number, number][] | undefined): string =>
   (intervals ?? []).map(([a, b]) => `${clockText(a)}-${clockText(b)}`).join(', ');
 
-const slug = (name: string) =>
-  name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 30);
+/** For a name with no Latin or Cyrillic letters: always the same id for the same name. */
+function nameHash(name: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193) >>> 0;
+  return h.toString(36);
+}
 
-/** Keeps a given id (existing bookings point at it), otherwise derives one from the name. */
-function ids(raw: unknown, name: string, used: Set<string>): string {
-  const given = typeof raw === 'string' && /^[a-z0-9-]{1,32}$/.test(raw) ? raw : '';
-  const base = given || slug(name) || 'item';
-  let id = base;
-  for (let i = 2; used.has(id); i++) id = `${base.slice(0, 28)}-${i}`;
-  used.add(id);
-  return id;
+/**
+ * Ids for a list. Given ids are kept, whatever the order of the rows, because bookings and open
+ * pages point at them. New ones come from the name, so a removed entry's id is not handed to a
+ * different one.
+ */
+function idsFor(rows: { id: unknown; name: string }[]): string[] {
+  const used = new Set<string>();
+  const given = rows.map(({ id }) => {
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,32}$/.test(id) || used.has(id)) return '';
+    used.add(id);
+    return id;
+  });
+  return rows.map(({ name }, i) => {
+    if (given[i]) return given[i];
+    const base = transliterate(name).slice(0, 28).replace(/-+$/, '') || `x-${nameHash(name)}`;
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    return id;
+  });
 }
 
 const record = (v: unknown): Record<string, unknown> =>
@@ -237,29 +253,36 @@ export function validateSlotConfig(input: unknown): SlotConfig {
   if (rawStaff.length < 1 || rawStaff.length > SLOT_LIMITS.staff)
     throw new CoreError('invalid', `Add 1 to ${SLOT_LIMITS.staff} people who take bookings.`);
 
-  const usedService = new Set<string>();
-  const services = rawServices.map((v): SlotService => {
-    const s = record(v);
-    const name = plainLabel(s.name, 'Service name', 60);
+  const step = whole(c.step, 'Time step', 5, 120, 15);
+  /** The rows with a checked name and an id. */
+  const named = (raw: unknown[], what: string) => {
+    const rows = raw.map((v) => {
+      const row = record(v);
+      return { row, id: row.id, name: plainLabel(row.name, what, 60) };
+    });
+    const ids = idsFor(rows);
+    return rows.map(({ row, name }, i) => ({ row, name, id: ids[i]! }));
+  };
+
+  const services = named(rawServices, 'Service name').map(({ row: s, name, id }): SlotService => {
+    const order = yes(s.order);
     return {
-      id: ids(s.id, name, usedService),
+      id,
       name,
-      minutes: whole(s.minutes, `Length of "${name}" in minutes`, 5, 480, 30),
+      // An order as long as the step leaves the next start time its full capacity.
+      minutes: whole(s.minutes, `Length of "${name}" in minutes`, 5, 480, order ? step : 30),
       price: plainLabel(s.price, 'Price', 30, true),
       ...sizes(s, name),
-      order: yes(s.order),
+      order,
     };
   });
 
   const rawItems = Array.isArray(c.items) ? c.items : [];
   if (rawItems.length > SLOT_LIMITS.items)
     throw new CoreError('invalid', `At most ${SLOT_LIMITS.items} items.`);
-  const usedItem = new Set<string>();
-  const items = rawItems.map((v): SlotItem => {
-    const it = record(v);
-    const name = plainLabel(it.name, 'Item name', 60);
+  const items = named(rawItems, 'Item name').map(({ row: it, name, id }): SlotItem => {
     return {
-      id: ids(it.id, name, usedItem),
+      id,
       name,
       price: money(it.price, `Price of "${name}"`),
       description: plainLabel(it.description, `Description of "${name}"`, 200, true),
@@ -276,10 +299,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
   if (!/^[A-Z]{3}$/.test(currency))
     throw new CoreError('invalid', 'Write the currency as a code such as CZK or EUR.');
 
-  const usedStaff = new Set<string>();
-  const staff = rawStaff.map((v): SlotStaff => {
-    const s = record(v);
-    const name = plainLabel(s.name, 'Name', 60);
+  const staff = named(rawStaff, 'Name').map(({ row: s, name, id }): SlotStaff => {
     const hours: SlotStaff['hours'] = {};
     const rawHours = record(s.hours);
     for (const day of WEEKDAYS) {
@@ -296,7 +316,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
         return hit.id;
       })
       .filter((id, i, all) => all.indexOf(id) === i);
-    return { id: ids(s.id, name, usedStaff), name, hours, services: does };
+    return { id, name, hours, services: does };
   });
 
   return {
@@ -305,7 +325,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
     staff,
     items,
     currency,
-    step: whole(c.step, 'Time step', 5, 120, 15),
+    step,
     buffer: whole(c.buffer, 'Break after a visit', 0, 120, 0),
     notice: whole(c.notice, 'Minimum notice in minutes', 0, 14 * 1440, 120),
     horizon: whole(c.horizon, 'Days ahead', 1, 180, 60),
@@ -340,6 +360,19 @@ export function withKnownIds(input: unknown, current: SlotConfig | null): unknow
     items: c.items === undefined ? current.items : keep(c.items, current.items, true),
     staff: c.staff === undefined ? current.staff : keep(c.staff, current.staff),
   };
+}
+
+/**
+ * People whose kinds of booking get in each other's way: one take-away order would close every
+ * table at that time. Fine for a barber, almost never meant for a kitchen and a dining room.
+ */
+export function clashingStaff(c: SlotConfig): string[] {
+  return c.staff
+    .filter((p) => {
+      const does = c.services.filter((s) => !p.services.length || p.services.includes(s.id));
+      return does.length > 1 && does.some((s) => s.order || s.capacity > 1);
+    })
+    .map((p) => p.name);
 }
 
 /** The settings in words, for a person or an agent to check. */
@@ -380,6 +413,10 @@ export function describeSlotConfig(c: SlotConfig): string {
       return `- ${p.name}${does}: ${days.join('; ') || 'no opening hours yet'}`;
     }),
     `Start times every ${c.step} min, ${c.buffer} min break after a visit, at least ${c.notice} min notice, ${c.horizon} days ahead, changes until ${c.cancelHours} h before.`,
+    ...clashingStaff(c).map(
+      (name) =>
+        `Warning: a booking of one service with ${name} blocks that time for the other services of ${name}. If they can run side by side, give each its own person (such as "Kitchen" and "Hall") and list its services.`,
+    ),
   ].join('\n');
 }
 

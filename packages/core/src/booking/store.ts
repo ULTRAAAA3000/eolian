@@ -28,12 +28,14 @@ const LONGEST = DAY;
 export const SLOT_CAPS = {
   /** Unconfirmed holds one site can have at once. */
   pendingPerSite: 30,
+  /** The same where many fit at one time: a class that opens, the hour before lunch. */
+  pendingPerSiteShared: 100,
   /** Unconfirmed holds for one email address. */
   pendingPerEmail: 2,
   /** Upcoming bookings for one email address on one site. */
   upcomingPerEmail: 5,
-  /** Bookings made per site and calendar month. */
-  perSiteMonth: 500,
+  /** Bookings made per site and calendar month: about 65 orders a day. */
+  perSiteMonth: 2000,
   /** Pieces of one item, and of all items, in one order. */
   perItem: 20,
   perOrder: 100,
@@ -147,12 +149,16 @@ function fits(busy: Busy[], service: SlotService, units: number, start: number, 
   const over = busy.filter((b) => b.start_at < end && b.busy_end > start);
   if (!over.length) return units <= service.capacity;
   if (over.some((b) => b.service_id !== service.id)) return false;
-  return [start, ...over.map((b) => b.start_at).filter((t) => t > start)].every(
+  return [...new Set([start, ...over.map((b) => b.start_at).filter((t) => t > start)])].every(
     (t) =>
       over.reduce((n, b) => (b.start_at <= t && b.busy_end > t ? n + b.units : n), units) <=
       service.capacity,
   );
 }
+
+/** The break after a visit is a person's; an order that is handed over needs none. */
+const bufferMs = (config: SlotConfig, service: SlotService) =>
+  service.order ? 0 : config.buffer * 60_000;
 
 /** The order as the business's settings price it; only ids and quantities come from outside. */
 function orderLines(config: SlotConfig, input: unknown): OrderLine[] {
@@ -385,14 +391,17 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     const off = await listTimeOff(siteId, lo);
 
     const length = service.minutes * 60_000;
-    const buffer = config.buffer * 60_000;
+    const buffer = bufferMs(config, service);
     const earliest = now + config.notice * 60_000;
     for (const date of dates) {
       const found = new Map<number, string[]>();
       const day = weekdayOf(date);
       const at = dayClock(date, config.timezone);
+      // Only what can touch this day: a busy shop has thousands of orders in two weeks.
+      const noon = Date.parse(`${date}T12:00:00Z`);
+      const near = taken.filter((b) => b.start_at < noon + 2 * DAY && b.busy_end > noon - 2 * DAY);
       for (const person of people) {
-        const busy = taken.filter((b) => b.staff_id === person.id);
+        const busy = near.filter((b) => b.staff_id === person.id);
         const closed = off.filter((o) => !o.staffId || o.staffId === person.id);
         for (const [from, to] of person.hours[day] ?? []) {
           for (let m = from; m + service.minutes <= to; m += config.step) {
@@ -453,7 +462,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
      AND NOT EXISTS (
        SELECT 1 FROM (
            SELECT ${p.start} AS t
-           UNION ALL
+           UNION
            SELECT start_at FROM slot_bookings WHERE site_id = ?2 AND staff_id = ?3
              AND id != ${p.except} AND start_at > ${p.start} AND start_at < ${p.end}
              AND ${active(p.now)}
@@ -509,8 +518,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     const tokenHash = await hashToken(token);
     const now = rt.now();
     const end = input.start + service.minutes * 60_000;
-    const busyEnd = end + config.buffer * 60_000;
-    const monthStart = Date.parse(`${new Date(now).toISOString().slice(0, 7)}-01T00:00:00Z`);
+    const busyEnd = end + bufferMs(config, service);
     for (const staffId of free) {
       const person = config.staff.find((p) => p.id === staffId)!;
       const id = rt.id('bkg');
@@ -561,10 +569,10 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
           now + HOLD_MS,
           now,
           input.start - LONGEST,
-          SLOT_CAPS.pendingPerSite,
+          service.capacity > 1 ? SLOT_CAPS.pendingPerSiteShared : SLOT_CAPS.pendingPerSite,
           SLOT_CAPS.pendingPerEmail,
           SLOT_CAPS.upcomingPerEmail,
-          monthStart,
+          monthStart(now),
           SLOT_CAPS.perSiteMonth,
           units,
           lines.length ? JSON.stringify(lines) : '',
@@ -580,12 +588,32 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     }
     // Nobody could be inserted: either the time went, or a cap was reached.
     if ((await whoIsFree(siteId, config, ask)).length) {
+      if ((await bookingsThisMonth(siteId)) >= SLOT_CAPS.perSiteMonth)
+        throw new CoreError(
+          'limit',
+          'Online booking is full for this month. Contact the business directly.',
+        );
       throw new CoreError(
         'limit',
         'This calendar cannot take more requests from you right now. Confirm the email you already got, or contact the business directly.',
       );
     }
     throw new CoreError('conflict', TAKEN);
+  }
+
+  const monthStart = (now: number) =>
+    Date.parse(`${new Date(now).toISOString().slice(0, 7)}-01T00:00:00Z`);
+
+  /** What counts towards `perSiteMonth`. */
+  async function bookingsThisMonth(siteId: string): Promise<number> {
+    const r = await db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM slot_bookings
+         WHERE site_id = ? AND created_at >= ? AND status != 'pending'`,
+      )
+      .bind(siteId, monthStart(rt.now()))
+      .first<{ n: number }>();
+    return r?.n ?? 0;
   }
 
   async function getBooking(siteId: string, id: string): Promise<Booking | null> {
@@ -661,7 +689,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     );
     const service = config.services.find((s) => s.id === booking.serviceId)!;
     const end = start + service.minutes * 60_000;
-    const busyEnd = end + config.buffer * 60_000;
+    const busyEnd = end + bufferMs(config, service);
     for (const staffId of order) {
       const person = config.staff.find((p) => p.id === staffId)!;
       const r = await db
@@ -811,6 +839,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     freeTimes,
     holdBooking,
     getBooking,
+    bookingsThisMonth,
     bookingByToken,
     confirmBooking,
     cancelBooking,
