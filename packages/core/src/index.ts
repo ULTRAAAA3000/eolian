@@ -15,8 +15,25 @@ export {
 } from './checks';
 export type { CheckFile, CheckLevel, Finding, Limits } from './checks';
 export { validatePath, contentTypeOf } from './paths';
-export { callTool, toolList, AGENT_RULES, type ToolContext, type ToolResult } from './tools';
-export type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site, SiteStatus } from './types';
+export {
+  callTool,
+  toolList,
+  AGENT_RULES,
+  type ToolContext,
+  type ToolResult,
+  type Device,
+} from './tools';
+export type {
+  Author,
+  Commit,
+  DraftOp,
+  DraftStatus,
+  FileEntry,
+  PublishMode,
+  PublishRequest,
+  Site,
+  SiteStatus,
+} from './types';
 export {
   verifyLive,
   purgeExpiredSites,
@@ -79,6 +96,7 @@ export type {
 export type { DoctorEventInput, DoctorOutcomeKind, JobEvent, JobState } from './admin-ops';
 export type { ExtensionConnectionInfo } from './extensions';
 export type { HeadScript } from './head-scripts';
+export { needsApproval, isPreviewLabel } from './approvals';
 export {
   AI_SEARCH_AGENTS,
   AI_TRAINING_AGENTS,
@@ -89,6 +107,7 @@ export {
   toMarkdown,
   parseHtml,
 } from './geo';
+export * from './touch';
 export {
   applyRegionEdits,
   markRegions,

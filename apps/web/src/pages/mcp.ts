@@ -17,6 +17,8 @@ export const ALL: APIRoute = async ({ request }) => {
         dashOrigin: cms.dashOrigin,
         sitesDomain: cms.sitesDomain,
         store: deps.store,
+        mailer: cms.mailEnabled ? cms.mailer : undefined,
+        browser: cms.browser,
       })
     : undefined;
   return handleMcpRequest(request, deps, ext);
