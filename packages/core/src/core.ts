@@ -533,8 +533,19 @@ export function createCore(
   async function checkDraft(siteId: string): Promise<Finding[]> {
     const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
-    return runChecks(await checkFilesOf(siteId, entries), limits, abuseContext(site));
+    return runChecks(
+      await checkFilesOf(siteId, entries),
+      limits,
+      abuseContext(site),
+      await complianceContext(siteId),
+    );
   }
+
+  const complianceContext = async (siteId: string) => ({
+    cookieBanner: (await headScripts.headScriptsOf(siteId)).some(
+      (s) => s.extensionId === 'gladnod',
+    ),
+  });
 
   const abuseContext = (site: Site) => ({ anonymous: !site.accountId, slug: site.slug });
 
@@ -584,6 +595,7 @@ export function createCore(
       await checkFilesOf(siteId, entries),
       limits,
       abuseContext(site),
+      await complianceContext(siteId),
     );
     if (hasBlockers(findings)) {
       throw new CoreError(

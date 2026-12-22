@@ -133,5 +133,15 @@ export {
   isPagePath,
 } from './pages';
 export type { PageInfo, Region, RegionEdit } from './pages';
+export {
+  writeLegalPages,
+  legalStatus,
+  detectFeatures,
+  readLegalFacts,
+  missingFacts,
+  LEGAL_FIELDS,
+  LEGAL_PATHS,
+} from './legal';
+export type { LegalFacts, LegalPath, LegalResult, LegalStatus, SiteFeatures } from './legal';
 export { isImagePath } from './media';
 export type { ImageInfo, SiteInfo } from './media';
