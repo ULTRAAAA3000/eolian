@@ -714,7 +714,73 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // 29 to 32 belong to open branches.
+    // Quote: price estimates, requests from visitors and the quotes sent back.
+    id: 29,
+    name: 'quote',
+    statements: [
+      `CREATE TABLE quote_sites (
+        site_id TEXT PRIMARY KEY,
+        config TEXT NOT NULL,
+        proposed TEXT,
+        pay_to TEXT,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        seq INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+      `CREATE TABLE quote_requests (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','new','sent','accepted','declined','done')),
+        job_name TEXT NOT NULL,
+        size REAL NOT NULL,
+        unit TEXT NOT NULL,
+        options TEXT NOT NULL,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        description TEXT NOT NULL,
+        lang TEXT NOT NULL,
+        currency TEXT NOT NULL,
+        low INTEGER,
+        high INTEGER,
+        draft TEXT NOT NULL,
+        sent TEXT,
+        revision INTEGER NOT NULL DEFAULT 0,
+        paid TEXT NOT NULL DEFAULT '{}',
+        messages TEXT NOT NULL DEFAULT '[]',
+        opened_at INTEGER,
+        answered_at INTEGER,
+        reminded_at INTEGER,
+        review TEXT,
+        upload_hash TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX quote_requests_number ON quote_requests (site_id, number)`,
+      `CREATE INDEX quote_requests_made ON quote_requests (site_id, created_at)`,
+      `CREATE INDEX quote_requests_state ON quote_requests (status, updated_at)`,
+      `CREATE TABLE quote_links (
+        hash TEXT PRIMARY KEY,
+        request_id TEXT NOT NULL,
+        site_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+      `CREATE INDEX quote_links_request ON quote_links (request_id)`,
+      `CREATE TABLE quote_photos (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX quote_photos_request ON quote_photos (request_id)`,
+      `CREATE INDEX quote_photos_site ON quote_photos (site_id)`,
+    ],
+  },
+  {
+    // 30 to 32 belong to open branches.
     id: 33,
     name: 'rescan live sites with the stricter abuse checks',
     statements: [

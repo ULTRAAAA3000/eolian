@@ -69,7 +69,7 @@ export const takeMailBudget = (d: NotifyDeps, siteId: string, fresh = false): Pr
   takeShare(d, 'mail', d.dailyEmails ?? RESEND_DAILY_EMAILS, siteId, fresh);
 
 /** The first provider, then the backup. Null when the budget is spent. */
-async function deliver(
+export async function deliver(
   d: NotifyDeps,
   siteId: string,
   message: MailMessage,

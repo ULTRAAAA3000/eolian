@@ -196,5 +196,36 @@ export { withFacts } from './booking/config';
 export { etagMatches, type ServingState } from './serving';
 export { readCursor, writeCursor } from './cursors';
 export { copyBlobs, dumpDatabase, dumpIsLate, expireBackups, type BackupDeps } from './backup';
+export {
+  validateQuoteConfig,
+  withKnownJobs,
+  describeQuoteConfig,
+  quoteConfigInUnits,
+  quoteSnippet,
+  quoteWithFacts,
+  chosen,
+  estimate,
+  draftLines,
+  linesTotal,
+  lineTotal,
+  stageAmounts,
+  fromMinor,
+  QUOTE_LIMITS,
+  type QuoteConfig,
+  type QuoteJob,
+  type QuoteLine,
+} from './quote/config';
+export {
+  QUOTE_CAPS,
+  type QuoteDraft,
+  type QuoteRequest,
+  type QuoteStatus,
+  type QuoteSite,
+  type QuotePhoto,
+  type SentQuote,
+} from './quote/store';
+export { paymentCode, isIban, type PayTo } from './quote/pay';
+export { PHOTO_LIMITS } from './quote/photo';
+export { bannedPhraseIn } from './canon/banned';
 export { HOME_SITE_ID, SIGNUP_SITE_ID } from './funnel';
 export type { FunnelReport, SiteSteps } from './funnel';

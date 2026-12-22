@@ -32,7 +32,7 @@ export default [
   },
   {
     // Runs on visitors' pages as written: no build step.
-    files: ['apps/web/public/slot/widget.js'],
+    files: ['apps/web/public/slot/widget.js', 'apps/web/public/quote/widget.js'],
     languageOptions: {
       sourceType: 'script',
       globals: {
@@ -42,6 +42,9 @@ export default [
         fetch: 'readonly',
         URL: 'readonly',
         Blob: 'readonly',
+        Image: 'readonly',
+        URLSearchParams: 'readonly',
+        navigator: 'readonly',
         MutationObserver: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',

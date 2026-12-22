@@ -16,6 +16,7 @@ import { isCurrent, type CanonDoc } from './canon/doc';
 import { factLines, withBusinessFacts } from './canon/public';
 import { factChanges } from './canon/edit';
 import { createBooking } from './booking/store';
+import { createQuote } from './quote/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
@@ -1487,6 +1488,7 @@ export function createCore(
     ...createForms(db, rt, plans),
     ...createAnalytics(db, rt),
     ...createBooking(db, rt, canon.getCanon),
+    ...createQuote(db, rt, blobs, canon.getCanon),
     ...canon,
     /**
      * What the owner's edit of a page means for the facts: a bound place they retyped is a new

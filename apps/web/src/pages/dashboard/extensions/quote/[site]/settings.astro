@@ -1,0 +1,360 @@
+---
+import Dash from '../../../../../layouts/Dash.astro';
+import Note from '../../../../../components/app/Note.astro';
+import { bannedPhraseIn, CoreError, factText, QUOTE_LIMITS } from '@eolian/core';
+import { quoteGuard } from '../../../../../lib/quote/guard';
+import { configFromForm, fromMinor, STARTER } from '../../../../../lib/quote/owner';
+
+export const prerender = false;
+
+const base = `/dashboard/extensions/quote/${Astro.params.site}`;
+const here = `${base}/settings`;
+const g = await quoteGuard(Astro.request, Astro.params.site ?? '', here);
+if (g instanceof Response) return g;
+const { core, site, account } = g;
+
+let problem: string | null = null;
+/** What the person typed, so that a refused save loses nothing. */
+let typed: FormData | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  try {
+    typed = form;
+    if (action === 'save') {
+      const banned = await bannedPhraseIn(core, site.id, configFromForm(form));
+      if (banned) throw new CoreError('invalid', banned);
+      await core.saveQuoteConfig(site.id, configFromForm(form));
+      return g.go(`${here}?done=saved`);
+    }
+    if (action === 'bank') {
+      await core.setQuotePayTo(site.id, {
+        payee: form.get('payee'),
+        iban: form.get('iban'),
+        bic: form.get('bic'),
+      });
+      return g.go(`${here}?done=bank`);
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const state = await core.getQuoteSite(site.id);
+const config = state?.config ?? STARTER;
+const priceFacts = ((await core.getCanon(site.id))?.doc.facts ?? []).filter(
+  (f) => f.type === 'price',
+);
+const saving = typed?.get('action') === 'save' ? typed : null;
+const banking = typed?.get('action') === 'bank' ? typed : null;
+const val = (name: string, saved: string | number | undefined) =>
+  saving ? String(saving.get(name) ?? '') : String(saved ?? '');
+const ticked = (name: string, saved: boolean | undefined) => (saving ? saving.has(name) : !!saved);
+const money = (n: number | undefined) => (n ? fromMinor(n) : '');
+const used = (prefix: (i: number) => string, max: number) => {
+  let n = 0;
+  if (saving) for (let i = 0; i < max; i++) if (saving.get(prefix(i))) n = i + 1;
+  return n;
+};
+const jobRows = Math.min(
+  QUOTE_LIMITS.jobs,
+  Math.max(
+    config.jobs.length,
+    used((i) => `job-${i}-name`, QUOTE_LIMITS.jobs),
+  ) + 1,
+);
+const zones = Intl.supportedValuesOf('timeZone');
+if (!zones.includes(config.timezone)) zones.unshift(config.timezone);
+const NOTICES: Record<string, string> = { saved: 'Saved.', bank: 'The bank account is saved.' };
+const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''] ?? null;
+---
+
+<Dash
+  title={`Prices · ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  intro="Prices and payment"
+  signedIn
+  tab="quote"
+  ext={{ id: 'quote', name: 'Eolian Quote' }}
+>
+  <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
+    <a href={state ? base : '/dashboard/extensions/quote'} class="linkbtn inline-block">
+      ← {state ? 'Requests' : 'All sites'}
+    </a>
+    {notice && <Note tone="ok">{notice}</Note>}
+    {problem && <Note tone="warn">{problem}</Note>}
+
+    <section class="card p-5 md:p-6">
+      <h2 class="display">What you price</h2>
+      <p class="mt-2 text-sm text-ink-soft">
+        Fill it in here, or tell your agent: “painting 180 Kč per m², travel 500 Kč”. Visitors see a
+        range, never your price list.
+      </p>
+      <form method="post" class="mt-4 space-y-6">
+        <input type="hidden" name="action" value="save" />
+        <div class="q-grid">
+          <label>
+            <span class="field-label">Currency</span>
+            <input name="currency" maxlength="3" value={val('currency', config.currency)} />
+          </label>
+          <label>
+            <span class="field-label">Time zone</span>
+            <select name="timezone">
+              {zones.map((z) => (
+                <option value={z} selected={z === val('timezone', config.timezone)}>
+                  {z.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span class="field-label">Quote valid, days</span>
+            <input
+              name="validDays"
+              type="number"
+              min="1"
+              max={QUOTE_LIMITS.validDays}
+              value={val('validDays', config.validDays)}
+            />
+          </label>
+        </div>
+
+        <fieldset>
+          <legend class="field-label">Kinds of work (clear a name to remove one)</legend>
+          {Array.from({ length: jobRows }, (_, i) => {
+            const j = config.jobs[i];
+            const k = (name: string) => `job-${i}-${name}`;
+            const optionRows = Math.min(
+              QUOTE_LIMITS.options,
+              Math.max(
+                j?.options.length ?? 0,
+                used((n) => k(`option-${n}-name`), QUOTE_LIMITS.options),
+              ) + 2,
+            );
+            return (
+              <details class="q-job" open={!j || config.jobs.length === 1}>
+                <summary>{j?.name ?? 'Add work'}</summary>
+                <input type="hidden" name={k('id')} value={val(k('id'), j?.id)} />
+                <div class="q-grid">
+                  <label class="wide">
+                    <span class="field-label">Name</span>
+                    <input
+                      name={k('name')}
+                      maxlength="60"
+                      placeholder="Painting walls"
+                      value={val(k('name'), j?.name)}
+                    />
+                  </label>
+                  <label class="wide">
+                    <span class="field-label">Short description (optional)</span>
+                    <input
+                      name={k('description')}
+                      maxlength="200"
+                      value={val(k('description'), j?.description)}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Base price</span>
+                    <input
+                      name={k('base')}
+                      inputmode="decimal"
+                      value={val(k('base'), money(j?.base))}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Size in</span>
+                    <input
+                      name={k('unit')}
+                      maxlength="12"
+                      placeholder="m²"
+                      value={val(k('unit'), j?.unit)}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Price per unit</span>
+                    <input
+                      name={k('rate')}
+                      inputmode="decimal"
+                      value={val(k('rate'), money(j?.rate))}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Smallest size</span>
+                    <input
+                      name={k('minSize')}
+                      inputmode="decimal"
+                      value={val(k('minSize'), j?.minSize)}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Largest size</span>
+                    <input
+                      name={k('maxSize')}
+                      inputmode="decimal"
+                      value={val(k('maxSize'), j?.maxSize)}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Minimum charge</span>
+                    <input
+                      name={k('minimum')}
+                      inputmode="decimal"
+                      value={val(k('minimum'), money(j?.minimum))}
+                    />
+                  </label>
+                  <label>
+                    <span class="field-label">Range shown, ± %</span>
+                    <input
+                      name={k('spread')}
+                      type="number"
+                      min="0"
+                      max="50"
+                      value={val(k('spread'), j?.spread ?? 15)}
+                    />
+                  </label>
+                  {priceFacts.length > 0 && (
+                    <label class="wide">
+                      <span class="field-label">Price follows a fact</span>
+                      <select name={k('priceFact')}>
+                        <option value="">No, use the price above</option>
+                        {priceFacts.map((f) => (
+                          <option
+                            value={f.id}
+                            selected={f.id === val(k('priceFact'), j?.priceFact)}
+                          >
+                            {f.label}: {factText(f)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+                <label class="q-check">
+                  <input
+                    type="checkbox"
+                    name={k('onRequest')}
+                    checked={ticked(k('onRequest'), j?.onRequest)}
+                  />
+                  No formula fits: price on request
+                </label>
+                <p class="field-label mt-4">Extras (optional)</p>
+                {Array.from({ length: optionRows }, (_, n) => {
+                  const o = j?.options[n];
+                  const x = (name: string) => k(`option-${n}-${name}`);
+                  return (
+                    <div class="q-row">
+                      <input type="hidden" name={x('id')} value={val(x('id'), o?.id)} />
+                      <input
+                        name={x('name')}
+                        maxlength="60"
+                        placeholder="Extra"
+                        aria-label="Extra"
+                        value={val(x('name'), o?.name)}
+                      />
+                      <input
+                        name={x('price')}
+                        inputmode="decimal"
+                        placeholder="Price"
+                        aria-label="Extra price"
+                        value={val(x('price'), money(o?.price))}
+                      />
+                      <label class="q-check !mt-0">
+                        <input
+                          type="checkbox"
+                          name={x('perUnit')}
+                          checked={ticked(x('perUnit'), o?.perUnit)}
+                        />
+                        per unit
+                      </label>
+                    </div>
+                  );
+                })}
+              </details>
+            );
+          })}
+        </fieldset>
+
+        <fieldset>
+          <legend class="field-label">Payment stages (leave empty to be paid at once)</legend>
+          {Array.from({ length: QUOTE_LIMITS.stages }, (_, i) => {
+            const s = config.stages[i];
+            return (
+              <div class="q-row">
+                <input
+                  name={`stage-${i}-name`}
+                  maxlength="40"
+                  placeholder={['Deposit', 'When done', 'Stage', 'Stage'][i]}
+                  aria-label="Stage"
+                  value={val(`stage-${i}-name`, s?.name)}
+                />
+                <input
+                  name={`stage-${i}-percent`}
+                  type="number"
+                  min="1"
+                  max="100"
+                  placeholder="%"
+                  aria-label="Percent"
+                  value={val(`stage-${i}-percent`, s?.percent)}
+                />
+                <span>%</span>
+              </div>
+            );
+          })}
+        </fieldset>
+        <label class="q-check">
+          <input type="checkbox" name="askReview" checked={ticked('askReview', config.askReview)} />
+          Ask the client for a rating when the work is done
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Save prices
+        </button>
+      </form>
+    </section>
+
+    {state && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Where clients pay</h2>
+        <p class="mt-2 text-sm text-ink-soft">
+          Shown on an accepted quote, with a payment QR for CZK and EUR. The money goes straight to
+          you. Only you can change this; your agent cannot. It applies to quotes sent from now on.
+        </p>
+        <form method="post" class="q-grid">
+          <input type="hidden" name="action" value="bank" />
+          <label class="wide">
+            <span class="field-label">Account holder</span>
+            <input
+              name="payee"
+              maxlength="70"
+              value={banking ? String(banking.get('payee')) : (state.payTo?.payee ?? '')}
+            />
+          </label>
+          <label class="wide">
+            <span class="field-label">IBAN</span>
+            <input
+              name="iban"
+              maxlength="42"
+              autocomplete="off"
+              value={banking ? String(banking.get('iban')) : (state.payTo?.iban ?? '')}
+            />
+          </label>
+          <label>
+            <span class="field-label">BIC (optional)</span>
+            <input
+              name="bic"
+              maxlength="11"
+              autocomplete="off"
+              value={banking ? String(banking.get('bic')) : (state.payTo?.bic ?? '')}
+            />
+          </label>
+          <div class="wide">
+            <button type="submit" class="btn">
+              Save account
+            </button>
+          </div>
+        </form>
+      </section>
+    )}
+  </section>
+</Dash>

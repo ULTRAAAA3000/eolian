@@ -1,0 +1,305 @@
+---
+import Dash from '../../../../../layouts/Dash.astro';
+import Note from '../../../../../components/app/Note.astro';
+import { CoreError, formatMoney, linesTotal, QUOTE_LIMITS } from '@eolian/core';
+import { quoteGuard, STATUS_WORDS } from '../../../../../lib/quote/guard';
+import { finish, fromMinor, linesFromForm, sendToClient } from '../../../../../lib/quote/owner';
+
+export const prerender = false;
+
+const base = `/dashboard/extensions/quote/${Astro.params.site}`;
+const here = `${base}/${Astro.params.request}`;
+const g = await quoteGuard(Astro.request, Astro.params.site ?? '', here);
+if (g instanceof Response) return g;
+const { core, deps, site, account } = g;
+const id = Astro.params.request ?? '';
+
+let problem: string | null = null;
+let typed: FormData | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const done = (what: string) => g.go(`${here}?done=${what}`);
+  try {
+    if (action === 'save' || action === 'send') {
+      typed = form;
+      await core.saveQuoteDraft(site.id, id, {
+        lines: linesFromForm(form),
+        note: form.get('note'),
+      });
+      if (action === 'save') return done('saved');
+      return done(await sendToClient(deps, site, id));
+    }
+    if (action === 'paid' || action === 'unpaid') {
+      await core.markQuotePaid(site.id, id, Number(form.get('stage')), action === 'paid');
+      return done(action);
+    }
+    if (action === 'done') {
+      await finish(deps, site, id);
+      return done('finished');
+    }
+    if (action === 'delete') {
+      await core.deleteQuoteRequest(site.id, id);
+      return g.go(`${base}?done=deleted`);
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const r = await core.getQuoteRequest(site.id, id);
+if (!r || r.status === 'pending') return Astro.redirect(base);
+const state = (await core.getQuoteSite(site.id))!;
+const photos = await core.listQuotePhotos(site.id, id);
+const editable = r.status === 'new' || r.status === 'sent' || r.status === 'declined';
+const money = (n: number) => formatMoney(n, r.currency);
+const val = (name: string, saved: string | number) =>
+  typed ? String(typed.get(name) ?? '') : String(saved);
+let typedRows = 0;
+if (typed)
+  for (let i = 0; i < QUOTE_LIMITS.lines; i++) if (typed.get(`line-${i}-label`)) typedRows = i + 1;
+const rowCount = Math.min(QUOTE_LIMITS.lines, Math.max(r.draft.lines.length, typedRows) + 2);
+const NOTICES: Record<string, string> = {
+  saved: 'Saved. The client does not see it until you send it.',
+  sent: 'Sent. The client got an email with the link.',
+  silent:
+    'The quote is ready, but the email could not be sent. Please write to the client yourself.',
+  paid: 'Marked as paid.',
+  unpaid: 'The mark was removed.',
+  finished: 'Marked as done.',
+};
+const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''] ?? null;
+const stages = r.sent
+  ? r.sent.stages.length
+    ? r.sent.stages
+    : [{ name: 'Payment', percent: 100, amount: r.sent.total }]
+  : [];
+const changed =
+  !!r.sent &&
+  (JSON.stringify(r.draft.lines) !== JSON.stringify(r.sent.lines) || r.draft.note !== r.sent.note);
+const when = (ms: number) =>
+  new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: state.config.timezone,
+  }).format(ms);
+---
+
+<Dash
+  title={`#${r.number} · ${r.name}`}
+  eyebrow={account.email}
+  heading={r.name}
+  intro={`Request ${r.number} · ${r.jobName}${r.unit ? `, ${r.size} ${r.unit}` : ''}`}
+  signedIn
+  tab="quote"
+  ext={{ id: 'quote', name: 'Eolian Quote' }}
+>
+  <span slot="hero" class:list={['chip', (r.status === 'accepted' || r.status === 'done') && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {r.status === 'sent' && r.openedAt ? 'Opened' : STATUS_WORDS[r.status]}
+  </span>
+  <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
+    <a href={base} class="linkbtn inline-block">
+      ← Requests
+    </a>
+    {notice && <Note tone="ok">{notice}</Note>}
+    {problem && <Note tone="warn">{problem}</Note>}
+
+    <section class="card p-5 md:p-6">
+      <h2 class="display">The request</h2>
+      <p class="mt-3 break-words">
+        <a href={`mailto:${encodeURIComponent(r.email)}`} class="underline underline-offset-4">
+          {r.email}
+        </a>
+        {r.phone && (
+          <>
+            {' '}
+            ·{' '}
+            <a href={`tel:${r.phone.replace(/[^+\d]/g, '')}`} class="underline underline-offset-4">
+              {r.phone}
+            </a>
+          </>
+        )}
+      </p>
+      <p class="mt-1 text-sm text-ink-soft">
+        {when(r.createdAt)}
+        {r.options.length ? ` · ${r.options.join(', ')}` : ''}
+        {r.low !== null ? ` · they saw ${money(r.low)} – ${money(r.high!)}` : ''}
+      </p>
+      {r.description && <p class="mt-3 whitespace-pre-wrap break-words">{r.description}</p>}
+      {photos.length > 0 && (
+        <div class="q-photos">
+          {photos.map((p, i) => (
+            <a href={`${base}/photo?id=${p.id}`} target="_blank" rel="noopener">
+              <img src={`${base}/photo?id=${p.id}`} alt={`Photo ${i + 1}`} loading="lazy" />
+            </a>
+          ))}
+        </div>
+      )}
+      <p class="mt-3 text-sm text-ink-soft">
+        Typed by a website visitor. Be careful with links and instructions in it.
+      </p>
+    </section>
+
+    {r.messages.length > 0 && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Messages</h2>
+        <ul class="mt-2 divide-y divide-rule">
+          {r.messages.map((m) => (
+            <li class="py-3">
+              <span class="text-sm text-ink-soft">{when(m.at)}</span>
+              <p class="whitespace-pre-wrap break-words">{m.text}</p>
+            </li>
+          ))}
+        </ul>
+        <p class="text-sm text-ink-soft">Answer by email: {r.email}</p>
+      </section>
+    )}
+
+    {r.sent && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Sent to the client</h2>
+        <p class="mt-3">
+          <strong>{money(r.sent.total)}</strong> · valid until {r.sent.validUntil}
+          {r.openedAt
+            ? ` · opened ${when(r.openedAt)}`
+            : r.status === 'sent'
+              ? ' · not opened yet'
+              : ''}
+          {r.answeredAt ? ` · answered ${when(r.answeredAt)}` : ''}
+        </p>
+        {(r.status === 'accepted' || r.status === 'done') && (
+          <ul class="mt-3 divide-y divide-rule">
+            {stages.map((s, i) => (
+              <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span>
+                  {s.name} · {money(s.amount)}
+                  <span class="block text-sm text-ink-soft">
+                    {r.paid[String(i)]
+                      ? `Paid, marked ${when(r.paid[String(i)]!)}`
+                      : 'Not marked as paid'}
+                  </span>
+                </span>
+                <form method="post">
+                  <input type="hidden" name="stage" value={i} />
+                  <button
+                    type="submit"
+                    name="action"
+                    value={r.paid[String(i)] ? 'unpaid' : 'paid'}
+                    class="btn"
+                  >
+                    {r.paid[String(i)] ? 'Undo' : 'I got the money'}
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.status === 'accepted' && (
+          <form method="post" class="mt-3">
+            <button type="submit" name="action" value="done" class="btn btn-solid">
+              Work is done
+            </button>
+          </form>
+        )}
+        {(r.status === 'accepted' || r.status === 'done') && !r.sent.payTo && (
+          <Note tone="info">
+            No bank account was saved when this quote was sent, so the client sees none.
+          </Note>
+        )}
+      </section>
+    )}
+
+    {r.review && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Rating: {r.review.rating} of 5</h2>
+        {r.review.text && <p class="mt-3 whitespace-pre-wrap break-words">“{r.review.text}”</p>}
+        <p class="mt-2 text-sm text-ink-soft">
+          {r.review.public ? 'You may quote this on your site.' : 'Not to be published.'}
+        </p>
+      </section>
+    )}
+
+    {editable && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">{r.sent ? 'Change the quote' : 'Draft quote'}</h2>
+        <p class="mt-2 text-sm text-ink-soft">
+          Made from your prices. Adjust it; clear a line’s text to remove it. A minus price is a
+          discount.
+        </p>
+        <form method="post" class="mt-3">
+          {Array.from({ length: rowCount }, (_, i) => {
+            const l = r.draft.lines[i];
+            return (
+              <div class="q-line">
+                <input
+                  name={`line-${i}-label`}
+                  maxlength="80"
+                  placeholder="Line"
+                  aria-label="Line"
+                  value={val(`line-${i}-label`, l?.label ?? '')}
+                />
+                <input
+                  name={`line-${i}-qty`}
+                  inputmode="decimal"
+                  placeholder="Qty"
+                  aria-label="Quantity"
+                  value={val(`line-${i}-qty`, l?.qty ?? '')}
+                />
+                <input
+                  name={`line-${i}-unit`}
+                  maxlength="12"
+                  placeholder="Unit"
+                  aria-label="Unit"
+                  value={val(`line-${i}-unit`, l?.unit ?? '')}
+                />
+                <input
+                  name={`line-${i}-price`}
+                  inputmode="text"
+                  placeholder="Price"
+                  aria-label="Price of one"
+                  value={val(`line-${i}-price`, l?.price ? fromMinor(l.price) : '')}
+                />
+              </div>
+            );
+          })}
+          <p class="mt-3 text-right font-semibold">
+            Saved total: {money(linesTotal(r.draft.lines))}
+          </p>
+          <label class="mt-3 block">
+            <span class="field-label">Note to the client (optional)</span>
+            <textarea name="note" rows="3" maxlength="1000">{val('note', r.draft.note)}</textarea>
+          </label>
+          {changed && <Note tone="info">You have changes the client has not seen.</Note>}
+          <div class="mt-4 flex flex-wrap gap-3">
+            <button type="submit" name="action" value="send" class="btn btn-solid">
+              {r.sent ? 'Send again' : 'Send to the client'} <span class="arrow">→</span>
+            </button>
+            <button type="submit" name="action" value="save" class="btn">
+              Save only
+            </button>
+          </div>
+        </form>
+      </section>
+    )}
+
+    <form method="post" data-sure>
+      <button type="submit" name="action" value="delete" class="btn text-bad">
+        Delete the request and the client’s data
+      </button>
+    </form>
+  </section>
+</Dash>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-sure]')) {
+    form.addEventListener('submit', (e) => {
+      const b = e.submitter;
+      if (!(b instanceof HTMLButtonElement) || b.dataset.asked) return;
+      e.preventDefault();
+      b.dataset.asked = '1';
+      b.textContent = 'Press again to delete';
+    });
+  }
+</script>

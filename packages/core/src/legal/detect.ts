@@ -13,6 +13,8 @@ export interface SiteFeatures {
   cookieBanner: boolean;
   /** Online booking (Slot) collects names and addresses on this site. */
   booking: boolean;
+  /** Price requests (Quote) collect names, addresses and photos on this site. */
+  quote?: boolean;
   /** False when the owner switched off the email copy of form messages. */
   formMail?: boolean;
   /** Host of the address the owner has form messages forwarded to (webhook). */
@@ -99,6 +101,7 @@ export function detectFeatures(
   const found = new Set<string>();
   let hasForms = false;
   let booking = headScripts.some((s) => s.extensionId === 'slot');
+  let quote = headScripts.some((s) => s.extensionId === 'quote');
   const seen = (url: string) => {
     let u: URL;
     try {
@@ -114,6 +117,7 @@ export function detectFeatures(
   for (const html of pages) {
     walk(parseHtml(html), (el) => {
       if (attrOf(el, 'data-eolian-booking') !== undefined) booking = true;
+      if (attrOf(el, 'data-eolian-quote') !== undefined) quote = true;
       const attr = LOADS[el.name];
       // A <link> only loads something for stylesheets and preloads, not for canonical or alternate.
       const loads =
@@ -157,5 +161,6 @@ export function detectFeatures(
     })),
     cookieBanner: headScripts.some((s) => s.extensionId === 'gladnod'),
     booking,
+    quote,
   };
 }

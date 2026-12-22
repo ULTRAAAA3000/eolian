@@ -1,0 +1,149 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { quote } from '../../../../lib/extensions/defs/quote';
+import { installBuiltin, isInstalled, uninstallBuiltin } from '../../../../lib/extensions/builtin';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { switchOffEverywhere } from '../../../../lib/quote/owner';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect(signInPath(quote.home!));
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const action = (await Astro.request.formData()).get('action');
+  if (action === 'install') await installBuiltin(rt.core, account.id, quote.id);
+  if (action === 'uninstall') {
+    await switchOffEverywhere(rt.core, account.id);
+    await uninstallBuiltin(rt.core, account.id, quote.id);
+  }
+  return Astro.redirect(quote.home!, 303);
+}
+const installed = await isInstalled(rt.core, account.id, quote.id);
+const sites = installed ? await rt.core.listSitesForAccount(account.id) : [];
+const states = await Promise.all(
+  sites.map(async (s) => {
+    const state = await rt.core.getQuoteSite(s.id);
+    const fresh = state
+      ? (await rt.core.listQuoteRequests(s.id)).filter((r) => r.status === 'new').length
+      : 0;
+    return { state, fresh };
+  }),
+);
+const steps = [
+  'Say what work you price and how.',
+  'Switch the form on and add it to a page.',
+  'Visitors see an estimate and send a request.',
+  'You adjust the draft quote and send it.',
+];
+---
+
+<Dash
+  title={quote.name}
+  eyebrow={account.email}
+  heading={quote.name}
+  intro={quote.tagline}
+  signedIn
+  tab={installed ? quote.id : 'extensions'}
+  ext={{ id: quote.id, name: quote.name }}
+>
+  <span slot="hero" class:list={['chip', installed && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {installed ? 'Installed' : 'Not installed'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions" class="linkbtn inline-block">
+      ← All extensions
+    </a>
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0 space-y-6">
+        {!installed ? (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Install</h2>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">
+              Adds price estimates and quotes to your sites. Free during the beta, and nothing is
+              charged without you choosing it. It stays off on every site until you switch it on.
+            </p>
+            <form method="post" class="mt-5">
+              <input type="hidden" name="action" value="install" />
+              <button type="submit" class="btn btn-solid">
+                Install Eolian Quote <span class="arrow">→</span>
+              </button>
+            </form>
+          </section>
+        ) : (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Your sites</h2>
+            {sites.length === 0 ? (
+              <Note tone="info">
+                You have no sites yet. <a href="/dashboard">Add your first site</a>, then come back.
+              </Note>
+            ) : (
+              <ul class="mt-3 divide-y divide-rule">
+                {sites.map((s, i) => (
+                  <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span class="min-w-0">
+                      <span class="block truncate font-semibold">{s.name}</span>
+                      <span class="text-sm text-ink-soft">
+                        {states[i]!.state?.enabled
+                          ? 'The form is on'
+                          : states[i]!.state
+                            ? 'The form is off'
+                            : 'Not set up'}
+                        {states[i]!.fresh ? ` · ${states[i]!.fresh} new` : ''}
+                        {states[i]!.state?.proposed ? ' · a change is waiting for you' : ''}
+                      </span>
+                    </span>
+                    <a
+                      href={`/dashboard/extensions/quote/${s.id}${states[i]!.state ? '' : '/settings'}`}
+                      class="btn btn-blue"
+                    >
+                      {states[i]!.state ? 'Requests' : 'Set up'} <span class="arrow">→</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        <section class="card p-5 md:p-6">
+          <h2 class="display">About</h2>
+          <p class="mt-3 max-w-[64ch] text-ink-soft">{quote.description}</p>
+          <ul class="mt-4 flex flex-wrap gap-1.5">
+            {quote.features.map((f) => (
+              <li class="chip">{f}</li>
+            ))}
+          </ul>
+        </section>
+        {installed && (
+          <form method="post">
+            <input type="hidden" name="action" value="uninstall" />
+            <button type="submit" class="btn text-bad">
+              Uninstall
+            </button>
+            <p class="sub mt-2">The form stops on all your sites. Prices and requests are kept.</p>
+          </form>
+        )}
+      </div>
+      <aside class="min-w-0">
+        <section class="card p-5">
+          <h2 class="display">How it works</h2>
+          <ol class="mt-3 space-y-2 text-sm text-ink-soft">
+            {steps.map((line, i) => (
+              <li class="flex items-start gap-2.5">
+                <span class="step av !h-5 !w-5 shrink-0 !text-[0.6875rem]">{i + 1}</span>
+                {line}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </section>
+</Dash>
