@@ -1,0 +1,37 @@
+---
+import Legal from '../layouts/Legal.astro';
+import Mail from '../components/legal/Mail.astro';
+import { OPERATOR } from '../lib/legal';
+---
+
+<Legal
+  title="Imprint"
+  description="The company that runs Eolian: name, company ID, registered office, register entry and contact."
+  heading="Who runs <em>Eolian.</em>"
+>
+  <ul>
+    <li>
+      <strong>Operator (provozovatel):</strong> {OPERATOR.name}
+    </li>
+    <li>
+      <strong>Company ID (IČO):</strong> {OPERATOR.id}
+    </li>
+    <li>
+      <strong>Registered office (sídlo):</strong> {OPERATOR.address}
+    </li>
+    <li>
+      <strong>Register entry (zápis v rejstříku):</strong> {OPERATOR.register}
+    </li>
+    <li>
+      <strong>Email:</strong> <Mail />
+    </li>
+    <li>
+      <strong>Abuse:</strong> <a href="/report">report a site</a>
+    </li>
+  </ul>
+  <p>
+    <strong>Supervisory authorities:</strong> Office for Personal Data Protection (personal data),
+    Czech Trade Inspection Authority (consumer protection), Czech Telecommunication Office (Digital
+    Services Act).
+  </p>
+</Legal>
