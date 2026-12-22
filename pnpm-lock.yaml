@@ -112,6 +112,9 @@ importers:
       astro:
         specifier: ^7.5.2
         version: 7.5.2(@types/node@26.6.12)(@typescript-eslint/types@8.76.0)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -2776,6 +2779,9 @@ packages:
   qified@0.13.4:
     resolution: {integrity: sha512-LaDq8WI96p84Ep/TLtUevOKqrf5SNG1F/tGWIqNvWXpJVUoxED4BFYEs0aPxqDGTkHhp8flRhVzIEiO7F9GOPA==}
     engines: {node: '>=22'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
@@ -5990,6 +5996,8 @@ snapshots:
   qified@0.13.4:
     dependencies:
       hookified: 3.3.0
+
+  qrcode-generator@2.0.4: {}
 
   radix3@1.1.2: {}
 

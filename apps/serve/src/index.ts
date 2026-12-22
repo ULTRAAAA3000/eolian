@@ -22,6 +22,7 @@ import { sendEndedMail } from '../../web/src/lib/canon/ended';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
 import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
+import { sendSilentReminders } from '../../web/src/lib/quote/notify';
 
 export interface Env extends SlotMailEnv {
   CMS_DB: SqlDatabase;
@@ -255,6 +256,14 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     () => false,
     { rethrow: false },
   );
+  // Old price requests and their photos go, with or without a mail key.
+  await tracked(
+    core,
+    'purge_quotes',
+    async () => ({ removed: await core.purgeQuotes() }),
+    () => false,
+    { rethrow: false },
+  );
   // Booking reminders go out when either mail provider is set up (same as on the main Worker).
   const mail = slotMail(env);
   if (mail) {
@@ -263,6 +272,22 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
       'booking_reminders',
       () =>
         sendReminders({
+          core,
+          ...mail,
+          origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+        }),
+      (r) => r.sent > 0,
+      { rethrow: false },
+    );
+  }
+
+  // Quotes a client opened and left unanswered: the owner hears once.
+  if (mail) {
+    await tracked(
+      core,
+      'quote_reminders',
+      () =>
+        sendSilentReminders({
           core,
           ...mail,
           origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),

@@ -221,6 +221,14 @@ export async function deleteSiteData(
       .all<{ id: string; data: string }>()
   ).results;
   for (const c of copies) await dropStage(deps.blobs, { id: c.id, data: JSON.parse(c.data) });
+  // Photos clients attached to quote requests.
+  const photos = (
+    await deps.db
+      .prepare(`SELECT id, request_id FROM quote_photos WHERE site_id = ?`)
+      .bind(id)
+      .all<{ id: string; request_id: string }>()
+  ).results;
+  for (const p of photos) await deps.blobs.delete(`quote/${id}/${p.request_id}/${p.id}`);
   await deps.db.batch([
     deps.db
       .prepare(
@@ -242,6 +250,10 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM slot_bookings WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM slot_timeoff WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM slot_sites WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM quote_photos WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM quote_links WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM quote_requests WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM quote_sites WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM publish_requests WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM canon_history WHERE site_id = ?1`).bind(id),

@@ -166,6 +166,7 @@ describe('serve worker', () => {
       'purge_auth_data',
       'purge_bookings',
       'purge_expired_sites',
+      'purge_quotes',
       'purge_transplants',
       'recheck_domains',
     ]);

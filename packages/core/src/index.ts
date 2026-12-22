@@ -193,3 +193,33 @@ export { createBuilds, buildSourceKey, BUILD_LIMITS } from './builds';
 export type { Builds, BuildJob, BuildStatus } from './builds';
 export * from './canon';
 export { withFacts } from './booking/config';
+export {
+  validateQuoteConfig,
+  withKnownJobs,
+  describeQuoteConfig,
+  quoteSnippet,
+  quoteWithFacts,
+  chosen,
+  estimate,
+  draftLines,
+  linesTotal,
+  lineTotal,
+  stageAmounts,
+  fromMinor,
+  QUOTE_LIMITS,
+  type QuoteConfig,
+  type QuoteJob,
+  type QuoteLine,
+} from './quote/config';
+export {
+  QUOTE_CAPS,
+  type QuoteDraft,
+  type QuoteRequest,
+  type QuoteStatus,
+  type QuoteSite,
+  type QuotePhoto,
+  type SentQuote,
+} from './quote/store';
+export { paymentCode, isIban, type PayTo } from './quote/pay';
+export { PHOTO_LIMITS } from './quote/photo';
+export { bannedPhraseIn } from './canon/banned';

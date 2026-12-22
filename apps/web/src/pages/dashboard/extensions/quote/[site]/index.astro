@@ -1,0 +1,217 @@
+---
+import Dash from '../../../../../layouts/Dash.astro';
+import Note from '../../../../../components/app/Note.astro';
+import { CoreError, describeQuoteConfig, formatMoney } from '@eolian/core';
+import { quoteGuard, STATUS_WORDS } from '../../../../../lib/quote/guard';
+import { addBlock, switchQuote } from '../../../../../lib/quote/owner';
+
+export const prerender = false;
+
+const here = `/dashboard/extensions/quote/${Astro.params.site}`;
+const g = await quoteGuard(Astro.request, Astro.params.site ?? '', here);
+if (g instanceof Response) return g;
+const { core, rt, site, account } = g;
+
+let problem: string | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const done = (what: string) => g.go(`${here}?done=${what}`);
+  try {
+    if (action === 'on' || action === 'off') {
+      await switchQuote(core, rt.origin, site, action === 'on');
+      return done(action);
+    }
+    if (action === 'accept' || action === 'discard') {
+      await core.resolveQuoteProposal(site.id, action === 'accept', Number(form.get('seen')));
+      return done(action === 'accept' ? 'saved' : 'discarded');
+    }
+    if (action === 'add-block') {
+      await addBlock(core, rt.origin, site, String(form.get('page') ?? ''));
+      return done('block');
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const state = await core.getQuoteSite(site.id);
+if (!state) return Astro.redirect(`${here}/settings`);
+const requests = await core.listQuoteRequests(site.id);
+const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
+const pages = draftFiles
+  .filter((p) => /\.html?$/i.test(p) && !p.startsWith('_') && p !== '404.html')
+  .sort((a, b) => Number(b === 'index.html') - Number(a === 'index.html') || a.localeCompare(b));
+const decoder = new TextDecoder();
+const looked = await Promise.all(
+  pages.slice(0, 40).map(async (p) => ({
+    p,
+    has: decoder.decode(await core.readFile(site.id, p, 'draft')).includes('data-eolian-quote'),
+  })),
+);
+const onPage = looked.find((x) => x.has)?.p ?? null;
+const changes = (await core.draftStatus(site.id)).changes.length;
+const NOTICES: Record<string, string> = {
+  saved: 'Saved.',
+  discarded: 'The change was discarded.',
+  on: 'The form is on.',
+  off: 'The form is off. Requests and quotes stay.',
+  block: 'The form was added as a draft. Publish to show it.',
+  deleted: 'The request and the client’s details were deleted.',
+};
+const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''] ?? null;
+const date = (ms: number) =>
+  new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: state.config.timezone,
+  }).format(ms);
+const chipClass = (s: string) => (s === 'accepted' || s === 'done' ? 'ok' : '');
+---
+
+<Dash
+  title={`Quotes · ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  intro="Requests and quotes"
+  signedIn
+  tab="quote"
+  ext={{ id: 'quote', name: 'Eolian Quote' }}
+>
+  <span slot="hero" class:list={['chip', state.enabled && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {state.enabled ? 'The form is on' : 'The form is off'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <div class="flex flex-wrap gap-4">
+      <a href="/dashboard/extensions/quote" class="linkbtn">
+        ← All sites
+      </a>
+      <a href={`${here}/settings`} class="linkbtn">
+        Prices and payment
+      </a>
+      <a href={`/dashboard/${site.id}`} class="linkbtn">
+        Open the site
+      </a>
+    </div>
+    {notice && <Note tone="ok">{notice}</Note>}
+    {problem && <Note tone="warn">{problem}</Note>}
+    {!g.deps.mailEnabled && (
+      <Note tone="warn">
+        Email is not set up on this server, so visitors cannot confirm requests yet.
+      </Note>
+    )}
+    {state.proposed && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Your agent proposes new prices</h2>
+        <pre class="mt-3 whitespace-pre-wrap font-sans text-sm text-ink-soft">
+            {describeQuoteConfig(state.proposed)}
+          </pre>
+        <form method="post" class="mt-4 flex flex-wrap gap-3">
+          <input type="hidden" name="seen" value={state.updatedAt} />
+          <button type="submit" name="action" value="accept" class="btn btn-solid">
+            Apply
+          </button>
+          <button type="submit" name="action" value="discard" class="btn">
+            Discard
+          </button>
+        </form>
+      </section>
+    )}
+
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0">
+        {requests.length === 0 ? (
+          <div class="empty">
+            <h3>No requests yet</h3>
+            <p>
+              {state.enabled
+                ? 'They show up here as soon as a visitor confirms one.'
+                : 'Switch the form on to start taking them.'}
+            </p>
+          </div>
+        ) : (
+          <section class="card px-5 py-2">
+            <ul class="q-list">
+              {requests.map((r) => (
+                <li>
+                  <a href={`${here}/${r.id}`}>
+                    <span class="min-w-0">
+                      <strong>{r.name}</strong>
+                      <span class:list={['chip', 'ml-2', chipClass(r.status)]}>
+                        {r.status === 'sent' && r.openedAt ? 'Opened' : STATUS_WORDS[r.status]}
+                      </span>
+                      <span class="block text-sm text-ink-soft">
+                        #{r.number} · {r.jobName}
+                        {r.unit ? ` · ${r.size} ${r.unit}` : ''} · {date(r.createdAt)}
+                      </span>
+                    </span>
+                    <span class="q-sum">
+                      {r.sent ? formatMoney(r.sent.total, r.sent.currency) : ''}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      <aside class="min-w-0 space-y-6">
+        <section class="card p-5">
+          <h2 class="display">On your site</h2>
+          <form method="post" class="mt-3">
+            <button
+              type="submit"
+              name="action"
+              value={state.enabled ? 'off' : 'on'}
+              class:list={['btn', !state.enabled && 'btn-solid']}
+            >
+              {state.enabled ? 'Switch the form off' : 'Switch the form on'}
+            </button>
+          </form>
+          {onPage ? (
+            <p class="mt-3 text-sm text-ink-soft">The form is on {onPage}.</p>
+          ) : (
+            pages.length > 0 && (
+              <form method="post" class="mt-4">
+                <input type="hidden" name="action" value="add-block" />
+                <label class="block">
+                  <span class="field-label">Add the form to a page</span>
+                  <select name="page" class="mt-1.5">
+                    {pages.map((p) => (
+                      <option value={p}>{p}</option>
+                    ))}
+                  </select>
+                </label>
+                <button type="submit" class="btn mt-3">
+                  Add as a draft
+                </button>
+              </form>
+            )
+          )}
+          {changes > 0 && (
+            <p class="mt-3 text-sm">
+              <a href={`/dashboard/${site.id}`} class="underline underline-offset-4">
+                The site has unpublished changes
+              </a>
+            </p>
+          )}
+          <p class="mt-3 break-words text-sm text-ink-soft">
+            Direct link:{' '}
+            <a href={`${rt.origin}/quote/${site.slug}`} class="underline underline-offset-4">
+              {rt.origin}/quote/{site.slug}
+            </a>
+          </p>
+        </section>
+        <section class="card p-5">
+          <h2 class="display">Clients’ data</h2>
+          <p class="mt-3 text-sm text-ink-soft">
+            You are responsible for your clients’ details and photos. Requests that lead nowhere are
+            deleted after 180 days, accepted work a year after its last change.
+          </p>
+        </section>
+      </aside>
+    </div>
+  </section>
+</Dash>
