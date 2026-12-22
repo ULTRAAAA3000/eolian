@@ -22,6 +22,8 @@ export interface Site {
   brief: string;
   status: SiteStatus;
   publishMode: PublishMode;
+  /** Whether a claimed site shows the "Made with Eolian" line. */
+  badge: boolean;
   liveCommitId: string | null;
   createdAt: number;
   expiresAt: number | null;

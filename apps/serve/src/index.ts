@@ -216,6 +216,8 @@ export async function handleFetch(
     accept,
     baseUrl: `https://${url.host}/`,
     reportUrl: site.accountId === null ? `${mainSite}/report?site=${site.slug}` : undefined,
+    // No site name in the link: who visited from which page is nobody's business.
+    badgeUrl: site.accountId !== null && site.badge ? `${mainSite}/?ref=badge` : undefined,
   };
   // Decided before the cache is read: an answer from a closed place depends on who asks, so such
   // an address neither reads the cache nor fills it. Everything else is the same for everybody.

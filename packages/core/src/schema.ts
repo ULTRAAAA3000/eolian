@@ -950,6 +950,12 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       END`,
     ],
   },
+  {
+    // The "Made with Eolian" line under claimed sites (badge.ts). 36 is left to an open branch.
+    id: 37,
+    name: 'site_badge',
+    statements: [`ALTER TABLE sites ADD COLUMN badge INTEGER NOT NULL DEFAULT 1`],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

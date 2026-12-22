@@ -13,6 +13,8 @@ export interface ServingState {
   name: string;
   accountId: string | null;
   status: Site['status'];
+  /** Whether the owner lets the "Made with Eolian" line show. */
+  badge: boolean;
   liveCommitId: string | null;
   expiresAt: number | null;
   /** Canon revision and the next moment a fact ends; null for a site without Canon. */
@@ -30,6 +32,7 @@ interface Row {
   name: string;
   account_id: string | null;
   status: Site['status'];
+  badge: number;
   live_commit_id: string | null;
   expires_at: number | null;
   canon_rev: number | null;
@@ -41,10 +44,11 @@ interface Row {
 export function createServing(db: SqlDatabase) {
   async function servingState(by: { slug: string } | { id: string }): Promise<ServingState | null> {
     const [column, value] = 'slug' in by ? ['slug', by.slug] : ['id', by.id];
-    const read = (circle: boolean) =>
+    const read = (circle: boolean, badge: boolean) =>
       db
         .prepare(
           `SELECT s.id, s.slug, s.name, s.account_id, s.status, s.live_commit_id, s.expires_at,
+           ${badge ? 's.badge' : '1 AS badge'},
            k.rev AS canon_rev, k.next_end AS canon_next_end,
            (SELECT group_concat(extension_id || '=' || src, '|') FROM
               (SELECT extension_id, src FROM site_head_scripts WHERE site_id = s.id
@@ -55,11 +59,21 @@ export function createServing(db: SqlDatabase) {
         )
         .bind(value)
         .first<Row>();
-    // Between a deploy and its migration there is no table, so nothing can have been closed yet.
-    const r = await read(true).catch((e) => {
-      if (/no such table:?\s*circle_/i.test(String(e))) return read(false);
-      throw e;
-    });
+    // Between a deploy and its migrations a table or column may be missing: nothing was closed or
+    // switched off yet then.
+    let circle = true;
+    let badge = true;
+    let r: Row | null;
+    for (;;) {
+      try {
+        r = await read(circle, badge);
+        break;
+      } catch (e) {
+        if (circle && /no such table:?\s*circle_/i.test(String(e))) circle = false;
+        else if (badge && /no such column:?\s*s\.badge/i.test(String(e))) badge = false;
+        else throw e;
+      }
+    }
     return r
       ? {
           id: r.id,
@@ -67,6 +81,7 @@ export function createServing(db: SqlDatabase) {
           name: r.name,
           accountId: r.account_id,
           status: r.status,
+          badge: r.badge !== 0,
           liveCommitId: r.live_commit_id,
           expiresAt: r.expires_at,
           canonRev: r.canon_rev,
