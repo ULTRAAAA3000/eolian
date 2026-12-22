@@ -37,7 +37,7 @@ const offer = common
                   {todo === 0
                     ? `All ${l.current.length} pages translated`
                     : [
-                        `${l.current.length} up to date`,
+                        l.current.length && `${l.current.length} up to date`,
                         l.outdated.length && `${l.outdated.length} behind the original`,
                         l.missing.length && `${l.missing.length} not translated`,
                       ]
@@ -45,7 +45,7 @@ const offer = common
                         .join(' · ')}
                 </p>
               </div>
-              {live && (
+              {live && [...l.current, ...l.outdated].some((p) => p.source === 'index.html') && (
                 <a class="btn" href={`${live}${l.lang}/`} target="_blank" rel="noopener">
                   View
                 </a>

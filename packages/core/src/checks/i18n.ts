@@ -42,7 +42,16 @@ export async function translationFindings(
       );
     }
     for (const p of [...l.current, ...l.outdated].slice(0, 50)) {
-      const stray = strayLinks(await read(p.path), p.path, paths, languages, resolve);
+      const html = await read(p.path);
+      const declared = /<html\b[^>]*\slang\s*=\s*["']?([\w-]+)/i.exec(html)?.[1];
+      if (declared && declared.split('-')[0] !== l.lang.split('-')[0]) {
+        warn(
+          `<html lang="${declared}"> on a ${l.name} page.`,
+          `Set <html lang="${l.lang}">.`,
+          p.path,
+        );
+      }
+      const stray = strayLinks(html, p.path, paths, languages, resolve);
       if (stray.length) {
         warn(
           `Links leave the ${l.name} version although a translation exists: ${list(stray)}.`,

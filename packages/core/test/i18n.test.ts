@@ -86,6 +86,8 @@ describe('languages', () => {
       'de/menu.html': page('de', 'Karte', '<p>Espresso</p>'),
     });
     expect((await s.findings()).map((f) => f.message).join()).toContain('../menu.html');
+    await s.write({ 'de/menu.html': page('en', 'Karte', '<p>Espresso</p>') });
+    expect((await s.findings()).map((f) => f.message).join()).toContain('<html lang="en">');
   });
 
   it('adds hreflang, the switcher, sitemap and llms.txt entries when served', async () => {
