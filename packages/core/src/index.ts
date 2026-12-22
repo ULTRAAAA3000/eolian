@@ -60,7 +60,22 @@ export { validRedirectUri } from './oauth';
 export type { AccessInfo, Grant, OAuthClient, TokenSet } from './oauth';
 export { cleanFields, FORM_NAME } from './forms';
 export type { Submission } from './forms';
-export { validateCollection, COLLECTION_NAME } from './collections';
+export type { FormSettings } from './forms-spam';
+export {
+  validateCollection,
+  parseCollection,
+  listCollections,
+  readCollection,
+  readItems,
+  defineCollection,
+  upsertItems,
+  removeItems,
+  COLLECTION_NAME,
+} from './collections';
+export type { CollectionDoc, CollectionInfo, Item, FileApi } from './collections';
+export { FIELD_TYPES, type Field, type FieldType, type Schema } from './fields';
+export { isTemplatePath, type PagesConfig } from './pages-config';
+export { setupBlog, BLOG_SCHEMA } from './blog';
 export { readTar, writeTar } from './archive';
 export type { ReadResult, TarLimits } from './archive';
 export { normalizeHostname, MAX_DOMAINS_PER_SITE } from './domains';

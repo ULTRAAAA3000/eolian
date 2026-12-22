@@ -13,6 +13,7 @@ import {
   type Element,
   type Splice,
 } from './html';
+import { isTemplatePath } from './pages-config';
 import { contentTypeOf, validatePath } from './paths';
 import type { DraftOp, FileEntry } from './types';
 
@@ -438,7 +439,9 @@ export function createPages(d: PageDeps) {
     td.decode(await d.readFile(siteId, path, 'draft'));
 
   async function pageFiles(siteId: string): Promise<FileEntry[]> {
-    return (await d.listFiles(siteId, 'draft')).filter((f) => isPagePath(f.path));
+    return (await d.listFiles(siteId, 'draft')).filter(
+      (f) => isPagePath(f.path) && !isTemplatePath(f.path),
+    );
   }
 
   async function listPages(siteId: string): Promise<PageInfo[]> {

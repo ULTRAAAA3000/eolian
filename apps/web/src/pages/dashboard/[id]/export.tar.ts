@@ -17,7 +17,10 @@ export const GET: APIRoute = async ({ request, url }) => {
   const site = await cms.core.siteOfAccount(account.id, siteId);
   if (!site) return new Response('Not found', { status: 404 });
   try {
-    const { tar } = await cms.core.exportSite(site.id);
+    const baseUrl = cms.sitesDomain
+      ? `https://${site.slug}.${cms.sitesDomain}/`
+      : `${cms.origin}/s/${site.slug}/`;
+    const { tar } = await cms.core.exportSite(site.id, { baseUrl });
     return new Response(tar as BodyInit, {
       headers: {
         'content-type': 'application/x-tar',
