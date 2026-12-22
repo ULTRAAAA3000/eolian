@@ -273,3 +273,14 @@ describe('sites domain setting', () => {
     expect(plain.headers.get('location')).toBe(`https://${site.slug}.eolian.fyi/`);
   });
 });
+
+describe('security: the bare sites domain', () => {
+  it('leads to Eolian instead of an empty address', async () => {
+    const { env } = await world();
+    for (const host of ['sites.test', 'www.sites.test']) {
+      const res = await handleFetch(new Request(`http://${host}/anything`), env);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://eolian.app/');
+    }
+  });
+});

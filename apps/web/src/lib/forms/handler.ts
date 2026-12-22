@@ -97,6 +97,27 @@ async function readFields(request: Request): Promise<Record<string, unknown> | n
 
 const EMAIL = /^[^@\s<>,;]{1,64}@[^@\s<>,;]{1,255}$/;
 
+const SECRET_NAME =
+  /(?<![a-z])(?:password|passwd|pwd|passcode|heslo|cvv2?|cvc2?|card[\s_-]*(?:number|num)|cc[\s_-]*num(?:ber)?|(?:seed|recovery|mnemonic)[\s_-]*(?:phrase|words)|private[\s_-]*key)(?![a-z])|пароль/i;
+
+/** The check digit every payment card number carries. */
+function isCardNumber(value: string): boolean {
+  if (!/^\s*[3-6](?:[ -]?\d){14,15}\s*$/.test(value)) return false;
+  const digits = value.replace(/\D/g, '');
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    const d = Number(digits[digits.length - 1 - i]) * (i % 2 ? 2 : 1);
+    sum += d > 9 ? d - 9 : d;
+  }
+  return sum % 10 === 0;
+}
+
+/** A filled field that is named like a secret, or holds a payment card number. */
+export const asksForSecrets = (fields: Record<string, string>): boolean =>
+  Object.entries(fields).some(
+    ([name, value]) => value.trim() !== '' && (SECRET_NAME.test(name) || isCardNumber(value)),
+  );
+
 export async function handleSubmission(
   request: Request,
   slug: string,
@@ -146,6 +167,14 @@ export async function handleSubmission(
 
   const fields = cleanFields(raw);
   if (Object.keys(fields).length === 0) return reply(request, 400, 'The form was empty.', false);
+  // Refused before anything is stored or passed on: a form here is never a place for secrets.
+  if (asksForSecrets(fields))
+    return reply(
+      request,
+      400,
+      'Do not send passwords, card numbers or wallet recovery phrases through this form. Nothing was saved.',
+      false,
+    );
 
   let sub: Awaited<ReturnType<Core['recordSubmission']>>;
   try {
