@@ -29,6 +29,9 @@ export interface CircleDeps {
   now?: () => number;
 }
 
+/** What is needed of a site here; the serving Worker reads no more than this. */
+export type CircleSiteRef = Pick<Site, 'id' | 'slug' | 'name' | 'accountId' | 'status'>;
+
 const COOKIE = '__Host-eol_circle';
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
@@ -62,7 +65,7 @@ export function safeTo(value: unknown): string {
 }
 
 /** Whether members can sign in to this site: claimed, installed, set up. */
-export async function circleOpen(core: Core, site: Site): Promise<boolean> {
+export async function circleOpen(core: Core, site: CircleSiteRef): Promise<boolean> {
   if (site.status !== 'claimed' || !site.accountId) return false;
   const [installed, circle] = await Promise.all([
     core.listExtensionConnections(site.accountId),
@@ -147,7 +150,7 @@ const linkTo = (url: URL, token: string) => `${url.origin}/_circle/enter#${token
 /** A sign-in link for somebody on the list; silence for everybody else. */
 async function mailSignIn(
   d: CircleDeps,
-  site: Site,
+  site: CircleSiteRef,
   url: URL,
   email: string,
   to: string,
@@ -175,7 +178,7 @@ async function mailSignIn(
   await sendWithin(d.core, d.mail, site.id, message, 'sign-in');
 }
 
-async function tellOwner(d: CircleDeps, site: Site, email: string): Promise<void> {
+async function tellOwner(d: CircleDeps, site: CircleSiteRef, email: string): Promise<void> {
   if (!d.mail || !site.accountId) return;
   if (!(await d.core.takeQuota(`cown:${site.id}`, 10, DAY))) return;
   const to = await d.core.ownerEmail(site.id);
@@ -212,7 +215,7 @@ const redirect = (to: string, headers: Record<string, string> = {}) =>
  */
 export async function gate(
   d: CircleDeps,
-  site: Site,
+  site: CircleSiteRef,
   request: Request,
   status: 401 | 403,
   session: CircleSession | null,
@@ -243,7 +246,11 @@ ${note}<p class="small"><a href="/_circle/me">${esc(w.account)}</a> · <a href="
   return page({ lang, site: name, title: w.members, body, status });
 }
 
-export async function handleCircle(d: CircleDeps, site: Site, request: Request): Promise<Response> {
+export async function handleCircle(
+  d: CircleDeps,
+  site: CircleSiteRef,
+  request: Request,
+): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method;

@@ -389,6 +389,9 @@ describe('the members area on a site', () => {
       expect((await w.call('/members/lesson', { cookie })).status).toBe(200);
       for (const r of kept.values()) expect(await r.clone().text()).not.toContain('LESSONONE');
       expect((await w.call('/members/lesson')).status).toBe(401);
+      // Public pages do use the cache, so this test is about something.
+      await w.call('/');
+      expect(kept.size).toBe(1);
       // An open page that is closed afterwards is closed at once.
       await w.core.circle.save(w.site.id, { areas: [] });
       expect((await w.call('/members/lesson')).status).toBe(200);
@@ -399,5 +402,12 @@ describe('the members area on a site', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('serves sites before its tables exist', async () => {
+    const w = await world();
+    for (const t of ['sites', 'members', 'tokens', 'sessions', 'requests', 'files'])
+      await w.db.prepare(`DROP TABLE circle_${t}`).run();
+    expect((await w.call('/')).status).toBe(200);
   });
 });

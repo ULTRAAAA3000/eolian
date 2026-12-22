@@ -321,8 +321,8 @@ export async function scanLive(deps: {
   const rows = (
     await deps.db
       .prepare(
-        `SELECT c.id AS commit_id, s.id AS site_id, s.slug, s.account_id, k.doc AS canon FROM sites s
-         JOIN commits c ON c.id = s.live_commit_id
+        `SELECT c.id AS commit_id, s.id AS site_id, s.slug, s.account_id, k.doc AS canon FROM commits c
+         CROSS JOIN sites s ON s.id = c.site_id AND s.live_commit_id = c.id
          LEFT JOIN canon_sites k ON k.site_id = s.id
          WHERE (c.abuse_scanned_at IS NULL OR c.abuse_scanned_at BETWEEN -4 AND -1)
            AND s.status != 'suspended'
@@ -386,6 +386,18 @@ export async function scanLive(deps: {
         .run();
     }
   }
+  // A version replaced before its turn never goes live again (a restore makes a new one), so it
+  // is not waiting any more. Otherwise every run would read all of them.
+  await deps.db
+    .prepare(
+      `UPDATE commits SET abuse_scanned_at = ?1 WHERE id IN (
+         SELECT c.id FROM commits c
+         WHERE (c.abuse_scanned_at IS NULL OR c.abuse_scanned_at BETWEEN -4 AND -1)
+           AND NOT EXISTS (SELECT 1 FROM sites s WHERE s.id = c.site_id AND s.live_commit_id = c.id)
+         ORDER BY c.created_at LIMIT 500)`,
+    )
+    .bind(now())
+    .run();
   return { scanned, flagged };
 }
 

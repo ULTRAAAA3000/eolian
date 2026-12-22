@@ -25,4 +25,4 @@ export {
   type CircleSite,
   type CircleTokenKind,
 } from './store';
-export { privateHeaders } from './serve';
+export { asksForClosed, privateHeaders } from './serve';

@@ -858,6 +858,32 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
        WHERE id IN (SELECT live_commit_id FROM sites WHERE live_commit_id IS NOT NULL)`,
     ],
   },
+  {
+    // 29-32 are taken by open branches.
+    id: 34,
+    name: 'foundation',
+    statements: [
+      // Background jobs run every minute: none of them may read a whole table.
+      `CREATE INDEX commit_files_blob ON commit_files (blob_hash)`,
+      `CREATE INDEX commits_abuse_pending ON commits (created_at)
+         WHERE abuse_scanned_at IS NULL OR abuse_scanned_at BETWEEN -4 AND -1`,
+      `DROP INDEX commits_abuse_unscanned`,
+      `CREATE INDEX sites_unclaimed_expiry ON sites (expires_at)
+         WHERE status = 'anonymous' AND expires_at IS NOT NULL`,
+      `CREATE INDEX accounts_email ON accounts (email)`,
+      `CREATE INDEX analytics_daily_day ON analytics_daily (day)`,
+      `CREATE TABLE job_cursors (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID`,
+      // What the backup bucket holds (backup.ts).
+      `CREATE TABLE backup_blobs (
+        site_id TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        copied_at INTEGER NOT NULL,
+        gone_at INTEGER,
+        PRIMARY KEY (site_id, hash)
+      ) WITHOUT ROWID`,
+      `CREATE INDEX blobs_created ON blobs (created_at, site_id, hash)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

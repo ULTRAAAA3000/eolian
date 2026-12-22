@@ -22,6 +22,8 @@ and the owner opens access, if wanted until a date.
   announcements and structured data.
 - Public pages are the same for everybody. Only a closed page is built for the person, and it is
   never cached (`private, no-store`, `Cross-Origin-Resource-Policy: same-origin`).
+- The edge cache of `apps/serve` is asked only for addresses outside closed places, and its key
+  contains the list of closed places, so a page that was open and is closed now is gone at once.
 - An agent can close more at once; opening, removing a place or a group, the sign-in note and
   access requests wait for the owner. Agents cannot add people and never see their addresses.
 - Removing the extension signs members out and leaves every place closed.
