@@ -15,7 +15,7 @@ if (!account) return Astro.redirect('/signin?next=/dashboard/extensions');
 const connected = new Map(
   (await rt.core.listExtensionConnections(account.id)).map((c) => [c.extensionId, c]),
 );
-const linked = EXTENSIONS.filter((e) => connected.has(e.id)).length;
+const linked = EXTENSIONS.filter((e) => e.status === 'builtin' || connected.has(e.id)).length;
 const canInstall = !!rt.vault;
 ---
 
@@ -47,6 +47,7 @@ const canInstall = !!rt.vault;
       {EXTENSIONS.map((e) => {
         const c = connected.get(e.id);
         const soon = e.status === 'soon';
+        const builtin = e.status === 'builtin';
         return (
           <li>
             <article class="card install-card" style={`--accent:${e.accent}`}>
@@ -60,10 +61,10 @@ const canInstall = !!rt.vault;
                     <h2 class="display !text-xl">{e.name}</h2>
                     <p class="sub">by {e.provider.name}</p>
                   </div>
-                  {c && (
+                  {(c || builtin) && (
                     <span class="chip ok shrink-0">
                       <span class="dot" aria-hidden="true" />
-                      Installed
+                      {builtin ? 'Included' : 'Installed'}
                     </span>
                   )}
                 </div>
@@ -90,7 +91,11 @@ const canInstall = !!rt.vault;
                   ))}
                 </ul>
                 <div class="install-actions">
-                  {c ? (
+                  {builtin ? (
+                    <a href={e.home} class="btn btn-solid">
+                      Open {e.name} <span class="arrow">→</span>
+                    </a>
+                  ) : c ? (
                     <>
                       <a href={e.home ?? `/dashboard/extensions/${e.id}`} class="btn btn-solid">
                         Open {e.name} <span class="arrow">→</span>
@@ -121,8 +126,8 @@ const canInstall = !!rt.vault;
       })}
     </ul>
     <p class="sub">
-      More extensions are on the way. Each one is built by the Eolian team and connects to your
-      account only after you press Install and allow it.
+      More extensions are on the way. Each one is built by the Eolian team. A tool from another
+      service connects to your account only after you press Install and allow it.
     </p>
   </section>
 </Dash>

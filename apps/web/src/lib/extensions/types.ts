@@ -59,8 +59,11 @@ export interface ExtensionDef {
   /** What the person gets, short phrases. */
   features: string[];
   provider: { name: string; url: string };
-  /** `soon`: card is listed but cannot be connected yet. */
-  status: 'available' | 'soon';
+  /**
+   * `soon`: card is listed but cannot be connected yet. `builtin`: part of Eolian itself, nothing
+   * to install and no key; `home` is its own page.
+   */
+  status: 'available' | 'soon' | 'builtin';
   connect?: ExtensionConnect;
   /** Dashboard path of the extension's main screen, shown once connected. */
   home?: string;
