@@ -1,0 +1,68 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const robots = `User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /`;
+---
+
+<Guide
+  title="How to make a website readable by AI assistants"
+  description="What helps ChatGPT, Claude, Perplexity and Google’s AI answers read a website: robots.txt, text in the HTML, clear facts, structured data, llms.txt and Markdown."
+  heading="Make a site <em>readable by AI.</em>"
+  lede="An assistant can only quote what it can reach and read. None of this guarantees a mention, but each item removes a reason to be left out."
+  updated="2026-12-22"
+>
+  <h2>Let the search crawlers in</h2>
+  <p>
+    Assistants use separate crawlers for search and for model training, and <code>robots.txt</code>
+    can treat them differently. To stay findable, allow the search ones:
+  </p>
+  <pre><code>{robots}</code></pre>
+  <p>
+    <code>GPTBot</code>, <code>ClaudeBot</code> and <code>Google-Extended</code> are about training,
+    and blocking them is your own choice. Also check your CDN or firewall: it can block bots before
+    they ever read <code>robots.txt</code>.
+  </p>
+
+  <h2>Put the text in the page</h2>
+  <p>
+    Many crawlers do not run JavaScript. If your page is empty without it, they see an empty page.
+  </p>
+
+  <h2>State the facts plainly</h2>
+  <p>
+    Give each page its own title and description. Say what you do, where, for whom and what it
+    costs, in ordinary sentences. Write what only you know.
+    <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">
+      Google’s guide
+    </a>
+    says this matters most, and that its AI answers need no special tricks beyond good search
+    basics.
+  </p>
+
+  <h2>Add structured data</h2>
+  <p>
+    JSON-LD describes your business or page in a form machines read directly: name, address, phone,
+    opening hours. It must match what the page says.
+  </p>
+
+  <h2>llms.txt and Markdown, if you like</h2>
+  <p>
+    <code>/llms.txt</code> is a short guide to the site, and a Markdown copy of a page is easier for
+    an agent to read than HTML. These are proposals, not a standard: Google says it does not use
+    <code>llms.txt</code>. They are cheap, so add them, but do the items above first.
+  </p>
+
+  <h2>Check it</h2>
+  <p>
+    <a href="/doctor">Site Doctor</a> checks your home page for all of the above. Sites hosted on
+    Eolian get <code>robots.txt</code>, a sitemap, <code>llms.txt</code>, structured data and
+    Markdown copies added for them, and your own files always win.
+  </p>
+</Guide>

@@ -1,0 +1,69 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const claudeCode = `claude mcp add --transport http eolian https://eolian.app/mcp/account`;
+---
+
+<Guide
+  title="How to publish a website from Claude"
+  description="Publish a website straight from a Claude chat or Claude Code: add the Eolian connector, ask for a site, review the draft and publish. Free during the beta."
+  heading="Publish a website <em>from Claude.</em>"
+  lede="Claude can write a web page, but a page in a chat is not on the internet. A connector with hosting closes that gap. Here are the steps with Eolian."
+  updated="2026-12-22"
+>
+  <h2>1. Connect Eolian to Claude</h2>
+  <p>
+    In Claude on the web or desktop, open <strong>Settings → Connectors</strong>, add a custom
+    connector and paste <code>https://eolian.app/mcp/account</code>. Claude opens a page where you
+    sign in and allow access. In Claude Code, run:
+  </p>
+  <pre><code>{claudeCode}</code></pre>
+  <p>
+    To try it without an account, use <code>https://eolian.app/mcp</code> instead. A site made that
+    way is deleted after 48 hours unless you open its claim link and sign in.
+  </p>
+
+  <h2>2. Say what you want</h2>
+  <p>Plain language is enough. For example:</p>
+  <ul>
+    <li>
+      “Make a one-page site for my bakery in Brno with opening hours and a price list, and publish
+      it.”
+    </li>
+    <li>“Add a contact form and a page about our sourdough.”</li>
+  </ul>
+  <p>
+    Claude writes the files into a draft. Eolian checks them for broken links, leaked keys, missing
+    titles and other problems, and tells Claude what to fix.
+  </p>
+
+  <h2>3. Look, then publish</h2>
+  <p>
+    On a site in your account nothing goes live until you have seen it. Claude gives you a review
+    link with the site before and after, and you press Publish or send it back. The site then has
+    its own address, usually <code>https://&lt;name&gt;.eolian.fyi/</code>.
+  </p>
+
+  <h2>4. Change it later</h2>
+  <p>
+    Open a new chat and ask: “Close us on Sundays and publish.” Every publish is kept as a version,
+    so you can restore an earlier one from the dashboard.
+  </p>
+
+  <h2>Already have the files?</h2>
+  <p>
+    You can <a href="/start">import a site</a> from a zip archive or a public GitHub or GitLab
+    repository. A project with a build step needs its built folder (for example <code>dist</code>).
+  </p>
+
+  <h2>What this does not do</h2>
+  <ul>
+    <li>Sites are static. There is no server code and no database.</li>
+    <li>A site can hold up to 500 files, each up to 5 MB.</li>
+    <li>Connecting your own domain is planned and not available yet.</li>
+  </ul>
+  <p>
+    Using Codex, Cursor or Antigravity? The same server works there; the settings are in the
+    <a href="/docs#start">docs</a>.
+  </p>
+</Guide>
