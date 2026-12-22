@@ -1889,3 +1889,12 @@ body:has(> .app) {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
+
+/* The extension's own mark sits across the edge between its picture and its words. */
+.app .catalog-card .ext-body > .ext-logo {
+  position: relative;
+  z-index: 1;
+  margin-top: -2.75rem;
+  margin-bottom: 0.25rem;
+  box-shadow: 0 10px 24px -12px rgb(15 23 41 / 0.45);
+}
