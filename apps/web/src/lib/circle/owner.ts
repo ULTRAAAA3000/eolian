@@ -42,7 +42,7 @@ export function configFromForm(form: FormData, current: CircleConfig): unknown {
     .split(/\r?\n|,/)
     .map((s) => s.trim())
     .filter(Boolean);
-  // A renamed line keeps its id (and its members) when it is in the same place.
+  // Known by name: a new name is a new, empty group and never takes over somebody else's people.
   const groups = names.map((name) => {
     const byName = current.groups.find((g) => g.name.toLowerCase() === name.toLowerCase());
     return byName ? { id: byName.id, name } : { name };

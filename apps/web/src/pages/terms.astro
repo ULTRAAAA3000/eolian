@@ -1,76 +1,140 @@
 ---
-import Page from '../layouts/Page.astro';
+import Legal from '../layouts/Legal.astro';
+import Mail from '../components/legal/Mail.astro';
+import { OPERATOR } from '../lib/legal';
 ---
 
-<Page
-  title="Terms of use (draft)"
-  description="Draft terms of use for Eolian, its hosting and Site Doctor. Still to be reviewed by a lawyer."
-  eyebrow="Legal · draft"
+<Legal
+  title="Terms of use"
+  description="The terms for using Eolian, its hosting and Site Doctor, including what may not be published and how moderation works."
   heading="Terms, <em>kept short.</em>"
-  lede="Last updated 21 December 2026."
-  draft
 >
-  <section class="py-12 md:py-20">
-    <div class="wrap prose">
-      <h2 class="!mt-0">Scope</h2>
-      <p>These terms cover this website, the Eolian CMS and hosting (open beta) and Site Doctor.</p>
-      <h2>Published sites</h2>
-      <p>
-        Your content stays yours. You give us the permission needed to store and serve it, and you
-        are responsible for what you publish, including what your AI agent writes for you. Do not
-        publish a site that:
-      </p>
-      <ul>
-        <li>collects passwords, card numbers or wallet recovery phrases by deception;</li>
-        <li>imitates another person or company to mislead visitors;</li>
-        <li>spreads malware, spam or unlawful content, or infringes someone else's rights.</li>
-      </ul>
-      <p>
-        Publishing is checked automatically and anyone can <a href="/report">report a site</a>. We
-        may switch a site off, or block an account, when it breaks these rules or the law. The owner
-        of an account is told why and can contest the decision by writing to hello@eolian.app.
-      </p>
-      <p>
-        Unclaimed sites are deleted after 48 hours. The beta is free, has limits and may change.
-        Keep your own copy of anything important.
-      </p>
-      <h2>Using Site Doctor</h2>
-      <ul>
-        <li>
-          Use it on domains you own or are allowed to check. It reads only public information.
-        </li>
-        <li>
-          Do not use it to overload our service or others, or to probe systems you are not
-          authorized to test.
-        </li>
-        <li>Automated use is fine within the rate limits. We may block abusive traffic.</li>
-      </ul>
-      <h2>No guarantees</h2>
-      <p>
-        Eolian and Site Doctor are provided as is and may be wrong or unavailable. A score or
-        finding is information, not professional advice, and you are responsible for changes you
-        make on its basis. To the extent permitted by law, we are not liable for loss arising from
-        use of the service. Nothing here limits liability that cannot be limited under Czech or EU
-        law.
-      </p>
-      <h2>Intellectual property</h2>
-      <p>
-        This website, its design and the service code are ours or used under license. Reports about
-        your own domain are yours to use.
-      </p>
-      <h2>Changes and governing law</h2>
-      <p>
-        We may update these terms and will date the change. The law of the Czech Republic applies,
-        subject to any mandatory consumer rights where you live.
-      </p>
-      <h2>Contact</h2>
-      <p>
-        Through{' '}
-        <a href="https://WYSB.eu" target="_blank" rel="noopener">
-          WYSB.eu
-        </a>{' '}
-        until a dedicated address is published.
-      </p>
-    </div>
-  </section>
-</Page>
+  <h2 class="!mt-0">1. Who and what</h2>
+  <p>
+    These terms are an agreement between you and {OPERATOR.name}, IČO {OPERATOR.id},{' '}
+    {OPERATOR.address}, registered in the {OPERATOR.register} ("we"). They cover eolian.app, the
+    Eolian CMS and its hosting, its extensions and Site Doctor. By creating an account, publishing a
+    site or connecting an agent you accept them. You must be at least 18 years old. If you accept
+    them for a company, you confirm that you may bind it.
+  </p>
+
+  <h2>2. The open beta</h2>
+  <p>
+    Eolian is in open beta. It is free, we take no payment details, and it has limits that we show
+    in the dashboard and on <a href="/pricing">Pricing</a>. Features can change or end. Before
+    anything becomes paid we tell you at least 30 days ahead, and you are never charged without
+    choosing a paid plan. Keep your own copy of anything important.
+  </p>
+
+  <h2>3. Your account and your agent</h2>
+  <p>
+    Give a working email address, keep your password and access tokens secret and tell us if you
+    think someone else uses them. What an AI agent you connected does with your access counts as
+    done by you. Check what it writes before you publish: you can require approval for every
+    publication in the dashboard. A site published without an account is deleted after 48 hours.
+  </p>
+
+  <h2>4. Your content</h2>
+  <p>
+    Your content stays yours. You give us a non-exclusive licence to store, copy, adapt technically
+    (for example resize or convert) and serve it, only as far as needed to run the service for you.
+    You confirm that you have the rights to it and are responsible for it, including what your agent
+    writes. You are also responsible for your site's own legal pages, consents and compliance. The
+    legal page drafts Eolian can generate are a starting point, not legal advice. Copy or import a
+    site only if you own it or have the owner's permission.
+  </p>
+
+  <h2 id="rules">5. What you may not do</h2>
+  <ul>
+    <li>Publish anything unlawful or that infringes someone else's rights.</li>
+    <li>
+      Collect passwords, card numbers, wallet recovery phrases or other data by deception, or
+      imitate a person or organisation to mislead.
+    </li>
+    <li>Spread malware or spam, or send unsolicited messages through forms or bookings.</li>
+    <li>Publish sexual content involving minors, or incite violence or hatred.</li>
+    <li>Collect special categories of personal data through forms without a lawful basis.</li>
+    <li>
+      Overload or probe the service, get round its limits, or use it to attack or scan systems you
+      are not allowed to test.
+    </li>
+  </ul>
+
+  <h2 id="moderation">6. Moderation</h2>
+  <p>
+    Publishing is checked by automatic rules, which can refuse a publication. Anyone can{' '}
+    <a href="/report">report a site</a>. Published sites are also scanned automatically, and a
+    person reviews what is flagged or reported. If a site or account breaks these terms or the law,
+    we may remove content, switch off a site or block an account, as far as it is needed and in
+    proportion.
+  </p>
+  <p>
+    We tell the owner what we did and why, unless the law forbids it or the case is obvious
+    large-scale abuse. If you disagree, write to <Mail />. A person looks at it again and answers.
+    You can also use a certified out-of-court dispute body or go to court.
+  </p>
+  <p>
+    <strong>Contact point under the EU Digital Services Act</strong> for authorities and users:{' '}
+    <Mail />, in Czech or English. A person reads it.
+  </p>
+
+  <h2>7. Extensions and other services</h2>
+  <p>
+    Extensions such as Slot, Touch and Transplant are part of Eolian. With Slot, the booking is an
+    agreement between you and your customer; we only run the calendar and send its emails, and
+    delivery of email is not guaranteed. Vane and Gladnod are our separate services with their own
+    terms. Services of others that you use with Eolian (your AI agent, Google, GitHub) have theirs.
+  </p>
+
+  <h2>8. Ending, and moving away</h2>
+  <p>
+    You can stop at any time: delete a site or your whole account in the dashboard. Before that, you
+    can export your site's files and download its form messages, free of charge, and move them to
+    any other host. We may end your account for a serious or repeated breach, or end the service or
+    the beta. If we end the service, we give at least 30 days' notice so you can export. Ask at{' '}
+    <Mail /> if you need help getting your data out.
+  </p>
+
+  <h2>9. Availability and liability</h2>
+  <p>
+    During the free beta the service is provided as it is, without a promise that it is always
+    available, free of errors or keeps every version. Site Doctor reads public information and can
+    be wrong; its findings are not professional advice.
+  </p>
+  <p>
+    To the extent the law allows, we are not liable for lost profit, lost data that you could have
+    kept a copy of, or indirect loss, and our total liability to a business is limited to EUR 100.
+    Nothing in these terms limits liability for harm caused intentionally or through gross
+    negligence, harm to life, health or personality rights, or any right you have as a consumer that
+    cannot be limited.
+  </p>
+
+  <h2>10. If you are a consumer</h2>
+  <p>
+    You keep all rights that the law of the country where you live gives you, including rights about
+    defective digital services and, where it applies, to withdraw from a contract within 14 days. To
+    withdraw, delete your account or write to <Mail />. To complain, write to the same address. If
+    we cannot settle a dispute, you can turn to the Czech Trade Inspection Authority (Česká obchodní
+    inspekce,{' '}
+    <a
+      href="https://coi.gov.cz/alternative-dispute-resolution-for-consumer-disputes-adr/"
+      rel="noopener"
+    >
+      coi.gov.cz
+    </a>
+    ) for out-of-court resolution.
+  </p>
+
+  <h2>11. Changes and law</h2>
+  <p>
+    We may change these terms, for example when features or laws change. We announce a change that
+    matters at least 30 days ahead by email or in the dashboard, unless it is required at once by
+    law or security. If you do not agree, you can delete your account before it applies. Czech law
+    applies; if you are a consumer, the mandatory protection of your own country stays. Disputes
+    with businesses go to the courts of the Czech Republic.
+  </p>
+  <p>
+    How we handle personal data is in the <a href="/privacy">privacy policy</a>. The{' '}
+    <a href="/dpa">data processing terms</a> are part of these terms.
+  </p>
+</Legal>

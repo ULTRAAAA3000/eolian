@@ -1,0 +1,46 @@
+---
+import Legal from '../layouts/Legal.astro';
+import Mail from '../components/legal/Mail.astro';
+
+const rows = [
+  ['eol_session', 'Keeps you signed in', '30 days'],
+  ['eol_oauth', 'Protects signing in with Google', '10 minutes'],
+  ['eol_claim', 'Remembers which temporary site you are claiming', '1 hour'],
+  ['eol_ext', 'Protects connecting an extension', '10 minutes'],
+  ['gn_consent', 'Remembers your answer in our cookie banner (Gladnod)', 'About 6 months'],
+  ['theme (local storage)', 'Your light or dark choice', 'Until you clear it'],
+  [
+    'auth-swap, eol-design (session storage)',
+    'Keep a screen as you left it',
+    'Until the tab closes',
+  ],
+];
+---
+
+<Legal
+  title="Cookies"
+  description="The few cookies and browser storage items eolian.app uses, all needed for what you ask it to do."
+  heading="Cookies, <em>only the needed ones.</em>"
+>
+  <p>
+    eolian.app uses no advertising, analytics or social media cookies. What it stores in your
+    browser is needed for something you ask for, so it does not require consent (Article 5(3) of the
+    ePrivacy Directive and section 89(3) of the Czech Act on Electronic Communications).
+  </p>
+  <ul>
+    {rows.map(([name, what, how]) => (
+      <li>
+        <code>{name}</code>: {what}. Kept: {how}.
+      </li>
+    ))}
+  </ul>
+  <p>
+    Cloudflare may set a security cookie (for example <code>cf_clearance</code> or{' '}
+    <code>__cf_bm</code>) when it needs to check that a request comes from a person. You can delete
+    cookies in your browser; without <code>eol_session</code> you cannot stay signed in.
+  </p>
+  <p>
+    Sites that our customers publish on Eolian get no cookies from us. If an owner adds analytics, a
+    cookie banner or other scripts, that site's own notice applies. Questions: <Mail />.
+  </p>
+</Legal>

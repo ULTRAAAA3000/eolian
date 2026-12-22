@@ -1,118 +1,206 @@
 ---
-import Page from '../layouts/Page.astro';
+import Legal from '../layouts/Legal.astro';
+import Mail from '../components/legal/Mail.astro';
+import { OPERATOR } from '../lib/legal';
 ---
 
-<Page
-  title="Privacy policy (draft)"
-  description="Draft privacy policy for eolian.app, covering accounts, published sites, agent access and Site Doctor. Still to be reviewed by a lawyer."
-  eyebrow="Legal · draft"
+<Legal
+  title="Privacy policy"
+  description="What personal data Eolian processes, why, for how long, who else receives it and what rights you have."
   heading="Privacy, <em>in plain words.</em>"
-  lede="Last updated 21 December 2026."
-  draft
 >
-  <section class="py-12 md:py-20">
-    <div class="wrap prose">
-      <h2 class="!mt-0">Who we are</h2>
-      <p>
-        Eolian is operated from the Czech Republic. The legal entity and its registered details will
-        be stated here once the company details are final. Until then, contact us through
-        <a href="https://WYSB.eu" target="_blank" rel="noopener">
-          WYSB.eu
-        </a>
-        .
-      </p>
-      <h2>What we collect</h2>
-      <ul>
-        <li>
-          <strong>Waitlist email.</strong> Before the open beta we ran a waitlist. If you joined it,
-          we store your email address to send you a message when Eolian opens. Legal basis: your
-          consent (GDPR art. 6(1)(a)). You can withdraw it at any time with the unsubscribe link in
-          every email. We use double opt-in: we email you a confirmation link first, and keep the
-          time of signup, the time of confirmation and the page you signed up on as proof of
-          consent. We do not store your IP address with it and our emails contain no tracking
-          pixels.
-        </li>
-        <li>
-          <strong>Site Doctor requests.</strong> The domain you check and the report are processed
-          to give you the result and may be cached for a short time. Your IP address is used for
-          rate limiting. Legal basis: our legitimate interest in running the service safely (art.
-          6(1)(f)).
-        </li>
-        <li>
-          <strong>Account.</strong> If you sign in with Google we store your Google account id, your
-          email address and your name, and a sign-in session. We use one essential cookie to keep
-          you signed in; it is not used for tracking. Legal basis: performing the service you asked
-          for (art. 6(1)(b)). Unclaimed sites built by an agent, and their files, are deleted after
-          48 hours. You can delete your account in the dashboard at any time; this removes your
-          account, sites, versions, form messages and agent access immediately and for good.
-        </li>
-        <li>
-          <strong>Email and password sign-in.</strong> If you register with an email and password we
-          store your email address and a salted hash of the password (never the password itself),
-          and short-lived links we email you. To protect sign-in we keep counters of recent attempts
-          under one-way hashes of your email and IP address for at most 24 hours. The sign-up,
-          sign-in and reset forms use Cloudflare Turnstile to tell people from bots; it receives
-          your IP address and browser signals for that check. Legal basis: performing the service
-          (art. 6(1)(b)) and security (art. 6(1)(f)).
-        </li>
-        <li>
-          <strong>Visitor statistics of published sites.</strong> For each site we keep daily totals
-          (pages, referring sites, device type, country, number of form messages) so its owner can
-          see how it is doing. No cookies are set. The IP address and browser name are turned into a
-          one-way hash with a random key that is deleted the next day, and are not stored. Totals
-          are kept for 13 months. Legal basis: legitimate interest (art. 6(1)(f)).
-        </li>
-        <li>
-          <strong>Sites and what is on them.</strong> We store the files of your sites, their
-          earlier versions and the short site brief your agent saves. Published files are public.
-          Your AI agent sends us only what its tool calls contain; we do not receive or read the
-          rest of your conversation. Legal basis: performing the service (art. 6(1)(b)).
-        </li>
-        <li>
-          <strong>Form messages.</strong> What visitors send through a form on your site is stored
-          for you and emailed to you. You decide why it is collected; we process it on your behalf.
-        </li>
-        <li>
-          <strong>Agent access and connections.</strong> We store hashed access tokens, which app
-          you allowed, and counts of tool calls. If you connect Gladnod or Vane, we store the
-          connection key in encrypted form and send that service what you ask it to do.
-        </li>
-        <li>
-          <strong>Abuse reports.</strong> If you report a site we store what you write, the address
-          you name, your email if you give it, and a one-way hash of your IP address to limit
-          repeats. Legal basis: our legal obligations and legitimate interest in keeping the service
-          safe (art. 6(1)(c) and (f)). Deleted within 180 days after the report is closed. We also
-          check the files of published sites automatically for phishing.
-        </li>
-        <li>
-          <strong>Server logs.</strong> Our hosting provider may keep technical logs such as IP
-          address and request time for security.
-        </li>
-      </ul>
-      <p>We do not use advertising cookies or trackers on this site.</p>
-      <h2>Who processes data for us</h2>
-      <p>
-        Cloudflare hosts the site and may process request data. Resend sends our emails (sign-in
-        links, form messages, waitlist notices) on our behalf. Google is involved if you sign in
-        with Google, and Gladnod runs the cookie banner on this website. Your AI agent's provider
-        has its own privacy policy. Where data leaves the EEA we rely on the safeguards the provider
-        offers, such as standard contractual clauses.
-      </p>
-      <h2>How long we keep it</h2>
-      <p>
-        Unclaimed sites are deleted 48 hours after they are created. Your account, sites, versions
-        and form messages are kept until you delete them. Waitlist emails are kept until you have
-        had the chance to sign up, or until you ask us to delete them. Cached Site Doctor reports
-        are short-lived.
-      </p>
-      <h2>Your rights</h2>
-      <p>
-        You can ask to see, correct or delete your data, to restrict or object to processing, and to
-        move your data. You can also complain to the Czech data protection authority, the Úřad pro
-        ochranu osobních údajů (uoou.cz).
-      </p>
-      <h2>Changes</h2>
-      <p>This is a draft. Material changes will be announced on this page and in the changelog.</p>
-    </div>
-  </section>
-</Page>
+  <h2 class="!mt-0">1. Who we are</h2>
+  <p>
+    Eolian (eolian.app, the sites published on eolian.fyi and Site Doctor) is run by {OPERATOR.name}
+    , company ID (IČO) {OPERATOR.id}, {OPERATOR.address}, registered in the {OPERATOR.register}. For
+    anything about your data write to <Mail />. We have not appointed a data protection officer. The
+    GDPR and Czech Act No. 110/2019 Coll. on the processing of personal data apply.
+  </p>
+  <p>We have two different roles:</p>
+  <ul>
+    <li>
+      <strong>Controller</strong> for your account, your use of Eolian and visitors of eolian.app.
+      This policy describes that.
+    </li>
+    <li>
+      <strong>Processor</strong> for what visitors of a site hosted on Eolian send to that site
+      (form messages, bookings) and for that site's statistics. The site owner decides why it is
+      collected. Our <a href="/dpa">data processing terms</a> cover it. If you are a visitor of such
+      a site, contact its owner first; we help them answer you.
+    </li>
+  </ul>
+
+  <h2>2. Your account</h2>
+  <ul>
+    <li>
+      <strong>Sign in with Google:</strong> your Google account ID, email address and name. We ask
+      Google for nothing else.
+    </li>
+    <li>
+      <strong>Email and password:</strong> your email address and a salted hash of the password,
+      never the password itself, and short-lived links we email to you.
+    </li>
+    <li>
+      <strong>Sessions and protection:</strong> a sign-in session kept for 30 days, and counters of
+      recent attempts under one-way hashes of your email and IP address, kept for up to 24 hours.
+      Cloudflare Turnstile checks that the sign-up, sign-in, reset and other public forms are used
+      by a person; it reads your IP address and browser signals to do that.
+    </li>
+    <li>
+      <strong>Usage and limits:</strong> counts of your sites, storage, form messages and tool
+      calls, and, if you tell us you want a paid plan, what you write there. Nothing is charged
+      during the beta and we take no payment details.
+    </li>
+    <li>
+      <strong>Agent access:</strong> which app you allowed, hashes of its access tokens (access
+      lasts one hour and is renewed for up to 60 days) and counts of its calls.
+    </li>
+    <li>
+      <strong>Email you send us</strong> and our replies.
+    </li>
+  </ul>
+  <p>
+    Legal basis: providing the service you asked for (GDPR art. 6(1)(b)), and our legitimate
+    interest in keeping it secure and in answering you (art. 6(1)(f)). You need to give an email
+    address to have an account; everything else follows from what you do with it.
+  </p>
+
+  <h2>3. Sites and their content</h2>
+  <p>
+    We store the files of your sites, drafts, earlier versions and the short brief your agent saves,
+    to host the site and let you roll it back. Published files are public. Your AI agent sends us
+    only what its tool calls contain; we do not receive the rest of your conversation. A site
+    published without an account is deleted after 48 hours unless someone claims it. If you import a
+    site from GitHub, GitLab, a zip file or its old address, we read and copy what you point us to.
+  </p>
+
+  <h2>4. Features that touch other services</h2>
+  <ul>
+    <li>
+      <strong>Design requests (Eolian Touch).</strong> When you ask for a change in words, your
+      request, the styles of the selected part of the page and a short piece of its text go to an AI
+      model to work out the change. We use Cloudflare Workers AI, and Groq or Anthropic when it
+      cannot answer. Do not type personal or confidential information into the request. The result
+      is a suggestion that you apply or discard.
+    </li>
+    <li>
+      <strong>Screenshots, previews and copying a site</strong> open pages in Cloudflare's browser
+      service. <strong>Building a project</strong> runs your code in an isolated Cloudflare
+      container.
+    </li>
+    <li>
+      <strong>Vane and Gladnod</strong> are our own separate services. If you connect one, we store
+      its connection key encrypted and send it what you ask for (posts and announcements to Vane,
+      cookie banner settings to Gladnod). Each has its own privacy policy. Disconnecting deletes the
+      key here.
+    </li>
+    <li>
+      <strong>Webhooks and custom domains.</strong> Form messages go to an address you set. A domain
+      you connect is checked through public DNS and served through Cloudflare.
+    </li>
+  </ul>
+
+  <h2>5. Site Doctor</h2>
+  <p>
+    We read public information about the domain you check: DNS, the domain registry (RDAP), the
+    certificate and public pages. The report is cached for about ten minutes. We keep a list of
+    checked domains with the time and result, without saying who checked them, up to the latest
+    20,000 checks. Your IP address is used for rate limits and dropped within an hour. Legal basis:
+    legitimate interest in running the tool safely (art. 6(1)(f)).
+  </p>
+
+  <h2>6. Visitors of sites hosted on Eolian</h2>
+  <p>
+    We process this for the site owner (see section 1). Eolian sets no cookies on published sites,
+    although owners can add scripts of their own that do.
+  </p>
+  <ul>
+    <li>
+      <strong>Statistics:</strong> daily totals of pages, referring sites, device type, country and
+      form messages. To count a visitor once a day, the IP address and browser name are hashed with
+      a random key that is deleted the next day. They are not stored. Totals are kept for 13 months.
+    </li>
+    <li>
+      <strong>Forms:</strong> what the visitor sends is stored for the owner and emailed to them.
+      Per site, the newest 500 messages and 100 suspected spam messages are kept until the owner
+      deletes them or the site.
+    </li>
+    <li>
+      <strong>Bookings (Slot):</strong> name, email, phone, note and the chosen time. Unconfirmed
+      requests are deleted after about a day, finished bookings 90 days after the visit. We send the
+      confirmation and reminder emails.
+    </li>
+    <li>
+      IP addresses are also used, mostly as one-way hashes, in short-lived rate limits against
+      abuse.
+    </li>
+  </ul>
+
+  <h2>7. Reports of abuse and moderation</h2>
+  <p>
+    If you report a site we keep what you write, the address you name, your email if you give it and
+    a one-way hash of your IP address, and delete it 180 days after the report is closed. Published
+    sites are also checked automatically for phishing and similar abuse; a person decides about
+    switching off a site that the automatic check only flags. Legal basis: legal obligations of a
+    hosting provider and our legitimate interest in a safe service (art. 6(1)(c) and (f)).
+  </p>
+
+  <h2>8. Visitors of eolian.app and the waitlist</h2>
+  <p>
+    Our website has no advertising or analytics trackers. See the <a href="/cookies">cookie page</a>
+    . If you joined the waitlist we keep your email, the time of signup and confirmation and the
+    page you signed up on, as proof of consent (art. 6(1)(a)), until you unsubscribe or ask us to
+    delete it. Our hosting provider processes IP addresses and request data in technical logs for
+    security.
+  </p>
+
+  <h2>9. Who else receives data</h2>
+  <p>
+    These companies process data for us: <strong>Cloudflare</strong> (hosting, database, file
+    storage, email sending, bot protection, AI models, browser and containers),
+    <strong>Resend</strong> (sending email), <strong>Groq</strong> and <strong>Anthropic</strong>{' '}
+    (design requests only). Details are in the{' '}
+    <a href="/dpa#subprocessors">list of subprocessors</a>. <strong>Google</strong> receives a
+    sign-in request if you choose Google, and decides about that data under its own policy. Your AI
+    agent's provider has its own policy too. Besides that we give data only where the law requires
+    it or to protect the service and its users. We do not sell personal data, use it for advertising
+    or use your content to train AI models.
+  </p>
+  <p>
+    Some of these companies are in the United States or process data outside the European Economic
+    Area. Such transfers rely on the EU-US Data Privacy Framework where the company is certified,
+    and otherwise on the European Commission's standard contractual clauses in their data processing
+    agreements. You can ask us for a copy.
+  </p>
+
+  <h2>10. How long we keep data</h2>
+  <p>
+    The periods are given above. Your account, sites, versions, form messages and connections stay
+    until you delete them. Deleting your account in the dashboard removes them from the running
+    service at once; copies may remain for up to 30 days in the database's recovery backups. We keep
+    a log of administrator actions for about 13 months.
+  </p>
+
+  <h2>11. Your rights</h2>
+  <p>
+    You can ask for access, correction, deletion, restriction and a copy of your data in a portable
+    format, and you can object to processing based on legitimate interest. You can withdraw consent
+    at any time. You can export your sites and delete your account yourself in the dashboard, or
+    write to <Mail />. We answer within one month. You can also complain to the Czech Office for
+    Personal Data Protection (Úřad pro ochranu osobních údajů, Pplk. Sochora 27, 170 00 Praha 7,{' '}
+    <a href="https://uoou.gov.cz" rel="noopener">
+      uoou.gov.cz
+    </a>
+    ) or to the authority where you live.
+  </p>
+  <p>
+    Eolian is not meant for children. We make no decisions with legal or similarly significant
+    effects by automated processing alone.
+  </p>
+
+  <h2>12. Changes</h2>
+  <p>
+    We date every version. If a change matters to you, we tell you by email or in the dashboard
+    before it applies.
+  </p>
+</Legal>

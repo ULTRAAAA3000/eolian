@@ -94,7 +94,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'For the closed part of this site we keep your email address, your name if given, your groups, until when you have access, when you last signed in and any files meant for you, to let you in and to tell you about new material. Signing in sets one cookie that is needed for it and lasts up to 30 days. Legal basis: the agreement about your access (art. 6(1)(b)); for access requests, your consent. You can delete your data on your member page at any time; unanswered requests are deleted after 90 days.',
       membersMail: 'Cloudflare and, as a backup, Resend, which deliver the sign-in emails.',
       eolian:
-        'Eolian (eolian.app), the platform that hosts this site and stores form messages, running on Cloudflare.',
+        'AKERR-SHY s.r.o., IČO 04346360 (Eolian, eolian.app), which hosts this site and stores form messages, running on Cloudflare.',
       mail: 'Resend, which delivers form messages to our email.',
       webhook: (host) => `${host}, a service we forward form messages to automatically.`,
       banner: 'Gladnod, which shows the cookie banner and keeps a record of your choice.',
@@ -170,7 +170,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'Pro uzavřenou část webu uchováváme vaši e-mailovou adresu, případně jméno, vaše skupiny, do kdy máte přístup, kdy jste se naposledy přihlásili a soubory určené pro vás, abychom vás pustili dovnitř a upozornili na novinky. Přihlášení nastaví jeden nezbytný soubor cookie na nejvýše 30 dní. Právní základ: dohoda o vašem přístupu (čl. 6 odst. 1 písm. b); u žádostí o přístup váš souhlas. Své údaje můžete kdykoli smazat na stránce člena; nevyřízené žádosti mažeme po 90 dnech.',
       membersMail: 'Cloudflare a záložně Resend, které doručují přihlašovací e-maily.',
       eolian:
-        'Eolian (eolian.app), platforma, která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
+        'AKERR-SHY s.r.o., IČO 04346360 (Eolian, eolian.app), která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
       mail: 'Resend, který nám doručuje zprávy z formulářů e-mailem.',
       webhook: (host) => `${host}, služba, do které zprávy z formulářů automaticky předáváme.`,
       banner: 'Gladnod, který zobrazuje cookie lištu a uchovává záznam o vaší volbě.',

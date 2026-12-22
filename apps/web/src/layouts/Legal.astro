@@ -1,0 +1,41 @@
+---
+import Page from './Page.astro';
+import { LEGAL_DATE, LEGAL_PAGES } from '../lib/legal';
+
+interface Props {
+  title: string;
+  description: string;
+  heading: string;
+}
+const { title, description, heading } = Astro.props;
+const here = Astro.url.pathname.replace(/\/$/, '');
+---
+
+<Page
+  title={title}
+  description={description}
+  eyebrow="Legal"
+  heading={heading}
+  lede={`In force from ${LEGAL_DATE}.`}
+>
+  <section class="py-12 md:py-20">
+    <div class="wrap">
+      <nav class="mb-10 flex flex-wrap gap-x-5 gap-y-2 text-sm" aria-label="Legal documents">
+        {LEGAL_PAGES.map((p) =>
+          p.path === here ? (
+            <span aria-current="page" class="font-semibold text-ink">
+              {p.label}
+            </span>
+          ) : (
+            <a href={p.path} class="text-ink-soft underline underline-offset-4">
+              {p.label}
+            </a>
+          ),
+        )}
+      </nav>
+      <div class="prose break-words">
+        <slot />
+      </div>
+    </div>
+  </section>
+</Page>

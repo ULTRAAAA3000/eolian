@@ -270,8 +270,9 @@ async function withMemberGroups(
       const name = (s as { members?: unknown } | null)?.members;
       if (typeof name !== 'string' || !name) return s;
       const wanted = name.trim().toLowerCase();
-      const group = groups.find((g) => g.name.toLowerCase() === wanted);
-      if (wanted !== 'all' && !group)
+      // booking_get answers with the stored form ("*" or an id), so that is understood too.
+      const group = groups.find((g) => g.name.toLowerCase() === wanted || g.id === wanted);
+      if (wanted !== 'all' && wanted !== '*' && !group)
         throw new CoreError('invalid', `There is no group "${name}" (see circle_get).`);
       return { ...(s as object), members: group?.id ?? '*' };
     }),

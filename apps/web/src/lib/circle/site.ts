@@ -56,7 +56,9 @@ export async function viewerOf(core: Core, siteId: string, request: Request) {
 export function safeTo(value: unknown): string {
   const s = typeof value === 'string' ? value : '';
   // eslint-disable-next-line no-control-regex
-  return /^\/(?![/\\])[^\\\u0000-\u001f]{0,200}$/.test(s) && !s.startsWith('/_circle') ? s : '/';
+  if (!/^\/(?![/\\])[^\\\u0000-\u001f]{0,200}$/.test(s) || s.startsWith('/_circle')) return '/';
+  // It ends up in a header, which cannot carry "/уроки" as written.
+  return s.replace(/[^\u0021-\u007e]+/g, (x) => encodeURIComponent(x.replace(/\p{Cs}/gu, '')));
 }
 
 /** Whether members can sign in to this site: claimed, installed, set up. */
@@ -86,9 +88,23 @@ function sameOrigin(request: Request, url: URL): boolean {
 async function formOf(request: Request): Promise<URLSearchParams | null> {
   if (!/^application\/x-www-form-urlencoded/i.test(request.headers.get('content-type') ?? ''))
     return null;
+  // Never more than the limit is read, whatever the headers claim.
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return null;
-  const text = await request.text();
-  return text.length > MAX_BODY ? null : new URLSearchParams(text);
+  if (!request.body) return new URLSearchParams();
+  const decoder = new TextDecoder();
+  const reader = request.body.getReader();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return new URLSearchParams(text + decoder.decode());
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel();
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 async function hashed(value: string): Promise<string> {
@@ -98,19 +114,25 @@ async function hashed(value: string): Promise<string> {
   );
 }
 
-/** One mailbox has many spellings ("ann+1@"); a quota must see one. */
+/** One mailbox has many spellings ("ann+1@", and dots at Gmail); a quota must see one. */
 const mailbox = (email: string) => {
   const [local = '', domain = ''] = email.split('@');
-  return `${local.split('+')[0]}@${domain}`;
+  const base = local.split('+')[0]!;
+  return /^(gmail|googlemail)\.com$/.test(domain)
+    ? `${base.replaceAll('.', '')}@gmail.com`
+    : `${base}@${domain}`;
 };
 
 /** How many links can be asked for: by a visitor, for a mailbox, on a site. */
 async function mayMail(d: CircleDeps, siteId: string, email: string, request: Request) {
   const ip = await hashed(clientKey(request));
+  const box = `${siteId}:${await hashed(mailbox(email))}`;
   return (
     (await d.core.takeQuota(`cip:${ip}`, 10, HOUR)) &&
     (await d.core.takeQuota(`cipd:${ip}`, 30, DAY)) &&
-    (await d.core.takeQuota(`cto:${siteId}:${await hashed(mailbox(email))}`, 5, DAY))
+    // Few from one visitor, more in total: a stranger alone cannot use up a member's links.
+    (await d.core.takeQuota(`ctoip:${ip}:${box}`, 5, DAY)) &&
+    (await d.core.takeQuota(`cto:${box}`, 15, DAY))
   );
 }
 
@@ -135,7 +157,7 @@ async function mailSignIn(
   const token = await d.core.circle.createToken(site.id, 'enter', { email, data: { to } });
   const w = WORDS[lang];
   const name = siteName(site.name);
-  await sendWithin(d.core, d.mail, site.id, {
+  const message = {
     to: email,
     idempotencyKey: `circle-enter-${token.slice(0, 16)}`,
     ...circleEmail({
@@ -149,7 +171,8 @@ async function mailSignIn(
       url: linkTo(url, token),
       small: w.ignore,
     }),
-  });
+  };
+  await sendWithin(d.core, d.mail, site.id, message, 'sign-in');
 }
 
 async function tellOwner(d: CircleDeps, site: Site, email: string): Promise<void> {

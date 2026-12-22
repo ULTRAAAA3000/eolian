@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { applyMigrations, callTool, createCore, r2BlobStore, type ToolContext } from '@eolian/core';
 import { handleFetch, type Env } from '../../serve/src/index';
 import { announce, ownerLook, type OwnerDeps } from '../src/lib/circle/owner';
@@ -130,9 +130,15 @@ describe('the members area on a site', () => {
     const statuses = [];
     for (let i = 0; i < 7; i++)
       statuses.push(
-        (await w.call('/_circle/signin', { form: { email: `ann+${i % 1}@example.com` } })).status,
+        (await w.call('/_circle/signin', { form: { email: 'ann@example.com' }, ip: '10.9.9.9' }))
+          .status,
       );
     expect(statuses.filter((s) => s === 429).length).toBe(2);
+    // One stranger cannot use up the member's own links for the day.
+    await w.signIn('ann@example.com');
+    // Whatever is posted, no more than the limit is read.
+    const big = await w.call('/_circle/signin', { form: { email: 'x'.repeat(9000) } });
+    expect(big.status).toBe(400);
     // An open redirect is not possible.
     const { res } = await w.signIn('ann@example.com', '//evil.example/x').catch(async () => {
       await w.core.circle.addMember(w.site.id, { email: 'bo@example.com' });
@@ -277,6 +283,9 @@ describe('the members area on a site', () => {
     await expect(announce(deps, site, 'index.html')).rejects.toThrow();
     // One press in the mail turns it off, even without an Origin header.
     const path = sent[0]!.unsubscribeUrl!.slice(w.host.length);
+    // A later mail does not break the link in this one.
+    const ann = (await w.core.circle.memberByEmail(w.site.id, 'ann@example.com'))!;
+    expect(path).toContain(await w.core.circle.newsKey(w.site.id, ann.id));
     const res = await handleFetch(
       new Request(`${w.host}${path}`, {
         method: 'POST',
@@ -334,5 +343,61 @@ describe('the members area on a site', () => {
     expect((await w.call('/members/lesson')).status).toBe(401);
     const got = await callTool(ctx, 'circle_get', {});
     expect(JSON.stringify(got)).not.toContain('@');
+  });
+
+  it('goes back to an address with letters of any language', async () => {
+    const w = await world();
+    await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
+    const { res } = await w.signIn('ann@example.com', '/уроки/první');
+    expect(res.headers.get('location')).toBe(encodeURI('/уроки/první'));
+  });
+
+  it('keeps part of the mail budget for sign-in links', async () => {
+    const w = await world();
+    await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
+    for (let i = 0; i < 45; i++)
+      await w.call('/_circle/request', { form: { email: `p${i}@example.com`, consent: 'yes' } });
+    expect(w.mails.length).toBe(40);
+    await w.signIn('ann@example.com');
+  });
+
+  it('sandboxes private files and keeps any name downloadable', async () => {
+    const w = await world();
+    const ann = await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
+    const file = await w.core.circle.addFile(w.site.id, ann.id, {
+      name: `${'a'.repeat(115)}😀${'b'.repeat(20)}.txt`,
+      content: enc('ANNS'),
+    });
+    expect(file.name).toMatch(/\.txt$/);
+    const { cookie } = await w.signIn('ann@example.com');
+    const r = await w.call(`/_circle/files/${file.id}`, { cookie });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-security-policy')).toContain('sandbox');
+  });
+
+  it('never keeps a closed page in a shared cache', async () => {
+    const w = await world();
+    const kept = new Map<string, Response>();
+    const cache = {
+      match: async (k: Request) => kept.get(k.url)?.clone(),
+      put: async (k: Request, r: Response) => void kept.set(k.url, r.clone()),
+    };
+    vi.stubGlobal('caches', { default: cache });
+    try {
+      await w.core.circle.addMember(w.site.id, { email: 'ann@example.com' });
+      const { cookie } = await w.signIn('ann@example.com');
+      expect((await w.call('/members/lesson', { cookie })).status).toBe(200);
+      for (const r of kept.values()) expect(await r.clone().text()).not.toContain('LESSONONE');
+      expect((await w.call('/members/lesson')).status).toBe(401);
+      // An open page that is closed afterwards is closed at once.
+      await w.core.circle.save(w.site.id, { areas: [] });
+      expect((await w.call('/members/lesson')).status).toBe(200);
+      await w.core.circle.save(w.site.id, { areas: [{ path: 'members', groups: [] }] });
+      expect((await w.call('/members/lesson')).status).toBe(401);
+      expect((await w.call('/members/lesson', { cookie })).status).toBe(200);
+      expect((await w.call('/members/lesson')).status).toBe(401);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

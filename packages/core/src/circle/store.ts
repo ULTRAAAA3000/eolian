@@ -151,15 +151,27 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
     };
   }
 
-  async function write(siteId: string, config: CircleConfig, proposed: CircleConfig | null) {
-    await db
+  /**
+   * Saves only over the version that was read (`seen`; 0: there was none), so that a change made
+   * meanwhile, such as a place just closed, is never undone unread. False when it was not.
+   */
+  async function write(
+    siteId: string,
+    config: CircleConfig,
+    proposed: CircleConfig | null,
+    seen: number,
+  ): Promise<boolean> {
+    const r = await db
       .prepare(
-        `INSERT INTO circle_sites (site_id, config, proposed, updated_at) VALUES (?1, ?2, ?3, ?4)
+        `INSERT INTO circle_sites (site_id, config, proposed, updated_at)
+         SELECT ?1, ?2, ?3, ?4
+         WHERE ?5 = 0 OR EXISTS (SELECT 1 FROM circle_sites WHERE site_id = ?1)
          ON CONFLICT (site_id) DO UPDATE SET config = ?2, proposed = ?3,
-           updated_at = MAX(?4, updated_at + 1)`,
+           updated_at = MAX(?4, updated_at + 1) WHERE updated_at = ?5`,
       )
-      .bind(siteId, JSON.stringify(config), proposed && JSON.stringify(proposed), rt.now())
+      .bind(siteId, JSON.stringify(config), proposed && JSON.stringify(proposed), rt.now(), seen)
       .run();
+    return !!r.meta?.changes;
   }
 
   /** Members of groups that no longer exist are taken out of them. */
@@ -175,11 +187,19 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
     }
   }
 
-  /** The owner's own save. Drops an open proposal: it was made against the old settings. */
-  async function save(siteId: string, input: unknown): Promise<CircleConfig> {
-    const current = (await get(siteId))?.config ?? EMPTY_CIRCLE;
-    const config = validateCircleConfig(input, current);
-    await write(siteId, config, null);
+  /**
+   * The owner's own save. Drops an open proposal: it was made against the old settings. `seen` is
+   * the `updatedAt` of the settings on the owner's screen (0: none yet): a form opened before an
+   * agent closed a place must not open it again.
+   */
+  async function save(siteId: string, input: unknown, seen?: number): Promise<CircleConfig> {
+    const site = await get(siteId);
+    const config = validateCircleConfig(input, site?.config ?? EMPTY_CIRCLE);
+    if (!(await write(siteId, config, null, seen ?? site?.updatedAt ?? 0)))
+      throw new CoreError(
+        'conflict',
+        'These settings changed while you were editing. Reload the page and make your change again.',
+      );
     await dropGroups(siteId, config);
     return config;
   }
@@ -192,13 +212,15 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
     siteId: string,
     input: unknown,
   ): Promise<{ config: CircleConfig; waiting: CircleConfig | null }> {
-    const site = await get(siteId);
-    const current = site?.config ?? EMPTY_CIRCLE;
-    const wanted = validateCircleConfig(input, site?.proposed ?? current);
-    const config = tighteningOf(current, wanted);
-    const waiting = sameCircle(config, wanted) ? null : wanted;
-    await write(siteId, config, waiting);
-    return { config, waiting };
+    for (let tries = 0; tries < 4; tries++) {
+      const site = await get(siteId);
+      const current = site?.config ?? EMPTY_CIRCLE;
+      const wanted = validateCircleConfig(input, site?.proposed ?? current);
+      const config = tighteningOf(current, wanted);
+      const waiting = sameCircle(config, wanted) ? null : wanted;
+      if (await write(siteId, config, waiting, site?.updatedAt ?? 0)) return { config, waiting };
+    }
+    throw new CoreError('conflict', 'The settings are being changed right now. Please try again.');
   }
 
   /** `seen` is the `updatedAt` of the proposal the owner was looking at. */
@@ -338,9 +360,13 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
       .run();
   }
 
-  /** A link in a news mail that turns news off, good for as long as the person is on the list. */
+  /**
+   * A link in a news mail that turns news off, good for as long as the person is on the list. The
+   * same in every mail (made from the person's random id, which only the owner sees), so the link
+   * in an older mail keeps working.
+   */
   async function newsKey(siteId: string, id: string): Promise<string> {
-    const key = secret();
+    const key = (await hashed(`news:${siteId}:${id}`)).slice(0, 48);
     await db
       .prepare(`UPDATE circle_members SET news_hash = ?3 WHERE site_id = ?1 AND id = ?2`)
       .bind(siteId, id, await hashed(key))
@@ -550,9 +576,15 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
     if (!(await member(siteId, memberId)))
       throw new CoreError('not_found', 'That person is not on the list.');
     // The name is shown and put into a header: no folders, quotes or control characters.
+    const full = clean(input.name.split(/[\\/]/).pop(), 1000)
+      .replace(/["%;]/g, '_')
+      .replace(/^\.+/, '');
+    // A long name keeps its ending, which says what the file is.
+    const ending = /\.[a-z0-9]{1,8}$/i.exec(full)?.[0] ?? '';
     const name =
-      clean(input.name.split(/[\\/]/).pop(), 120).replace(/["%;]/g, '_').replace(/^\.+/, '') ||
-      'file';
+      (full.length > 120 ? full.slice(0, 120 - ending.length) + ending : full)
+        // Half an emoji, left by the cut, could not be sent in a header.
+        .replace(/\p{Cs}/gu, '') || 'file';
     const size = input.content.byteLength;
     if (!size) throw new CoreError('invalid', 'The file is empty.');
     if (size > CIRCLE_LIMITS.fileBytes) throw new CoreError('limit', 'A file can be at most 5 MB.');

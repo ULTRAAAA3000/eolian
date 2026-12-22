@@ -38,7 +38,10 @@ export function privateHeaders(headers: Record<string, string>): Record<string, 
     'x-robots-tag': 'noindex, nofollow',
     'cross-origin-resource-policy': 'same-origin',
     'x-frame-options': 'SAMEORIGIN',
-    'content-security-policy': "frame-ancestors 'self'",
+    // A stricter policy the answer already has (private files are sandboxed) stays.
+    'content-security-policy': [headers['content-security-policy'], "frame-ancestors 'self'"]
+      .filter(Boolean)
+      .join('; '),
     'referrer-policy': 'same-origin',
     vary: 'Cookie, Accept',
   };

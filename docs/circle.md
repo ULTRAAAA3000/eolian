@@ -32,17 +32,19 @@ and the owner opens access, if wanted until a date.
 
 ## Limits
 
-| What                  | Value                                                             |
-| --------------------- | ----------------------------------------------------------------- |
-| People per site       | 500                                                               |
-| Groups, closed places | 20, 50                                                            |
-| Private files         | 20 per person, 5 MB each, 100 MB per site                         |
-| Sign-in links         | 10 an hour and 30 a day per visitor, 5 a day per mailbox and site |
-| Invitations           | 30 a day per account                                              |
-| Circle emails a day   | 200 for all sites, about a third of that per site                 |
-| Unanswered requests   | 50 per site, deleted after 90 days                                |
+| What                  | Value                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| People per site       | 500                                                                                   |
+| Groups, closed places | 20, 50                                                                                |
+| Private files         | 20 per person, 5 MB each, 100 MB per site                                             |
+| Sign-in links         | 10 an hour, 30 a day per visitor; per mailbox and site 5 a day per visitor, 15 in all |
+| Invitations           | 30 a day per account                                                                  |
+| Circle emails a day   | 200 for all sites, a third per site; all but sign-in links: 120 and 40                |
+| Unanswered requests   | 50 per site, deleted after 90 days                                                    |
 
-The mail budget is the first limit a large group reaches: news to 200 members uses a whole day.
+The mail budget is the first limit a large group reaches: news goes to 40 members of a site a day.
+The rest of the budget is kept for sign-in links, so news or a flood of requests cannot lock members
+out.
 
 ## What it does not protect
 

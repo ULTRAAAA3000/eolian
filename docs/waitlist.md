@@ -95,7 +95,7 @@ The logo is `apps/web/public/email/logo-mark-light.png` (the ribbon-E with the n
 paper colour so it reads on the navy header). It was rendered from `logo-mark-light.svg` at 144px
 and is shown at 36px. Re-render it if the logo changes.
 
-Before launch: replace `LEGAL_LINE` in `layout.ts` with the registered company name and address.
+The sender line under every email (`LEGAL_LINE`) comes from `apps/web/src/lib/legal.ts`.
 
 ### Preview
 

@@ -1,0 +1,115 @@
+---
+import Legal from '../layouts/Legal.astro';
+import Mail from '../components/legal/Mail.astro';
+import { OPERATOR } from '../lib/legal';
+
+const subprocessors = [
+  [
+    'Cloudflare, Inc. (USA)',
+    'Hosting, database, file storage, email sending, bot protection, AI models, browser and build containers',
+    'All data of the service; global network',
+  ],
+  [
+    'Plus Five Five, Inc., trading as Resend (USA)',
+    'Sending email',
+    'Recipient and content of each email',
+  ],
+  [
+    'Groq, Inc. (USA)',
+    'AI model for design requests, when the first one cannot answer',
+    'The request and part of the page',
+  ],
+  [
+    'Anthropic (Ireland and USA)',
+    'AI model for design requests, when the others cannot answer',
+    'The request and part of the page',
+  ],
+];
+---
+
+<Legal
+  title="Data processing terms"
+  description="The Article 28 GDPR terms for personal data Eolian processes for site owners, and the list of subprocessors."
+  heading="Your visitors' data, <em>on your terms.</em>"
+>
+  <p>
+    These terms apply when you, the site owner (controller), use Eolian to process personal data of
+    other people, and {OPERATOR.name} (processor) processes it for you. They are part of the{' '}
+    <a href="/terms">terms of use</a> and meet Article 28 of the GDPR. No separate signature is
+    needed; if you want a signed copy, write to <Mail />.
+  </p>
+
+  <h2>1. What is processed</h2>
+  <ul>
+    <li>
+      <strong>Purpose:</strong> hosting your site and running its forms, bookings and statistics.
+    </li>
+    <li>
+      <strong>People:</strong> visitors of your site, your customers and anyone your content names.
+    </li>
+    <li>
+      <strong>Data:</strong> what visitors type into forms and bookings (such as name, email, phone
+      and message), personal data contained in your site's files, and technical data used for
+      statistics and abuse protection.
+    </li>
+    <li>
+      <strong>Duration:</strong> while you use the service, with the retention periods in the{' '}
+      <a href="/privacy">privacy policy</a>.
+    </li>
+    <li>
+      Do not use Eolian to collect special categories of data (art. 9) or data about criminal
+      offences without a lawful basis and our written agreement.
+    </li>
+  </ul>
+
+  <h2>2. Our duties</h2>
+  <ul>
+    <li>
+      We process the data only on your documented instructions, which are these terms and your
+      settings in Eolian, unless EU or member state law requires otherwise; then we tell you first
+      if the law allows. We tell you if an instruction seems to break the law.
+    </li>
+    <li>Everyone with access is bound to confidentiality.</li>
+    <li>
+      We protect the data as art. 32 requires: encrypted connections, access limited to the account
+      it belongs to, hashed passwords and tokens, encrypted connection keys, rate limits, a log of
+      administrator actions and database recovery backups.
+    </li>
+    <li>
+      We help you answer people who use their rights, and with security, breach notices and impact
+      assessments, as far as our part of the processing goes.
+    </li>
+    <li>
+      We tell you about a personal data breach affecting your data without undue delay, and within
+      72 hours of learning of it where we can, with what we know.
+    </li>
+    <li>
+      When you delete a site or your account we delete the data; recovery backups expire within 30
+      days. Export what you need first.
+    </li>
+    <li>
+      We give you the information needed to show these duties are met, and allow a reasonable audit
+      once a year at your cost, with notice and without access to other customers' data.
+    </li>
+  </ul>
+
+  <h2 id="subprocessors">3. Subprocessors</h2>
+  <p>
+    You allow us to use the companies below, under written agreements with data protection duties of
+    the same level. We remain responsible for them. We announce a new one here and by email at least
+    14 days before it gets your data; if you object for good reason and we cannot offer a way round,
+    you can stop using the affected feature or the service.
+  </p>
+  <ul>
+    {subprocessors.map(([name, what, data]) => (
+      <li>
+        <strong>{name}.</strong> {what}. Data: {data}.
+      </li>
+    ))}
+  </ul>
+  <p>
+    Transfers outside the European Economic Area rely on the EU-US Data Privacy Framework or the
+    European Commission's standard contractual clauses. Services you connect yourself, such as a
+    webhook address or your AI agent, are not our subprocessors.
+  </p>
+</Legal>

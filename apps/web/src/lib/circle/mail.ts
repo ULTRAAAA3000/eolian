@@ -5,6 +5,12 @@ import type { MailMessage, Mailer, SendResult } from '../waitlist/mailer';
 const DAY = 86_400_000;
 /** All sites together, per day. Each one gets at most a third. */
 export const CIRCLE_DAILY_EMAILS = 200;
+/**
+ * The part that mail other than sign-in links may use: news, invitations and what a stranger can
+ * cause from the request form. The rest is kept for members, who cannot get in without a link.
+ */
+export const CIRCLE_OTHER_EMAILS = 120;
+export const CIRCLE_OTHER_PER_SITE = CIRCLE_OTHER_EMAILS / 3;
 
 export interface CircleMail {
   mailer: Mailer;
@@ -19,7 +25,14 @@ export async function sendWithin(
   mail: CircleMail,
   siteId: string,
   message: MailMessage,
+  kind: 'sign-in' | 'other' = 'other',
 ): Promise<SendResult | null> {
+  if (
+    kind === 'other' &&
+    (!(await core.takeQuota(`cmailo:${siteId}`, CIRCLE_OTHER_PER_SITE, DAY)) ||
+      !(await core.takeQuota('cmailo', CIRCLE_OTHER_EMAILS, DAY)))
+  )
+    return null;
   if (
     !(await core.takeQuota(`cmail:${siteId}`, Math.ceil(CIRCLE_DAILY_EMAILS / 3), DAY)) ||
     !(await core.takeQuota('cmail', CIRCLE_DAILY_EMAILS, DAY))

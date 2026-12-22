@@ -199,6 +199,28 @@ describe('closed places', () => {
     expect((await get(core, site.id, '/members')).status).toBe(200);
   });
 
+  it('never reopens a place that was closed while the owner was editing', async () => {
+    const { core, site } = await world();
+    const seen = (await core.circle.get(site.id))!.updatedAt;
+    await core.circle.propose(site.id, {
+      areas: [
+        { path: 'members', groups: [] },
+        { path: 'club', groups: [] },
+      ],
+    });
+    await expect(
+      core.circle.save(site.id, { areas: [{ path: 'members', groups: [] }] }, seen),
+    ).rejects.toThrow(/Reload/);
+    const areas = (await core.circle.get(site.id))!.config.areas.map((a) => a.path);
+    expect(areas).toContain('club');
+    // Two agents at once: both closings hold.
+    await Promise.all(
+      ['one', 'two'].map((path) => core.circle.propose(site.id, { areas: [{ path, groups: [] }] })),
+    );
+    const after = (await core.circle.get(site.id))!.config.areas.map((a) => a.path);
+    expect(after).toEqual(expect.arrayContaining(['members', 'club', 'one', 'two']));
+  });
+
   it('stops an agent from publishing closed content at an open address', async () => {
     const { core, site, blobs } = await world();
     void blobs;
