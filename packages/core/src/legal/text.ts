@@ -87,7 +87,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       recipients: 'Who receives the data',
       bookingMail: 'Cloudflare and, as a backup, Resend, which deliver the booking emails.',
       eolian:
-        'Eolian (eolian.app), the platform that hosts this site and stores form messages, running on Cloudflare.',
+        'AKERR-SHY s.r.o., IČO 04346360 (Eolian, eolian.app), which hosts this site and stores form messages, running on Cloudflare.',
       mail: 'Resend, which delivers form messages to our email.',
       webhook: (host) => `${host}, a service we forward form messages to automatically.`,
       banner: 'Gladnod, which shows the cookie banner and keeps a record of your choice.',
@@ -159,7 +159,7 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       recipients: 'Kdo údaje dostává',
       bookingMail: 'Cloudflare a záložně Resend, které doručují e-maily o rezervaci.',
       eolian:
-        'Eolian (eolian.app), platforma, která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
+        'AKERR-SHY s.r.o., IČO 04346360 (Eolian, eolian.app), která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
       mail: 'Resend, který nám doručuje zprávy z formulářů e-mailem.',
       webhook: (host) => `${host}, služba, do které zprávy z formulářů automaticky předáváme.`,
       banner: 'Gladnod, který zobrazuje cookie lištu a uchovává záznam o vaší volbě.',
