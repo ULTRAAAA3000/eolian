@@ -950,6 +950,19 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       END`,
     ],
   },
+  {
+    // Which lighter file a heavy photo became (shrink.ts).
+    id: 36,
+    name: 'picture_copies',
+    statements: [
+      `CREATE TABLE picture_copies (
+        site_id TEXT NOT NULL,
+        source_hash TEXT NOT NULL,
+        stored_hash TEXT NOT NULL,
+        PRIMARY KEY (site_id, source_hash)
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

@@ -223,6 +223,17 @@ draft. They are ordinary files: previewed, edited, published and rolled back lik
 - Code that publishes on behalf of an agent must go through the draft and `requestPublish`, not
   `core.publish`, when `needsApproval(site)` is true.
 
+## Pictures
+
+Heavy photos (JPEG, PNG, WebP over 200 KB) are made lighter as they are stored: `writeDraft` is the one
+place files get in, so uploads, agents, imports, cloud builds and moved sites are all covered
+(`packages/core/src/shrink.ts`). Cloudflare Images (binding `IMAGES`) scales to 2560 px on the longest
+side and re-encodes at quality 85; name and format stay, and the original is not kept. GIF, AVIF, SVG
+and animations are left alone. Images' free plan allows 5,000 different pictures a month; past that, or
+on any error, the original is stored. `picture_copies` remembers which file a photo became, so uploading
+a site again changes nothing. Visitors' files (Quote photos, Circle documents) are not site files and
+are not touched.
+
 ## Visitor statistics (cookieless)
 
 `packages/core/src/analytics.ts`. `eolian-serve` counts a page when it serves it (`waitUntil`, so

@@ -3,6 +3,7 @@ import {
   applyMigrations,
   createBuilds,
   createCore,
+  type ImagesBinding,
   r2BlobStore,
   type R2BucketLike,
   type SqlDatabase,
@@ -33,6 +34,7 @@ export class Builder extends Container {
 interface Env {
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
+  IMAGES?: ImagesBinding;
 }
 
 type Namespace = Parameters<typeof getContainer<Builder>>[0];
@@ -53,7 +55,7 @@ export default {
       await runBuild(job, {
         builds,
         blobs,
-        core: createCore({ db: env.CMS_DB, blobs }),
+        core: createCore({ db: env.CMS_DB, blobs, images: env.IMAGES }),
         build: (j, source) =>
           container.fetch(
             new Request(`http://builder/build?subdir=${encodeURIComponent(j.subdir)}`, {

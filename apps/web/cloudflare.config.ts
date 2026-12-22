@@ -27,6 +27,8 @@ export default defineConfig({
       BROWSER: bindings.browser(),
       // Cloudflare Email Sending, for Slot booking mail (docs/SETUP.md 4.10). Resend is the backup.
       EMAIL: bindings.sendEmail(),
+      // Cloudflare Images: heavy photos are stored lighter (packages/core/src/shrink.ts).
+      IMAGES: bindings.images(),
     },
   },
 });
