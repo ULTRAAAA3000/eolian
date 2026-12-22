@@ -78,6 +78,7 @@ export {
   toMarkdown,
   parseHtml,
 } from './geo';
+export * from './touch';
 export {
   applyRegionEdits,
   markRegions,
