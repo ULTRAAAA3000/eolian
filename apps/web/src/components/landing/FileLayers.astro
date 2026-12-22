@@ -1,0 +1,77 @@
+---
+// The site pulled apart into the files it is made of.
+import Photo from './Photo.astro';
+
+const legend = [
+  ['index.html', 'Your pages, readable by any browser'],
+  ['styles.css', 'Your look, with no theme lock-in'],
+  ['pictures/', 'Every image, checked on upload'],
+  ['history', 'Each version you ever published'],
+];
+---
+
+<div class="nx" id="files">
+  <div class="nsec">
+    <h2>
+      Your site is just <em>files.</em>
+    </h2>
+    <p class="sub">Every layer is yours to take, any day.</p>
+    <div class="explode">
+      <div class="iso" data-layers aria-hidden="true">
+        <div class="layer l4">
+          <div class="hist">
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+            <i></i>
+          </div>
+        </div>
+        <div class="layer l3">
+          <div class="g">
+            <Photo name="rings" focus="60% 55%" sizes="200px" />
+            <Photo name="yellow-house" focus="50% 75%" sizes="200px" />
+            <Photo name="headstand" focus="30% 60%" sizes="200px" />
+          </div>
+        </div>
+        <div class="layer l2">
+          <code>
+            :root {'{ }'}
+            <br />
+            --paper: #faf6ee;
+            <br />
+            --ink: #2a2218;
+            <br />
+            --accent: #b04a17;
+          </code>
+          <div class="sw">
+            <i></i>
+            <i></i>
+            <i></i>
+          </div>
+        </div>
+        <div class="layer l1">
+          <div class="snav">
+            <b class="serif">Mila's</b>
+            <span>Bread · Visit</span>
+          </div>
+          <h3>Bread that takes its time.</h3>
+          <div class="pic">
+            <Photo name="baguettes" focus="50% 35%" sizes="360px" />
+          </div>
+        </div>
+      </div>
+      <ul class="legend">
+        {legend.map(([name, text], i) => (
+          <li class={`k${i + 1}`}>
+            <b>{name}</b>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <button type="button" class="dl" data-spread>
+      Pull the layers apart
+    </button>
+  </div>
+</div>

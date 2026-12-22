@@ -1,0 +1,38 @@
+---
+// The landing page's photos: ready-made WebP widths in public/landing, the browser picks one.
+const PHOTOS = {
+  rings: [3840, 2555],
+  sourdough: [3072, 3840],
+  baguettes: [2565, 3840],
+  tomato: [2560, 3840],
+  'blue-house': [2667, 2000],
+  'yellow-house': [2000, 2667],
+  villa: [3840, 2560],
+  headstand: [3840, 2560],
+  silhouette: [3840, 2560],
+} as const;
+
+interface Props {
+  name: keyof typeof PHOTOS;
+  /** How wide the picture is drawn, as in the `sizes` attribute. */
+  sizes: string;
+  /** Which part stays in view when the box crops it. */
+  focus?: string;
+}
+const { name, sizes, focus = '50% 50%' } = Astro.props;
+const [width, height] = PHOTOS[name];
+const widths = [480, 960, 1600, Math.min(2560, width)];
+const src = (w: number) => `/landing/${name}-${w}.webp`;
+---
+
+<img
+  src={src(960)}
+  srcset={widths.map((w) => `${src(w)} ${w}w`).join(', ')}
+  sizes={sizes}
+  width={width}
+  height={height}
+  style={`object-position:${focus}`}
+  alt=""
+  loading="lazy"
+  decoding="async"
+/>

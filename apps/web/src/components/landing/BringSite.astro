@@ -1,0 +1,158 @@
+---
+// Files stream in from wherever the site lives today.
+const routes = [
+  'M140 110C330 110 360 250 560 250',
+  'M140 250C300 250 400 250 560 250',
+  'M140 390C330 390 360 250 560 250',
+];
+const flying = [
+  [0, 'index.html', 4.2, 0],
+  [1, 'styles.css', 3.6, 0.9],
+  [2, 'pictures/', 4.6, 1.7],
+  [0, 'about.html', 4.2, 2.2],
+  [2, 'menu.pdf', 4.6, 3.6],
+] as const;
+const sources = [
+  {
+    y: 110,
+    name: 'A zip file',
+    note: 'of your folder',
+    icon: '<path d="M-14 -30h20l10 10v30h-30z M6 -30v10h10"/><path d="M-4 -26v4M-4 -18v4M-4 -10v4"/>',
+  },
+  {
+    y: 250,
+    name: 'A repository',
+    note: 'GitHub or GitLab',
+    icon: '<circle cx="-10" cy="-24" r="5"/><circle cx="-10" cy="2" r="5"/><circle cx="12" cy="-18" r="5"/><path d="M-10 -19v16M12 -13c0 9-12 7-20 11"/>',
+  },
+  {
+    y: 390,
+    name: 'Your agent',
+    note: 'does it for you',
+    icon: '<path d="M0 -32l5 14 14 5-14 5-5 14-5-14-14-5 14-5z"/>',
+  },
+];
+---
+
+<div class="nx" id="bring">
+  <div class="bring">
+    <div class="nsec">
+      <h2>
+        Already have a <em>site?</em>
+      </h2>
+      <p class="sub">Bring it along. No need to start over.</p>
+      <div class="route">
+        <svg viewBox="0 0 1000 500" aria-hidden="true">
+          <g fill="none" stroke="#00a6ff">
+            {routes.map((d) =>
+              [-2, -1, 0, 1, 2].map((k) => (
+                <path
+                  d={d}
+                  transform={`translate(0,${k * 7})`}
+                  opacity={0.5 - Math.abs(k) * 0.14}
+                />
+              )),
+            )}
+          </g>
+          {flying.map(([route, name, dur, begin]) => (
+            <g class="fly" opacity="0">
+              <set attributeName="opacity" to="1" begin={`${begin}s`} />
+              <rect x="-46" y="-13" width="92" height="26" rx="13" fill="#fff" stroke="#d5e6f3" />
+              <text y="4" text-anchor="middle" font-size="11" class="code" fill="#10141f">
+                {name}
+              </text>
+              <animateMotion
+                dur={`${dur}s`}
+                begin={`${begin}s`}
+                repeatCount="indefinite"
+                path={routes[route]}
+              />
+            </g>
+          ))}
+          {sources.map((s) => (
+            <g transform={`translate(70,${s.y})`}>
+              <rect x="-58" y="-46" width="116" height="92" rx="16" fill="#fff" stroke="#dbe3ec" />
+              <g
+                fill="none"
+                stroke="#0071b3"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                set:html={s.icon}
+              />
+              <text y="26" text-anchor="middle" font-size="13" fill="#10141f">
+                {s.name}
+              </text>
+              <text y="68" text-anchor="middle" font-size="11" class="code" fill="#6a7183">
+                {s.note}
+              </text>
+            </g>
+          ))}
+          <g transform="translate(560,100)">
+            <rect width="420" height="300" rx="16" fill="#fff" stroke="#dbe3ec" />
+            <path d="M0 40h420" stroke="#e8edf3" />
+            <g fill="#d3d9e2">
+              <circle cx="22" cy="20" r="5" />
+              <circle cx="40" cy="20" r="5" />
+              <circle cx="58" cy="20" r="5" />
+            </g>
+            <rect x="90" y="9" width="240" height="22" rx="11" fill="#f2f5f9" />
+            <text x="210" y="24" text-anchor="middle" font-size="11" class="code" fill="#6a7183">
+              yoursite.eolian.fyi
+            </text>
+            <image
+              x="16"
+              y="56"
+              width="388"
+              height="170"
+              preserveAspectRatio="xMidYMid slice"
+              href="/landing/villa-960.webp"
+            />
+            <text x="24" y="264" font-size="26" class="head" fill="#10141f">
+              Same site, new home.
+            </text>
+            <rect x="296" y="244" width="100" height="30" rx="15" fill="#10141f" />
+            <text x="346" y="263" text-anchor="middle" font-size="12" fill="#fff">
+              Published
+            </text>
+          </g>
+        </svg>
+        <div class="mroute">
+          <div class="msrc">
+            <div>
+              Zip file<span>your folder</span>
+            </div>
+            <div>
+              Repository<span>GitHub, GitLab</span>
+            </div>
+            <div>
+              Your agent<span>does it for you</span>
+            </div>
+          </div>
+          <svg viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true">
+            <g fill="none" stroke="#00a6ff">
+              <path d="M50 0C50 60 150 50 150 110" />
+              <path d="M150 0V110" />
+              <path d="M250 0C250 60 150 50 150 110" />
+            </g>
+          </svg>
+          <div class="mwin">
+            <div class="pic">
+              <img
+                src="/landing/villa-960.webp"
+                alt=""
+                loading="lazy"
+                style="object-position:55% 50%"
+              />
+            </div>
+            <b class="serif">Same site, new home.</b>
+            <span class="mono">yoursite.eolian.fyi</span>
+          </div>
+        </div>
+      </div>
+      <a class="dl" href="/start">
+        Import your site
+      </a>
+    </div>
+  </div>
+</div>

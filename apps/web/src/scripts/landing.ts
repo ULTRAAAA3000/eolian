@@ -33,11 +33,36 @@ for (const word of all('[data-say]')) {
   });
 }
 
+// The old admin panel: a click on the room or the button sends it off, or brings it back.
+const room = one('[data-room]');
 const sweep = one('[data-sweep]');
-sweep?.addEventListener('click', () => {
-  const swept = one('[data-pile]')?.classList.toggle('swept');
-  sweep.textContent = swept ? 'Bring the panel back' : 'Let the wind take it';
-});
+const blow = () => {
+  const swept = room?.classList.toggle('swept');
+  if (sweep) sweep.textContent = swept ? 'Bring the panel back' : 'Let the wind take it';
+};
+room?.addEventListener('click', blow);
+sweep?.addEventListener('click', blow);
+
+// The site's files, pulled apart and put back.
+const layers = one('[data-layers]');
+const spread = one('[data-spread]');
+const pull = () => {
+  const open = layers?.classList.toggle('open');
+  if (spread) spread.textContent = open ? 'Put it back together' : 'Pull the layers apart';
+};
+layers?.addEventListener('click', pull);
+spread?.addEventListener('click', pull);
+
+// Example sites: the one you point at, tap or focus opens.
+for (const example of all('[data-example]')) {
+  const open = () => {
+    for (const other of all('[data-example]')) {
+      other.classList.toggle('on', other === example);
+      other.setAttribute('aria-pressed', String(other === example));
+    }
+  };
+  for (const event of ['click', 'mouseenter', 'focus']) example.addEventListener(event, open);
+}
 
 for (const button of all('[data-touch]')) {
   button.addEventListener('click', () => {
@@ -53,19 +78,17 @@ approve?.addEventListener('click', () => {
   if (label) label.textContent = done ? 'now live' : 'draft from your agent';
 });
 
-const range = one<HTMLInputElement>('.lp .range');
-const showVersion = () => {
-  all('[data-version]').forEach((card, i) => {
-    const back = Number(range?.value ?? 3) - i;
-    card.style.opacity = back < 0 || back > 2 ? '0' : '1';
-    card.style.transform =
-      back < 0
-        ? 'translateY(-70px) rotate(5deg)'
-        : `translateY(${back * -16}px) scale(${1 - back * 0.05})`;
+// Old versions of the bakery's page.
+for (const frame of all('[data-version]')) {
+  frame.addEventListener('click', () => {
+    for (const other of all('[data-version]')) {
+      other.classList.toggle('on', other === frame);
+      other.setAttribute('aria-pressed', String(other === frame));
+    }
+    const page = one('[data-window]');
+    if (page) page.className = `win v${frame.dataset.version}`;
   });
-};
-range?.addEventListener('input', showVersion);
-if (range && range.value !== '3') showVersion(); // the browser may restore the slider
+}
 
 for (const tab of all('[data-tab]')) {
   tab.addEventListener('click', () => {

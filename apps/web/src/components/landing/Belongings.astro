@@ -1,109 +1,18 @@
 ---
+import FeatureTabs from './FeatureTabs.astro';
+import FileLayers from './FileLayers.astro';
+import BringSite from './BringSite.astro';
+
 // What a site comes with: features, Site Doctor, bringing your own, taking it away.
-const tools: { name: string; text: string; rows: [string, string][] }[] = [
-  {
-    name: 'Forms',
-    text: 'Messages from your site land in one place, with spam filtered out.',
-    rows: [
-      ['Anna K.', 'Can I order for Friday?'],
-      ['Petr', 'Do you have rye on Monday?'],
-      ['Spam', 'filtered'],
-    ],
-  },
-  {
-    name: 'Blog',
-    text: 'Write a post by telling your agent. Lists and pages build themselves.',
-    rows: [
-      ['Rye is back', 'today'],
-      ['Summer hours', 'last week'],
-      ['Our new oven', 'in May'],
-    ],
-  },
-  {
-    name: 'Languages',
-    text: 'One site in several languages, checked so nothing is left behind.',
-    rows: [
-      ['English', 'complete'],
-      ['Deutsch', 'complete'],
-      ['Čeština', '2 lines to translate'],
-    ],
-  },
-  {
-    name: 'Visitors',
-    text: 'See what people read, without cookies.',
-    rows: [
-      ['Front page', 'most read'],
-      ['Prices', 'second'],
-      ['Contact', 'third'],
-    ],
-  },
-  {
-    name: 'Pictures',
-    text: 'One library for your images, with every upload checked.',
-    rows: [
-      ['bread.jpg', 'checked'],
-      ['shop-front.jpg', 'checked'],
-      ['notes.exe', 'refused'],
-    ],
-  },
-  {
-    name: 'Legal pages',
-    text: 'Drafts of privacy, cookie and imprint pages for sites in the EU.',
-    rows: [
-      ['Privacy', 'draft'],
-      ['Cookies', 'draft'],
-      ['Imprint', 'draft'],
-    ],
-  },
-];
 const report = [
   ['Domain registered', 'ok', '#2f7d55'],
   ['HTTPS certificate', 'ok', '#2f7d55'],
   ['www redirect', 'broken', '#b4372c'],
   ['Email protection (SPF)', 'missing', '#8a5500'],
 ];
-const files = [
-  ['index.html', 'Your front page, readable by any browser.'],
-  ['styles.css', 'Your look. No theme lock-in.'],
-  ['pictures/', 'Every image, checked on upload.'],
-  ['history', 'Each version you ever published.'],
-];
 ---
 
-<div class="tools" id="tools">
-  <div class="sec wide center">
-    <h2>
-      Everything a small site <em class="accent">needs.</em>
-    </h2>
-    <div class="tabs">
-      {tools.map((tool, i) => (
-        <button
-          type="button"
-          class:list={['tab', { on: i === 0 }]}
-          data-tab={i}
-          aria-pressed={i === 0 ? 'true' : 'false'}
-        >
-          {tool.name}
-        </button>
-      ))}
-    </div>
-    <div class="show">
-      {tools.map((tool, i) => (
-        <div class:list={['panel', { on: i === 0 }]} data-panel={i}>
-          <p>{tool.text}</p>
-          <div class="lines">
-            {tool.rows.map(([a, b]) => (
-              <div>
-                <span>{a}</span>
-                <span>{b}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  </div>
-</div>
+<FeatureTabs />
 
 <div class="sec doc" id="doctor">
   <h2>
@@ -161,30 +70,6 @@ const files = [
   </form>
 </div>
 
-<div class="sec wide center follow" id="bring">
-  <h2>
-    Already have a <em class="accent">site?</em>
-  </h2>
-  <p class="sub">Bring it along. No need to start over.</p>
-  <a class="drop" href="/start">
-    <strong>A zip of your folder, or a link to your repository</strong>
-    <p>GitHub or GitLab. Your agent can do the import for you.</p>
-  </a>
-</div>
+<FileLayers />
 
-<div class="files" id="files">
-  <div class="sec center">
-    <h2>
-      Your site is just <em class="accent">files.</em>
-    </h2>
-    <p class="sub">Take them with you any day.</p>
-    <div class="fan">
-      {files.map(([name, text]) => (
-        <div class="file">
-          <strong>{name}</strong>
-          <span>{text}</span>
-        </div>
-      ))}
-    </div>
-  </div>
-</div>
+<BringSite />

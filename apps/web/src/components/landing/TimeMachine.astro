@@ -1,0 +1,97 @@
+---
+// Pick a version and the whole page goes back to it.
+import Streams from '../Streams.astro';
+import Photo from './Photo.astro';
+
+const versions = [
+  ['first day', 'Hello, we bake bread.', ''],
+  ['last week', 'Added a price list', 'url(/landing/rings-480.webp) center/cover'],
+  ['yesterday', 'Translated to German', 'url(/landing/sourdough-480.webp) center/cover'],
+  ['today', 'Open on Sunday', 'url(/landing/sourdough-480.webp) center/cover'],
+];
+---
+
+<div class="nx" id="history">
+  <div class="time">
+    <Streams
+      class="bgflow"
+      width={1280}
+      height={900}
+      count={28}
+      y={420}
+      amp={190}
+      colors={['#00a6ff', '#8fd2ff', '#2d6db5']}
+      opacity={[0.04, 0.3]}
+    />
+    <div class="nsec">
+      <h2>
+        Drag back <em>time.</em>
+      </h2>
+      <p class="sub">Every published change is kept, and any version can come back.</p>
+      <div class="win v3" data-window>
+        <div class="winbar">
+          <i></i>
+          <i></i>
+          <i></i>
+          <span>milas-bakery.eolian.fyi</span>
+        </div>
+        <div class="banner">Now open on Sunday, 9 to 12</div>
+        <div class="site">
+          <div class="snav">
+            <b class="serif">Mila's</b>
+            <span>Bread · Visit · Contact</span>
+          </div>
+          <div class="shero">
+            <div>
+              <h3 class="en">Hello, we bake bread.</h3>
+              <h3 class="de">Brot, das sich Zeit nimmt.</h3>
+              <span class="cta">Order for tomorrow</span>
+              <ul class="plist">
+                <li>
+                  <span>Sourdough</span>
+                  <span>€4.50</span>
+                </li>
+                <li>
+                  <span>Rye, seeded</span>
+                  <span>€5.20</span>
+                </li>
+                <li>
+                  <span>Croissant</span>
+                  <span>€2.80</span>
+                </li>
+              </ul>
+            </div>
+            <div class="simg">
+              <Photo name="sourdough" focus="50% 55%" sizes="(max-width: 760px) 100vw, 420px" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="film">
+        {versions.map(([when, what, picture], i) => (
+          <button
+            type="button"
+            class:list={['frame', { on: i === 3 }]}
+            data-version={i}
+            aria-pressed={i === 3 ? 'true' : 'false'}
+          >
+            <div class="thumb" aria-hidden="true">
+              <u />
+              <u class="h" />
+              <u class="img" style={`background:${picture || '#d9d3c7'}`} />
+              {i > 0 && (
+                <>
+                  <u />
+                  <u />
+                </>
+              )}
+              {i === 3 && <u class="ban" />}
+            </div>
+            <span class="mono">{when}</span>
+            <b>{what}</b>
+          </button>
+        ))}
+      </div>
+    </div>
+  </div>
+</div>
