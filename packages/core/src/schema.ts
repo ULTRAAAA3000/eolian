@@ -777,6 +777,15 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX quote_photos_site ON quote_photos (site_id)`,
     ],
   },
+  {
+    // 30 to 32 belong to open branches.
+    id: 33,
+    name: 'rescan live sites with the stricter abuse checks',
+    statements: [
+      `UPDATE commits SET abuse_scanned_at = NULL
+       WHERE id IN (SELECT live_commit_id FROM sites WHERE live_commit_id IS NOT NULL)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

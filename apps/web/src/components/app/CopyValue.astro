@@ -1,0 +1,103 @@
+---
+/** A value that copies itself when pressed, with the copy mark beside it. */
+interface Props {
+  value: string;
+  /** What it is, for screen readers: "record name". */
+  what: string;
+  label?: string;
+}
+const { value, what, label } = Astro.props;
+---
+
+<div class="min-w-0">
+  {label && <div class="mb-1 text-xs text-ink-soft">{label}</div>}
+  <button type="button" class="copy-value" title="Click to copy" data-copy-value={value}>
+    <span class="copy-text">{value}</span>
+    <span class="sr-only" data-copy-say>
+      Copy the {what}
+    </span>
+    <svg
+      class="copy-mark"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <g class="copy-idle">
+        <rect x="9" y="9" width="11" height="11" rx="2.5"></rect>
+        <path d="M15 5.5A1.5 1.5 0 0 0 13.500 4h-7A2.5 2.5 0 0 0 4 6.500v7A1.5 1.5 0 0 0 5.500 15"></path>
+      </g>
+      <path class="copy-done" d="M5 12.500l4.500 4.500L19 7.500"></path>
+    </svg>
+  </button>
+</div>
+
+<style>
+  .copy-value {
+    display: flex;
+    width: 100%;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+  }
+  .copy-value:hover {
+    background: var(--color-paper-deep);
+  }
+  .copy-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .copy-mark {
+    flex: none;
+    color: var(--color-ink-soft);
+  }
+  .copy-done,
+  [data-copied] .copy-idle {
+    display: none;
+  }
+  [data-copied] .copy-done {
+    display: inline;
+  }
+  [data-copied] .copy-mark {
+    color: var(--color-ok);
+  }
+</style>
+
+<script>
+  document.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-copy-value]');
+    if (!b) return;
+    const say = b.querySelector('[data-copy-say]');
+    try {
+      await navigator.clipboard.writeText(b.dataset.copyValue!);
+    } catch {
+      // Clipboard blocked: select the value so it can be copied by hand.
+      const text = b.querySelector('.copy-text');
+      if (text) getSelection()?.selectAllChildren(text);
+      return;
+    }
+    const before = (b.dataset.said ??= say?.textContent ?? '');
+    b.dataset.copied = '';
+    if (say) say.textContent = 'Copied';
+    setTimeout(() => {
+      delete b.dataset.copied;
+      if (say) say.textContent = before;
+    }, 1500);
+  });
+</script>
