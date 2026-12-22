@@ -157,4 +157,11 @@ describe('registry', () => {
     expect(extensionById('vane')?.name).toBe('Vane');
     expect(extensionById('nope')).toBeUndefined();
   });
+
+  it('lists Eolian Touch as built in: its own page, nothing to connect', () => {
+    const t = extensionById('touch');
+    expect(t?.status).toBe('builtin');
+    expect(t?.home).toBe('/dashboard/extensions/touch');
+    expect(t?.connect).toBeUndefined();
+  });
 });
