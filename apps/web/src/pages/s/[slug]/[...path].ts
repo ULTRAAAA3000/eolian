@@ -20,10 +20,13 @@ export const GET: APIRoute = async ({ params, request }) => {
   }
   const cms = await getCms();
   if (!cms) return new Response('Not found', { status: 404 });
-  if (cms.sitesDomain) {
+  // On the real domain user pages are never shown, even if the variable is lost: a stranger's
+  // page under eolian.app would carry our name.
+  const sites = cms.sitesDomain ?? (url.hostname === 'eolian.app' ? 'eolian.fyi' : undefined);
+  if (sites && /^[a-z0-9-]+$/.test(params.slug ?? '')) {
     // The real address exists: send visitors (and old links) there.
     const rest = params.path ? `/${params.path}` : '/';
-    return Response.redirect(`https://${params.slug}.${cms.sitesDomain}${rest}${url.search}`, 308);
+    return Response.redirect(`https://${params.slug}.${sites}${rest}${url.search}`, 308);
   }
   // preview--<token> shows the open draft of a site instead of its published version.
   const label = params.slug ?? '';

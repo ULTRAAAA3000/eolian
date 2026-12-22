@@ -300,6 +300,24 @@ describe('limits that protect the shared database', () => {
   });
 });
 
+describe('a database with triggers', () => {
+  it('still publishes and restores', async () => {
+    const { db, core } = await setup();
+    await db.prepare(`CREATE TABLE seen (id TEXT)`).run();
+    await db
+      .prepare(
+        `CREATE TRIGGER seen_commit AFTER INSERT ON commits BEGIN INSERT INTO seen VALUES (NEW.id); END`,
+      )
+      .run();
+    const site = await published(core, 'One');
+    await core.writeDraft(site.id, [{ path: 'a.txt', content: enc('two') }]);
+    await core.publish(site.id, { message: 'two', author: 'user' });
+    const first = (await core.history(site.id)).commits.at(-1)!;
+    await core.rollback(site.id, { toCommitId: first.id, author: 'user' });
+    expect((await core.history(site.id)).commits.length).toBe(3);
+  });
+});
+
 describe('etags', () => {
   it('matches the weak form an edge sends back', () => {
     expect(etagMatches('W/"abc"', '"abc"')).toBe(true);

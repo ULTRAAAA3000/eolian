@@ -712,6 +712,15 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
+    // 29 to 32 belong to open branches.
+    id: 33,
+    name: 'rescan live sites with the stricter abuse checks',
+    statements: [
+      `UPDATE commits SET abuse_scanned_at = NULL
+       WHERE id IN (SELECT live_commit_id FROM sites WHERE live_commit_id IS NOT NULL)`,
+    ],
+  },
+  {
     // 29-32 are taken by open branches.
     id: 34,
     name: 'foundation',
