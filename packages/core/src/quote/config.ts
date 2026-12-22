@@ -219,6 +219,18 @@ export function validateQuoteConfig(input: unknown): QuoteConfig {
   };
 }
 
+/** A job with prices in the currency, not hundredths: the form in which agents read and write it. */
+const jobInUnits = (j: QuoteJob) => ({
+  ...j,
+  base: j.base / 100,
+  rate: j.rate / 100,
+  minimum: j.minimum / 100,
+  options: j.options.map((o) => ({ ...o, price: o.price / 100 })),
+});
+
+/** Settings as an agent sees them. What it reads can be sent back as it is. */
+export const quoteConfigInUnits = (c: QuoteConfig) => ({ ...c, jobs: c.jobs.map(jobInUnits) });
+
 /**
  * An agent describes the whole list of work by name. Ids come from the current settings, and a
  * job described again keeps what was not mentioned.
@@ -234,22 +246,9 @@ export function withKnownJobs(input: unknown, current: QuoteConfig | null): unkn
           .toLowerCase();
         const hit = current.jobs.find((k) => k.name.toLowerCase() === name);
         if (!hit) return j;
-        const old = {
-          ...hit,
-          base: hit.base / 100,
-          rate: hit.rate / 100,
-          minimum: hit.minimum / 100,
-          options: hit.options.map((o) => ({ ...o, price: o.price / 100 })),
-        };
-        return { ...old, ...j, id: hit.id };
+        return { ...jobInUnits(hit), ...j, id: hit.id };
       })
-    : current.jobs.map((k) => ({
-        ...k,
-        base: k.base / 100,
-        rate: k.rate / 100,
-        minimum: k.minimum / 100,
-        options: k.options.map((o) => ({ ...o, price: o.price / 100 })),
-      }));
+    : current.jobs.map(jobInUnits);
   return { ...current, ...c, jobs };
 }
 
@@ -345,6 +344,8 @@ export function draftLines({ job, size, options }: Choice, lang = 'en'): QuoteLi
 export function estimate(choice: Choice): { low: number; high: number } | null {
   if (choice.job.onRequest) return null;
   const total = linesTotal(draftLines(choice));
+  // A linked price that has ended leaves nothing to count with: never promise the work for free.
+  if (total <= 0) return null;
   const step = total >= 100_000 ? 1000 : 100;
   const spread = choice.job.spread / 100;
   return {
@@ -367,22 +368,28 @@ export function describeQuoteConfig(c: QuoteConfig): string {
   return [
     `Currency: ${c.currency}, time zone: ${c.timezone}`,
     'Work that can be priced:',
-    ...c.jobs.map((j) =>
-      j.onRequest
-        ? `- ${j.name}: price on request (photos and description)`
+    // Everything a visitor would read is here: this is what the owner approves.
+    ...c.jobs.map((j) => {
+      const about = j.description ? `\n  "${j.description}"` : '';
+      return j.onRequest
+        ? `- ${j.name}: price on request (photos and description)${[
+            j.unit ? `, size in ${j.unit} (${j.minSize}–${j.maxSize})` : '',
+            ...j.options.map((o) => `, option "${o.name}"`),
+          ].join('')}${about}`
         : `- ${j.name}: ${[
             j.base ? `base ${fromMinor(j.base)}` : '',
             j.unit ? `${fromMinor(j.rate)} per ${j.unit} (${j.minSize}–${j.maxSize})` : '',
             j.minimum ? `at least ${fromMinor(j.minimum)}` : '',
             `shown as ±${j.spread}%`,
+            j.priceFact ? `follows the fact "${j.priceFact}"` : '',
             ...j.options.map(
               (o) =>
                 `option "${o.name}" +${fromMinor(o.price)}${o.perUnit ? ` per ${j.unit}` : ''}`,
             ),
           ]
             .filter(Boolean)
-            .join(', ')}`,
-    ),
+            .join(', ')}${about}`;
+    }),
     `A quote can be accepted for ${c.validDays} days.`,
     c.stages.length
       ? `Paid in stages: ${c.stages.map((s) => `${s.name} ${s.percent}%`).join(', ')}.`

@@ -3,6 +3,7 @@ import { describeRule, FACT_TYPES, factText, type Rule } from './canon/doc';
 import { bannedPhraseIn } from './canon/banned';
 import {
   describeQuoteConfig,
+  quoteConfigInUnits,
   quoteSnippet,
   QUOTE_LIMITS,
   withKnownJobs,
@@ -301,7 +302,13 @@ const TOOLS: ToolDef[] = [
         }
         return text(
           `${describeQuoteConfig(q.config)}\n\nThe form is ${q.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${q.proposed ? '\nA change is waiting for the owner to approve it.' : ''}${q.payTo ? '' : '\nNo bank account yet: only the owner can add one on the settings page.'}\n\nTo show the form on a page, add this block with draft_write (no script tag needed):\n${snippet}`,
-          { setUp: true, enabled: q.enabled, config: q.config, snippet, ...links },
+          {
+            setUp: true,
+            enabled: q.enabled,
+            config: quoteConfigInUnits(q.config),
+            snippet,
+            ...links,
+          },
         );
       }),
   },
@@ -390,7 +397,11 @@ const TOOLS: ToolDef[] = [
         const config = await ctx.core.saveQuoteConfig(site.id, input);
         return text(
           `Saved.\n\n${describeQuoteConfig(config)}\n\n${current?.enabled ? 'It is live now.' : `The owner switches the form on here: ${links.settings}`}`,
-          { status: 'saved', enabled: current?.enabled ?? false, config },
+          {
+            status: 'saved',
+            enabled: current?.enabled ?? false,
+            config: quoteConfigInUnits(config),
+          },
         );
       }),
   },

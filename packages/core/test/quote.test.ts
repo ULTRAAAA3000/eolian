@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyMigrations, callTool, createCore, MemoryBlobStore } from '../src';
 import {
   chosen,
+  describeQuoteConfig,
   draftLines,
   estimate,
   linesTotal,
@@ -88,6 +89,10 @@ describe('counting', () => {
     expect(() => chosen(config, { job: 'painting', size: 4 })).toThrow(/between/);
     expect(() => chosen(config, { job: 'painting', size: '1e9' })).toThrow();
     expect(estimate(chosen(config, { job: 'something-else' }))).toBeNull();
+    // A linked price that is over: no number is better than "0".
+    const [job] = config.jobs;
+    const free = { ...job!, base: 0, rate: 0, minimum: 0, priceFact: 'price.paint' };
+    expect(estimate({ job: free, size: 5, options: [] })).toBeNull();
   });
   it('splits into stages without losing a haléř', () => {
     expect(stageAmounts(100_001, CONFIG.stages).map((s) => s.amount)).toEqual([30_000, 70_001]);
@@ -112,6 +117,7 @@ describe('payment and photos', () => {
     expect(paymentCode(to, 123_450, 'CZK', 1001)).toBe(
       `SPD*1.0*ACC:${IBAN}*AM:1234.50*CC:CZK*X-VS:1001*MSG:Quote 1001`,
     );
+    expect(paymentCode(to, 1_000_000_000, 'CZK', 7)).toBeNull();
     expect(paymentCode(to, 1000, 'EUR', 7)!.split('\n')).toContain('EUR10.00');
     expect(paymentCode(to, 1000, 'USD', 7)).toBeNull();
   });
@@ -234,5 +240,36 @@ describe('agent tools', () => {
     await core.setQuoteEnabled(site.id, true);
     const answer = await run('quote_setup', { jobs: [{ name: 'Painting', rate: 250 }] });
     expect(answer.content[0].text).toMatch(/NOT APPLIED|Saved/);
+  });
+
+  it('read prices in the form they are written, so a round trip changes nothing', async () => {
+    const w = await world();
+    await w.core.setExtensionConnection(w.owner.id, 'quote', { sealed: 'builtin' });
+    const site = await w.core.getSite(w.site.id);
+    const base = toolCtx(w.core, w.owner.id);
+    const ctx = {
+      ...base,
+      resolveSite: async () => site,
+      urls: { ...base.urls, quote: () => ({ page: 'p', inbox: 'i', settings: 's' }) },
+    };
+    const before = (await w.core.getQuoteSite(site.id))!.config;
+    const got = await callTool(ctx, 'quote_get', {});
+    const { config } = got.structuredContent as { config: { jobs: { rate: number }[] } };
+    expect(config.jobs[0]!.rate).toBe(180);
+    await callTool(ctx, 'quote_setup', { ...config });
+    expect((await w.core.getQuoteSite(site.id))!.config).toEqual(before);
+  });
+
+  it('show the owner every word visitors would read', () => {
+    const words = describeQuoteConfig(
+      validateQuoteConfig({
+        ...CONFIG,
+        jobs: [
+          { name: 'A', base: 1, description: 'Said about A' },
+          { name: 'B', onRequest: true, description: 'Said about B', options: [{ name: 'Extra' }] },
+        ],
+      }),
+    );
+    for (const w of ['Said about A', 'Said about B', 'Extra']) expect(words).toContain(w);
   });
 });

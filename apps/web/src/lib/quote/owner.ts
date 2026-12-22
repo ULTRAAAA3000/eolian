@@ -138,6 +138,8 @@ export async function sendToClient(
   site: Site,
   id: string,
 ): Promise<'sent' | 'silent'> {
+  // The client's link would not open, and a stopped site must not write to people.
+  if (site.status !== 'claimed') throw new CoreError('blocked', 'This site is stopped right now.');
   const r = await d.core.sendQuote(site.id, id);
   return (await mailClient(d, site, r, 'quote', await d.core.quoteLink(r))) ? 'sent' : 'silent';
 }

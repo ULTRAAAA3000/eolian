@@ -463,7 +463,7 @@
         });
         call(encodeURIComponent(slug) + '/estimate?' + q, {}, t('offline')).then(function (res) {
           if (mine !== ticket) return;
-          say(t('preliminary'), res.ok ? res.range : res.message);
+          say(t('preliminary'), res.ok ? res.range || t('onRequest') : res.message);
         });
       }
 

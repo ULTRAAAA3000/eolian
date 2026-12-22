@@ -65,7 +65,8 @@ export function paymentCode(
 ): string | null {
   if (amount <= 0) return null;
   const value = (amount / 100).toFixed(2);
-  if (currency === 'CZK')
+  // The Czech code has room for ten characters of amount; above that the client types it.
+  if (currency === 'CZK' && value.length <= 10)
     return `SPD*1.0*ACC:${to.iban}*AM:${value}*CC:CZK*X-VS:${ref}*MSG:${plain(`Quote ${ref}`, 60)}`;
   if (currency === 'EUR' && amount <= 99_999_999_999)
     return [

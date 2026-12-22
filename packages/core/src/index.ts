@@ -197,6 +197,7 @@ export {
   validateQuoteConfig,
   withKnownJobs,
   describeQuoteConfig,
+  quoteConfigInUnits,
   quoteSnippet,
   quoteWithFacts,
   chosen,
