@@ -590,11 +590,10 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
 
   async function readFile(
     siteId: string,
-    memberId: string | null,
+    memberId: string,
     id: string,
   ): Promise<{ file: CircleFile; bytes: Uint8Array } | null> {
-    // memberId null: the owner.
-    const file = (await listFiles(siteId, memberId ?? undefined)).find((f) => f.id === id);
+    const file = (await listFiles(siteId, memberId)).find((f) => f.id === id);
     const bytes = file && (await blobs.get(fileKey(siteId, file.id)));
     return file && bytes ? { file, bytes } : null;
   }

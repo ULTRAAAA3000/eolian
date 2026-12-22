@@ -23,6 +23,9 @@ export interface LegalText {
     booking: string;
     bookingText: string;
     bookingMail: string;
+    members: string;
+    membersText: string;
+    membersMail: string;
     recipients: string;
     eolian: string;
     mail: string;
@@ -86,6 +89,10 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'When you book a visit we receive your name, email address, and the phone number and note if you add them (and what you ordered, for a pre-order), and use them to arrange the visit and to send you the confirmation and a reminder. Legal basis: the contract for the visit or steps you asked for before it (art. 6(1)(b)). Booking details are deleted 90 days after the visit, unconfirmed requests within about a day.',
       recipients: 'Who receives the data',
       bookingMail: 'Cloudflare and, as a backup, Resend, which deliver the booking emails.',
+      members: 'Members area',
+      membersText:
+        'For the closed part of this site we keep your email address, your name if given, your groups, until when you have access, when you last signed in and any files meant for you, to let you in and to tell you about new material. Signing in sets one cookie that is needed for it and lasts up to 30 days. Legal basis: the agreement about your access (art. 6(1)(b)); for access requests, your consent. You can delete your data on your member page at any time; unanswered requests are deleted after 90 days.',
+      membersMail: 'Cloudflare and, as a backup, Resend, which deliver the sign-in emails.',
       eolian:
         'Eolian (eolian.app), the platform that hosts this site and stores form messages, running on Cloudflare.',
       mail: 'Resend, which delivers form messages to our email.',
@@ -158,6 +165,10 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'Když si rezervujete návštěvu, dostaneme vaše jméno, e-mailovou adresu a případně telefon a poznámku (u objednávky i objednané položky) a použijeme je k domluvě návštěvy a k zaslání potvrzení a připomínky. Právní základ: smlouva o návštěvě nebo kroky před jejím uzavřením na vaši žádost (čl. 6 odst. 1 písm. b). Údaje o rezervaci mažeme 90 dní po návštěvě, nepotvrzené žádosti přibližně do jednoho dne.',
       recipients: 'Kdo údaje dostává',
       bookingMail: 'Cloudflare a záložně Resend, které doručují e-maily o rezervaci.',
+      members: 'Členská část',
+      membersText:
+        'Pro uzavřenou část webu uchováváme vaši e-mailovou adresu, případně jméno, vaše skupiny, do kdy máte přístup, kdy jste se naposledy přihlásili a soubory určené pro vás, abychom vás pustili dovnitř a upozornili na novinky. Přihlášení nastaví jeden nezbytný soubor cookie na nejvýše 30 dní. Právní základ: dohoda o vašem přístupu (čl. 6 odst. 1 písm. b); u žádostí o přístup váš souhlas. Své údaje můžete kdykoli smazat na stránce člena; nevyřízené žádosti mažeme po 90 dnech.',
+      membersMail: 'Cloudflare a záložně Resend, které doručují přihlašovací e-maily.',
       eolian:
         'Eolian (eolian.app), platforma, která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
       mail: 'Resend, který nám doručuje zprávy z formulářů e-mailem.',

@@ -402,9 +402,12 @@ export async function handleCircle(d: CircleDeps, site: Site, request: Request):
 
   const file = /^\/_circle\/files\/([\w-]{1,60})$/.exec(path);
   if (file) {
+    // Only its own person: not the owner's look-around, whose cookie scripts of the site could use.
     const member = session.member;
-    const current = session.kind === 'owner' || session.viewer.kind === 'member';
-    const found = current && (await d.core.circle.readFile(site.id, member?.id ?? null, file[1]!));
+    const found =
+      member &&
+      session.viewer.kind === 'member' &&
+      (await d.core.circle.readFile(site.id, member.id, file[1]!));
     if (!found) return notFound();
     return new Response(found.bytes as BodyInit, {
       headers: privateHeaders({
