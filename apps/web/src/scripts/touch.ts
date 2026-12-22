@@ -526,8 +526,6 @@ function draw() {
   $('[data-touch-size-name]').textContent = picked.text ? 'Text size' : 'Width';
   sizeInput.min = picked.text ? '8' : '5';
   sizeInput.max = picked.text ? String(Math.max(96, Math.round((size * 1.6) / 8) * 8)) : '100';
-  // Chrome leaves the thumb in place when only the range changed, so the value moves too.
-  sizeInput.value = sizeInput.min;
   sizeInput.value = String(size);
   sizeValue.textContent = picked.text ? `${size}px` : `${size}%`;
   box

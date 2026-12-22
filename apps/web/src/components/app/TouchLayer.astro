@@ -396,6 +396,9 @@ const { part } = Astro.props;
   }
   .app .touch-size input {
     flex: 1;
+    /* The padding of text fields would keep the thumb away from the ends. */
+    padding: 0;
+    border: 0;
     min-width: 0;
   }
   .app .touch[data-dragging] .touch-box,
