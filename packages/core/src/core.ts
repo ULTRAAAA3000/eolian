@@ -6,6 +6,7 @@ import { createAdminOps } from './admin-ops';
 import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
+import { createAnalytics } from './analytics';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
@@ -29,6 +30,8 @@ import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
 import { createPages } from './pages';
+import { createMedia } from './media';
+import { safeFile } from './files';
 import { BETA_LIMITS, createPlans, siteLimitMessage, type AccountLimits } from './plans';
 import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
@@ -407,6 +410,11 @@ export function createCore(
         );
       }
     }
+    // Judge every file before anything is stored (files.ts).
+    const contents = new Map<string, Uint8Array>();
+    for (const op of ops) {
+      if ('content' in op) contents.set(op.path, safeFile(op.path, op.content));
+    }
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const now = rt.now();
@@ -419,9 +427,10 @@ export function createCore(
         prepared.push({ path: op.path, hash: null, size: 0 });
         continue;
       }
-      const hash = await sha256Hex(op.content);
-      await blobs.put(blobKey(siteId, hash), op.content);
-      prepared.push({ path: op.path, hash, size: op.content.byteLength });
+      const content = contents.get(op.path)!;
+      const hash = await sha256Hex(content);
+      await blobs.put(blobKey(siteId, hash), content);
+      prepared.push({ path: op.path, hash, size: content.byteLength });
     }
 
     // 2. Metadata in one transaction. A new draft counts its revisions from the current time, so a
@@ -1096,6 +1105,7 @@ export function createCore(
     ...passwords,
     ...createOAuth(db, rt),
     ...createForms(db, rt, plans),
+    ...createAnalytics(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,
@@ -1103,6 +1113,7 @@ export function createCore(
     requestPublish,
     approvePublish,
     ...createPages({ listFiles, readFile, writeDraft }),
+    ...createMedia({ listFiles, readFile, writeDraft }),
     admin: {
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),

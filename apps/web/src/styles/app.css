@@ -948,6 +948,73 @@ body:has(> .app) {
   }
 }
 
+/* Visitors panel */
+.app .visitors .stats {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.app .visitors .stats > div {
+  padding: 0.75rem;
+}
+.app .visitors dt,
+.app .visitors .delta {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.app .visitors .figure {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.app .visitors .chart {
+  margin-inline: 0;
+  padding: 0.875rem;
+}
+.app .visitors figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.app .visitors .readout,
+.app .visitors .axis {
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+.app .visitors .bars {
+  display: flex;
+  height: 7rem;
+  margin-top: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+}
+.app .visitors .bar {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: flex-end;
+  padding: 0;
+}
+.app .visitors .bar span {
+  width: 100%;
+  max-width: 24px;
+  margin-inline: auto;
+  border-radius: 4px 4px 0 0;
+  background: #0a7cc4;
+}
+:root[data-theme='dark'] .app .visitors .bar span {
+  background: #2f9fe6;
+}
+.app .visitors .bar:hover span,
+.app .visitors .bar:focus-visible span {
+  background: var(--color-link);
+}
+.app .visitors .axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.375rem;
+}
+
 /* Editing on the page. */
 @media (min-width: 1000px) {
   .app .editor .canvas-screen {
@@ -989,4 +1056,49 @@ body:has(> .app) {
 
 .app .btn.hidden {
   display: none;
+}
+
+/* Pictures. */
+.app .thumbs {
+  display: flex;
+  flex-basis: 100%;
+  gap: 0.5rem;
+  overflow-x: auto;
+}
+.app .thumbs img {
+  width: 4.5rem;
+  height: 3.5rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  object-fit: cover;
+}
+.app .gallery {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+}
+.app .gallery img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--color-paper-deep);
+}
+.app .dock a.dock-card {
+  text-decoration: none;
+}
+
+/* A short landscape screen (iPad): the cards beside the site keep to one line each. */
+@media (min-width: 1000px) and (max-height: 800px) {
+  .app .dock {
+    gap: 0.5rem;
+  }
+  .app .dock-card {
+    padding: 0.375rem 0.75rem;
+  }
+  .app .dock-sub {
+    display: none;
+  }
+  .app .dock-value {
+    -webkit-line-clamp: 1;
+  }
 }

@@ -1,12 +1,5 @@
-import { CoreError, type Core, type RegionEdit } from '@eolian/core';
-
-const IMAGE_TYPES: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-  'image/avif': 'avif',
-};
+import { CoreError, isImagePath, type Core, type RegionEdit } from '@eolian/core';
+import { imageFile } from './upload';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -35,6 +28,9 @@ function parseEdits(raw: string): RegionEdit[] {
     if (html !== undefined) edit.html = html;
     if (href !== undefined) edit.href = href;
     if (alt !== undefined) edit.alt = alt;
+    // A picture already in the site, chosen from the library.
+    const picked = str(e?.pick, 300);
+    if (picked !== undefined && isImagePath(picked)) edit.src = `/${picked}`;
     return edit;
   });
 }
@@ -58,14 +54,11 @@ export async function savePage(core: Core, siteId: string, form: FormData): Prom
     for (const [key, value] of form.entries()) {
       const id = /^picture-(\d+)$/.exec(key)?.[1];
       if (!id || !(value instanceof File) || value.size === 0) continue;
-      const ext = IMAGE_TYPES[value.type];
-      if (!ext) throw new CoreError('invalid', 'Pictures must be PNG, JPEG, WebP, GIF or AVIF.');
-      if (value.size > 5 * 1024 * 1024) throw new CoreError('limit', 'Pictures can be up to 5 MB.');
-      const name = `images/upload-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-      uploads.push({ path: name, content: new Uint8Array(await value.arrayBuffer()) });
+      const upload = await imageFile(value);
+      uploads.push(upload);
       let edit = edits.find((e) => e.id === Number(id));
       if (!edit) edits.push((edit = { id: Number(id) }));
-      edit.src = `/${name}`;
+      edit.src = `/${upload.path}`;
     }
     if (uploads.length) await core.writeDraft(siteId, uploads);
     await core.editPage(siteId, path, { edits });
