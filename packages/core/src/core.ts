@@ -8,6 +8,7 @@ import { writeTar } from './archive';
 import { createTransplants } from './transplant/store';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
+import { createFunnel } from './funnel';
 import type { RegionEdit } from './pages';
 import { createCanon } from './canon/store';
 import { fillFacts, hasBindings } from './canon/render';
@@ -930,6 +931,7 @@ export function createCore(
         )
         .bind(id, siteId),
     ]);
+    // D1 counts rows changed by triggers too (funnel, schema.ts), so "it happened" is not "exactly 1".
     if ((results[0]?.meta?.changes ?? 0) < 1) {
       throw new CoreError(
         'conflict',
@@ -1527,6 +1529,7 @@ export function createCore(
       ...createAdminStore(db, rt),
       ...createAdminDirectory(db, rt),
       ...createAdminOps(db, rt),
+      ...createFunnel(db, rt),
     },
     moderation: createModeration(db, rt),
     exportSite,

@@ -121,7 +121,8 @@ export function redirectForHost(
     const clean = publicDashPath(url.pathname);
     if (clean !== url.pathname) return { to: `${cfg.dash}${clean}${url.search}`, status: 308 };
     if (internalDashPath(url.pathname)) return null;
-    if (!isDashPath(url.pathname) && url.pathname !== '/robots.txt') {
+    // The visit counter is called by pages of both origins, each on its own.
+    if (!isDashPath(url.pathname) && !['/robots.txt', '/api/visit'].includes(url.pathname)) {
       return { to: `${cfg.main}${url.pathname}${url.search}`, status: 308 };
     }
   }

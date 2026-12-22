@@ -59,3 +59,10 @@ Setup steps for the owner are in `docs/SETUP.md` (section "Admin panel").
   request guard. Free of Astro so it is tested with plain `Request`s.
 - `apps/web/src/middleware.ts`: guards `/admin/*`, sets security headers.
 - `apps/web/src/pages/admin/*`: UI.
+
+## Funnel (/admin/funnel)
+
+Visit, sign-up page, account, site, publish, claim and a second-week edit. `packages/core/src/funnel.ts`
+reads it; visits come from `POST /api/visit` (cookieless, stored like site analytics under the ids
+`_eolian` and `_eolian_signup`), site steps from the `funnel_sites` table that database triggers fill,
+so a new way of making or publishing a site is counted without extra code.
