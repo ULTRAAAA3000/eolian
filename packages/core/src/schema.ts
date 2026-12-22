@@ -1,5 +1,7 @@
 import type { SqlDatabase } from './ports';
 
+const DAY_MS = 86_400_000;
+
 /**
  * Append-only list of migrations. Never edit an applied one: add a new entry.
  * Applied by `applyMigrations` (tracked in `schema_migrations`), so a fresh D1 database,
@@ -882,6 +884,70 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         PRIMARY KEY (site_id, hash)
       ) WITHOUT ROWID`,
       `CREATE INDEX blobs_created ON blobs (created_at, site_id, hash)`,
+    ],
+  },
+  {
+    // Signup and activation funnel (funnel.ts). 29-34 are left to branches open at the same time.
+    // One row per site ever made: it outlives the site (unclaimed sites are deleted after 48 hours)
+    // and holds no names, addresses or content. Triggers fill it, so no code path can be forgotten.
+    id: 35,
+    name: 'funnel',
+    statements: [
+      `CREATE TABLE funnel_sites (
+        site_id TEXT PRIMARY KEY,
+        account_id TEXT,
+        no_account INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        published_at INTEGER,
+        claimed_at INTEGER,
+        week2_at INTEGER
+      ) WITHOUT ROWID`,
+      `CREATE INDEX funnel_sites_created ON funnel_sites (created_at)`,
+      `CREATE INDEX funnel_sites_account ON funnel_sites (account_id)`,
+      // Sites that still exist. Those already deleted cannot be counted.
+      `INSERT INTO funnel_sites
+        SELECT s.id, s.account_id,
+          s.account_id IS NULL OR EXISTS (SELECT 1 FROM claim_codes c WHERE c.site_id = s.id AND c.used_at IS NOT NULL),
+          s.created_at,
+          (SELECT MIN(created_at) FROM commits WHERE site_id = s.id AND kind = 'publish'),
+          (SELECT MIN(used_at) FROM claim_codes WHERE site_id = s.id),
+          (SELECT MIN(created_at) FROM commits WHERE site_id = s.id AND author != 'system'
+             AND created_at >= s.created_at + ${7 * DAY_MS} AND created_at < s.created_at + ${14 * DAY_MS})
+        FROM sites s`,
+      `CREATE TRIGGER funnel_site_made AFTER INSERT ON sites BEGIN
+        INSERT OR IGNORE INTO funnel_sites (site_id, account_id, no_account, created_at)
+        VALUES (NEW.id, NEW.account_id, NEW.account_id IS NULL, NEW.created_at);
+      END`,
+      // A claim link used: the only way a site gets an owner after it was made.
+      `CREATE TRIGGER funnel_site_claimed AFTER UPDATE OF used_at ON claim_codes
+      WHEN NEW.used_at IS NOT NULL BEGIN
+        UPDATE funnel_sites SET claimed_at = COALESCE(claimed_at, NEW.used_at),
+          account_id = (SELECT account_id FROM sites WHERE id = NEW.site_id)
+        WHERE site_id = NEW.site_id;
+      END`,
+      `CREATE TRIGGER funnel_site_published AFTER INSERT ON commits
+      WHEN NEW.kind = 'publish' BEGIN
+        UPDATE funnel_sites SET published_at = NEW.created_at
+        WHERE site_id = NEW.site_id AND published_at IS NULL;
+      END`,
+      // "Came back in the second week": an edit of the site in days 8 to 14 of its life.
+      ...[
+        ['commit', 'INSERT ON commits', 'created_at', "NEW.author != 'system'"],
+        ['draft', 'INSERT ON drafts', 'updated_at', '1'],
+        ['draft_edit', 'UPDATE OF rev ON drafts', 'updated_at', '1'],
+        ['fact', 'INSERT ON canon_history', 'at', '1'],
+      ].map(
+        ([name, on, at, when]) => `CREATE TRIGGER funnel_week2_${name} AFTER ${on}
+      WHEN ${when} BEGIN
+        UPDATE funnel_sites SET week2_at = NEW.${at}
+        WHERE site_id = NEW.site_id AND week2_at IS NULL
+          AND NEW.${at} >= created_at + ${7 * DAY_MS} AND NEW.${at} < created_at + ${14 * DAY_MS};
+      END`,
+      ),
+      // Account erasure leaves only an anonymous count behind.
+      `CREATE TRIGGER funnel_account_erased AFTER DELETE ON accounts BEGIN
+        UPDATE funnel_sites SET account_id = NULL WHERE account_id = OLD.id;
+      END`,
     ],
   },
 ];

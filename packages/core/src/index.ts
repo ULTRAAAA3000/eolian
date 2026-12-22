@@ -228,3 +228,5 @@ export { paymentCode, isIban, type PayTo } from './quote/pay';
 export { PHOTO_LIMITS } from './quote/photo';
 export { bannedPhraseIn } from './canon/banned';
 export * from './circle';
+export { HOME_SITE_ID, SIGNUP_SITE_ID } from './funnel';
+export type { FunnelReport, SiteSteps } from './funnel';
