@@ -35,6 +35,17 @@ const { id, name } = Astro.props;
         <small>Same page addresses</small>
       </span>
     </Fragment>
+  ) : id === 'slot' ? (
+    <Fragment>
+      <span class="art-note">
+        Haircut with Jana
+        <small>Tuesday 10:30 · confirmed</small>
+      </span>
+      <span class="art-note">
+        Beard trim
+        <small>Tuesday 11:15 · confirmed</small>
+      </span>
+    </Fragment>
   ) : id === 'vane' ? (
     <Fragment>
       <span class="art-note">

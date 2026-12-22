@@ -20,6 +20,8 @@ export default defineConfig({
       AI: bindings.ai(),
       // Browser Run (free daily allowance, no setup): before/after screenshots of drafts.
       BROWSER: bindings.browser(),
+      // Cloudflare Email Sending, for Slot booking mail (docs/SETUP.md 4.10). Resend is the backup.
+      EMAIL: bindings.sendEmail(),
     },
   },
 });

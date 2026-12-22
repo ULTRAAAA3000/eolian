@@ -22,6 +22,8 @@ export default defineConfig({
     env: {
       CMS_DB: bindings.d1({ name: 'eolian-cms' }),
       CMS_FILES: bindings.r2({ name: 'eolian-cms-files' }),
+      // Booking reminders (docs/SETUP.md 4.10).
+      EMAIL: bindings.sendEmail(),
     },
     triggers: [
       triggers.scheduled({ schedule: '* * * * *' }),

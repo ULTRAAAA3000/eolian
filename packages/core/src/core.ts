@@ -8,6 +8,7 @@ import { writeTar } from './archive';
 import { createTransplants } from './transplant/store';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
+import { createBooking } from './booking/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
@@ -1236,6 +1237,7 @@ export function createCore(
     ...createOAuth(db, rt),
     ...createForms(db, rt, plans),
     ...createAnalytics(db, rt),
+    ...createBooking(db, rt),
     ...createDomains(db, rt),
     transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),

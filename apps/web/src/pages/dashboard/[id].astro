@@ -47,6 +47,7 @@ const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
 if (!site) return Astro.redirect('/dashboard?site=missing');
 
 const touch = await isInstalled(core, account.id, 'touch');
+const booking = await isInstalled(core, account.id, 'slot');
 const here = `/dashboard/${site.id}`;
 let newToken: string | null = null;
 let notice: string | null = null;
@@ -395,6 +396,12 @@ const fmt = (ms: number) =>
                 : submissions.length}
           </small>
         </a>
+        {booking && (
+          <a href={`/dashboard/extensions/slot/${site.id}`}>
+            <span>Bookings</span>
+            <small>Days ahead and hours</small>
+          </a>
+        )}
         <button type="button" data-sheet="visitors">
           <span>Visits</span>
           <small>{week === 0 ? 'None yet' : `${week.toLocaleString('en-GB')} this week`}</small>

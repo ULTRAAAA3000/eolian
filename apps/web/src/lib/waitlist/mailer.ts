@@ -13,7 +13,8 @@ export interface MailMessage extends RenderedEmail {
 export type SendResult =
   | { status: 'sent'; id?: string }
   | { status: 'skipped'; reason: 'no_api_key' }
-  | { status: 'failed'; reason: string };
+  /** `final`: the address or the message is at fault, so another provider must not retry it. */
+  | { status: 'failed'; reason: string; final?: boolean };
 
 export interface Mailer {
   send(message: MailMessage): Promise<SendResult>;

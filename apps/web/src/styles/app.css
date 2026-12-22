@@ -1886,9 +1886,94 @@ body:has(> .app) {
   }
 }
 
+/* Slot: install card art, day cards and the settings form. */
+.app .ext-art-slot {
+  background: #f1e9fb;
+}
+.app .slot-visit {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem 0;
+}
+.app .slot-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.app .slot-time small {
+  display: block;
+  color: var(--color-ink-soft);
+  font-weight: 400;
+}
+.app .slot-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+.app .slot-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.app .slot-person {
+  margin-top: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 14px;
+}
+.app .slot-person summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.app .slot-day {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+}
+.app .slot-rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.app .slot-rules input {
+  margin-top: 0.375rem;
+}
+@media (max-width: 30rem) {
+  .app .slot-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .app .slot-row input[name$='-name'] {
+    grid-column: 1 / -1;
+  }
+  .app .slot-visit {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+  .app .slot-actions {
+    grid-column: 2;
+    flex-direction: row;
+  }
+}
+
 /* The dashboard header stays on top of what scrolls under it. */
 .app > header {
   background: color-mix(in srgb, var(--color-card) 96%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+
+/* The extension's own mark sits across the edge between its picture and its words. */
+.app .catalog-card .ext-body > .ext-logo {
+  position: relative;
+  z-index: 1;
+  margin-top: -2.75rem;
+  margin-bottom: 0.25rem;
+  box-shadow: 0 10px 24px -12px rgb(15 23 41 / 0.45);
 }

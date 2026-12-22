@@ -590,6 +590,68 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX transplant_jobs_account ON transplant_jobs (account_id, created_at)`,
     ],
   },
+  {
+    // 23 is left to work that was open at the same time.
+    id: 25,
+    name: 'slot_booking',
+    statements: [
+      // enabled is the owner's switch: an agent can prepare the settings but not turn booking on.
+      `CREATE TABLE slot_sites (
+        site_id TEXT PRIMARY KEY,
+        config TEXT NOT NULL,
+        proposed TEXT,
+        enabled INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+      `CREATE TABLE slot_timeoff (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        staff_id TEXT NOT NULL,
+        start_at INTEGER NOT NULL,
+        end_at INTEGER NOT NULL,
+        note TEXT NOT NULL
+      )`,
+      `CREATE INDEX slot_timeoff_site ON slot_timeoff (site_id, end_at)`,
+      `CREATE TABLE slot_bookings (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        staff_id TEXT NOT NULL,
+        staff_name TEXT NOT NULL,
+        service_id TEXT NOT NULL,
+        service_name TEXT NOT NULL,
+        start_at INTEGER NOT NULL,
+        end_at INTEGER NOT NULL,
+        busy_end INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','confirmed','cancelled')),
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        note TEXT NOT NULL,
+        token_hash TEXT NOT NULL,
+        remind_token_hash TEXT,
+        hold_until INTEGER NOT NULL,
+        reminded_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX slot_bookings_time ON slot_bookings (site_id, start_at)`,
+      `CREATE INDEX slot_bookings_email ON slot_bookings (site_id, email)`,
+      `CREATE INDEX slot_bookings_end ON slot_bookings (end_at)`,
+      `CREATE INDEX slot_bookings_holds ON slot_bookings (hold_until) WHERE status = 'pending'`,
+      `CREATE INDEX slot_bookings_token ON slot_bookings (token_hash)`,
+      `CREATE INDEX slot_bookings_remind_token ON slot_bookings (remind_token_hash)`,
+      `CREATE INDEX slot_bookings_due ON slot_bookings (start_at) WHERE status = 'confirmed' AND reminded_at IS NULL`,
+      `CREATE TABLE slot_counters (
+        key TEXT NOT NULL,
+        window_start INTEGER NOT NULL,
+        n INTEGER NOT NULL,
+        PRIMARY KEY (key, window_start)
+      ) WITHOUT ROWID`,
+      // The cleanup runs every minute: without these it would read both tables whole.
+      `CREATE INDEX slot_counters_window ON slot_counters (window_start)`,
+      `CREATE INDEX slot_timeoff_end ON slot_timeoff (end_at)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

@@ -31,6 +31,23 @@ export default [
     },
   },
   {
+    // Runs on visitors' pages as written: no build step.
+    files: ['apps/web/public/slot/widget.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        location: 'readonly',
+        fetch: 'readonly',
+        URL: 'readonly',
+        Blob: 'readonly',
+        MutationObserver: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error',
     },
