@@ -36,6 +36,14 @@ ADMIN_PASSWORD_HASH=
 ADMIN_SESSION_SECRET=
 ADMIN_TOTP_SECRET=
 
+# ---- Eolian Touch "ask for this" (optional; Workers AI needs no key) ----
+# Secret. console.groq.com, API Keys. Second free model.
+GROQ_API_KEY=
+# Secret. Claude Console. Paid fallback (Claude Haiku).
+ANTHROPIC_API_KEY=
+# Variable. Another Workers AI model, for comparison.
+# TOUCH_WORKERS_MODEL=
+
 # ---- Optional: 4.x ----
 # SITE_URL=https://eolian.app
 # GSC_SERVICE_ACCOUNT_JSON=

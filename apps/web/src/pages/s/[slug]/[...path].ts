@@ -1,3 +1,4 @@
+import { isPreviewLabel } from '@eolian/core';
 import type { APIRoute } from 'astro';
 import { getCms } from '../../../lib/cms/runtime';
 
@@ -24,8 +25,16 @@ export const GET: APIRoute = async ({ params, request }) => {
     const rest = params.path ? `/${params.path}` : '/';
     return Response.redirect(`https://${params.slug}.${cms.sitesDomain}${rest}${url.search}`, 308);
   }
-  const site = await cms.core.getSiteBySlug(params.slug ?? '');
-  if (!site || site.status === 'suspended' || !site.liveCommitId) {
+  // preview--<token> shows the open draft of a site instead of its published version.
+  const label = params.slug ?? '';
+  const preview = isPreviewLabel(label);
+  const previewId = preview ? await cms.core.siteIdForPreview(label) : null;
+  const site = preview
+    ? previewId
+      ? await cms.core.getSite(previewId)
+      : null
+    : await cms.core.getSiteBySlug(label);
+  if (!site || site.status === 'suspended' || (!preview && !site.liveCommitId)) {
     return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   }
   if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
@@ -35,9 +44,11 @@ export const GET: APIRoute = async ({ params, request }) => {
     });
   }
   const res = await cms.core.serve(site.id, `/${params.path ?? ''}`, {
+    ref: preview ? 'draft' : 'live',
     ifNoneMatch: request.headers.get('if-none-match'),
     accept: request.headers.get('accept'),
-    baseUrl: `${url.origin}/s/${site.slug}/`,
+    // The files made for AI describe the published site, not a draft.
+    baseUrl: preview ? undefined : `${url.origin}/s/${site.slug}/`,
     reportUrl: site.accountId === null ? `${cms.origin}/report?site=${site.slug}` : undefined,
   });
   return new Response(res.body as BodyInit | null, {

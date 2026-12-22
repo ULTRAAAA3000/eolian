@@ -206,6 +206,7 @@ export async function deleteSiteData(
   await deps.db.batch([
     deps.db.prepare(`DELETE FROM draft_files WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM publish_requests WHERE site_id = ?1`).bind(id),
     deps.db
       .prepare(
         `DELETE FROM commit_files WHERE commit_id IN (SELECT id FROM commits WHERE site_id = ?1)`,
@@ -271,6 +272,8 @@ export async function deleteAccountData(
       )
       .bind(accountId),
     deps.db.prepare(`DELETE FROM password_credentials WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM usage_monthly WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM pro_interest WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
   ]);
   return { sites: sites.length, domains };

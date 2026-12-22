@@ -1,58 +1,123 @@
 ---
+import Sheet from './Sheet.astro';
+
 /**
  * "Say what you want changed". Eolian has no model of its own: the sentence opens in Claude, which
  * makes the change through the Eolian connector, or is copied for any other agent.
+ *
+ * Only the signed-in connector (/mcp/account) can edit a site from this dashboard. The open one
+ * (/mcp) asks for a site token, so before handing over we say so to anyone whose account has no
+ * agent signed in yet.
  */
 interface Props {
-  /** What the request is about, for example `my site "Cafe" (https://...)`. */
+  /** What the request is about, for example `my site "Cafe" (id site_1, https://...)`. */
   about: string;
+  /** Address of the signed-in connector. */
+  connector: string;
+  /** Names of the agents signed in to this account that may edit this site. */
+  agents: string[];
   placeholder?: string;
-  /** A request already typed in, ready to send. */
-  value?: string;
 }
-const { about, placeholder = 'Change the opening hours to 9–18', value } = Astro.props;
-const id = `ask-text${value ? '-filled' : ''}`;
+const { about, connector, agents, placeholder = 'Change the opening hours to 9–18' } = Astro.props;
+const claude = agents.some((a) => /claude/i.test(a));
 ---
 
-<form class="ask" data-ask={about}>
-  <label class="sr-only" for={id}>
+<form
+  class="ask"
+  data-ask={about}
+  data-connector={connector}
+  data-claude={claude ? '' : undefined}
+  data-agent={agents.length ? '' : undefined}
+>
+  <label class="sr-only" for="ask-text">
     Ask your agent
   </label>
-  <input id={id} name="ask" autocomplete="off" value={value} placeholder={`Ask: ${placeholder}`} />
+  <input id="ask-text" name="ask" autocomplete="off" placeholder={`Ask: ${placeholder}`} />
   <button type="submit" class="btn btn-blue">
     Ask Claude
   </button>
   <button type="button" class="btn" data-ask-copy>
     Copy
   </button>
+  {!claude && (
+    <p class="basis-full px-1 text-xs text-ink-soft">
+      Claude is not signed in to your Eolian account yet, so it cannot edit this site.{' '}
+      <button type="button" class="linkbtn" data-sheet="connect-claude">
+        Connect it first
+      </button>
+    </p>
+  )}
 </form>
 
+<Sheet id="connect-claude" title="Connect Claude to your account">
+  <p>
+    To change this site, Claude has to be signed in to your account. A connector added without
+    signing in (an address ending in <code class="hash">/mcp</code>) can only work on sites it
+    creates itself.
+  </p>
+  <ol class="list-decimal space-y-2 pl-5">
+    <li>Copy the address below.</li>
+    <li>
+      In Claude, open{' '}
+      <a
+        class="linkbtn"
+        href="https://claude.ai/settings/connectors"
+        target="_blank"
+        rel="noopener"
+      >
+        connector settings
+      </a>
+      . Remove the old Eolian connector if there is one.
+    </li>
+    <li>Add a custom connector with this address and sign in with this account.</li>
+    <li>Come back and reload this page. Then ask.</li>
+  </ol>
+  <code class="hash block break-all p-3">{connector}</code>
+  <div class="flex flex-wrap gap-2">
+    <button type="button" class="btn btn-blue" data-copy={connector}>
+      Copy address
+    </button>
+    <button type="button" class="btn" data-reload>
+      I have connected it
+    </button>
+    <button type="button" class="btn hidden" data-ask-anyway>
+      Open Claude anyway
+    </button>
+  </div>
+</Sheet>
+
 <script>
-  const text = (form: HTMLFormElement) => {
-    const wish = (form.elements.namedItem('ask') as HTMLInputElement).value.trim();
-    return `Using Eolian, on ${form.dataset.ask}: ${wish}`;
-  };
-  const filled = (form: HTMLFormElement) => {
+  import { handoffPrompt } from '../../lib/cms/handoff';
+
+  const form = document.querySelector<HTMLFormElement>('[data-ask]');
+  if (form) {
     const input = form.elements.namedItem('ask') as HTMLInputElement;
-    if (input.value.trim()) return true;
-    input.focus();
-    return false;
-  };
-  for (const form of document.querySelectorAll<HTMLFormElement>('[data-ask]')) {
+    const sheet = document.getElementById('connect-claude') as HTMLDialogElement;
+    const anyway = sheet.querySelector<HTMLButtonElement>('[data-ask-anyway]')!;
+    const copy = form.querySelector<HTMLButtonElement>('[data-ask-copy]')!;
+    const text = () =>
+      handoffPrompt(form.dataset.ask!, input.value.trim(), form.dataset.connector!);
+    const filled = () => {
+      if (input.value.trim()) return true;
+      input.focus();
+      return false;
+    };
+    const openClaude = () => {
+      window.open(`https://claude.ai/new?q=${encodeURIComponent(text())}`, '_blank', 'noopener');
+    };
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (filled(form)) {
-        window.open(
-          `https://claude.ai/new?q=${encodeURIComponent(text(form))}`,
-          '_blank',
-          'noopener',
-        );
-      }
+      if (!filled()) return;
+      if (form.dataset.claude !== undefined) return openClaude();
+      anyway.classList.remove('hidden');
+      sheet.showModal();
     });
-    const copy = form.querySelector<HTMLButtonElement>('[data-ask-copy]')!;
+    anyway.addEventListener('click', openClaude);
+    sheet.querySelector('[data-reload]')!.addEventListener('click', () => location.reload());
     copy.addEventListener('click', async () => {
-      if (!filled(form)) return;
-      await navigator.clipboard.writeText(text(form)).catch(() => {});
+      if (!filled()) return;
+      if (form.dataset.agent === undefined) sheet.showModal();
+      await navigator.clipboard.writeText(text()).catch(() => {});
       copy.textContent = 'Copied';
       setTimeout(() => (copy.textContent = 'Copy'), 1500);
     });

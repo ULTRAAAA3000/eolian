@@ -4,16 +4,13 @@
  * to lead to a change ("ask your agent"), not to be a reporting tool.
  */
 import type { AnalyticsReport } from '@eolian/core';
-import Ask from './Ask.astro';
 
 interface Props {
   report: AnalyticsReport;
   /** Address of the dashboard page of the site, for the period switch. */
   here: string;
-  /** Passed to the "ask your agent" box. */
-  about: string;
 }
-const { report: r, here, about } = Astro.props;
+const { report: r, here } = Astro.props;
 
 const n = (v: number) => v.toLocaleString('en-GB');
 const plural = (v: number, one: string, many = `${one}s`) => `${n(v)} ${v === 1 ? one : many}`;
@@ -126,16 +123,28 @@ const empty = r.views + r.leads + r.aiReaders.length === 0;
     </>
   )}
 
-  <div class="mt-4">
-    <Ask
-      about={about}
-      placeholder="What should I improve?"
-      value="suggest 3 changes from my visitor report"
-    />
-  </div>
+  <button
+    type="button"
+    class="btn btn-blue mt-4"
+    data-suggest="suggest 3 changes from my visitor report"
+  >
+    Ask for suggestions
+  </button>
 </section>
 
 <script>
+  // Put the request into the page's "ask your agent" box, which knows how to hand it over.
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-suggest]')) {
+    button.addEventListener('click', () => {
+      const input = document.querySelector<HTMLInputElement>('[data-ask] input[name="ask"]');
+      if (!input) return;
+      button.closest('dialog')?.close();
+      input.value = button.dataset.suggest!;
+      input.focus();
+      input.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
   // Tap, hover or tab to a bar to read that day.
   const show = (e: Event) => {
     const bar = (e.target as HTMLElement).closest<HTMLElement>('.bar');

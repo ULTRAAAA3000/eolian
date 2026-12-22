@@ -13,6 +13,8 @@ describe('account erasure', () => {
     const b = await core.upsertAccount({ googleSub: 'g-b', email: 'b@x.com', name: 'B' });
     const mine = await core.createSite({ name: 'Mine', accountId: a.id });
     const theirs = await core.createSite({ name: 'Theirs', accountId: b.id });
+    await core.setPublishMode(mine.id, 'auto');
+    await core.setPublishMode(theirs.id, 'auto');
     for (const s of [mine, theirs]) {
       await core.writeDraft(s.id, [{ path: 'index.html', content: enc(PAGE(s.name)) }]);
       await core.publish(s.id, { message: 'v1' });

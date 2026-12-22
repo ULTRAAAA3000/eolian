@@ -1,7 +1,7 @@
 import type { Account, Core } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import type { Mailer } from '../waitlist/mailer';
-import { claimCodeFrom, safeNext } from './next';
+import { claimCodeFrom, claimError, safeNext } from './next';
 import { buildAuthUrl, exchangeCode, parseIdToken, pkceChallenge, randomUrlSafe } from './google';
 
 /**
@@ -141,8 +141,8 @@ export async function finishSignIn(request: Request, d: AuthDeps): Promise<Respo
     try {
       const site = await d.core.claimSite(claim, account.id);
       return redirect(`/dashboard/${site.id}?claimed=1`, cookies);
-    } catch {
-      return redirect('/dashboard?claim=failed', cookies);
+    } catch (e) {
+      return redirect(`/dashboard?claim=${claimError(e)}`, cookies);
     }
   }
   return redirect(safeNext(saved.next) ?? '/dashboard', cookies);
@@ -174,8 +174,8 @@ export async function claimForSignedIn(
   try {
     const site = await d.core.claimSite(code, account.id);
     return redirect(`/dashboard/${site.id}?claimed=1`);
-  } catch {
+  } catch (e) {
     const mine = await d.core.claimedSiteOf(code, account.id);
-    return redirect(mine ? `/dashboard/${mine.id}` : '/dashboard?claim=failed');
+    return redirect(mine ? `/dashboard/${mine.id}` : `/dashboard?claim=${claimError(e)}`);
   }
 }

@@ -385,8 +385,50 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // 13-15 belong to work that lands around the same time (approval, import, moderation).
+    // Ids are what applyMigrations tracks. 15 belongs to a branch that was open at the same time.
+    id: 14,
+    name: 'publish_approval',
+    statements: [
+      // 'ask' (default): on a claimed site an agent cannot change live without the owner's OK.
+      `ALTER TABLE sites ADD COLUMN publish_mode TEXT NOT NULL DEFAULT 'ask' CHECK (publish_mode IN ('ask','auto'))`,
+      // Capability behind the temporary preview address. It lives and dies with the draft.
+      `ALTER TABLE drafts ADD COLUMN preview_token TEXT`,
+      `CREATE UNIQUE INDEX drafts_preview ON drafts (preview_token)`,
+      // The latest request of an agent to publish, one per site, with the owner's answer.
+      `CREATE TABLE publish_requests (
+        site_id TEXT PRIMARY KEY REFERENCES sites (id),
+        message TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','rejected','published')),
+        note TEXT NOT NULL DEFAULT '',
+        commit_seq INTEGER,
+        created_at INTEGER NOT NULL,
+        decided_at INTEGER,
+        notified_at INTEGER
+      )`,
+    ],
+  },
+  {
     id: 16,
+    name: 'beta_usage',
+    statements: [
+      `CREATE TABLE usage_monthly (
+        account_id TEXT NOT NULL,
+        month TEXT NOT NULL,
+        forms INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_id, month)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE pro_interest (
+        account_id TEXT PRIMARY KEY,
+        wishes TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+    ],
+  },
+  {
+    // 15 and 17-19 are taken by branches that land around the same time.
+    id: 20,
     name: 'analytics',
     statements: [
       // Cookieless visitor statistics (analytics.ts). kind: 'view' | 'ai' | 'lead'.

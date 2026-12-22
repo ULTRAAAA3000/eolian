@@ -133,7 +133,7 @@ describe('forms', () => {
   });
 
   it('stores submissions, pages them newest first, prunes to 500, and resolves the owner email', async () => {
-    const { core } = await setup();
+    const { core } = await setup({ formMessagesPerMonth: 1000 });
     const me = await core.upsertAccount({ googleSub: 'g', email: 'Owner@X.io' });
     const mine = await core.createSite({ name: 'Mine', accountId: me.id });
     const anon = await core.createSite({ name: 'Anon' });
