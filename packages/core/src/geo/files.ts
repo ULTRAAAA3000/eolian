@@ -1,3 +1,4 @@
+import { languageName, variantsOf, type Languages } from '../i18n';
 import { isTemplatePath } from '../pages-config';
 import type { SiteInfo } from './info';
 
@@ -81,10 +82,23 @@ export interface PageSummary {
   noindex: boolean;
 }
 
-export function sitemapXml(paths: string[], baseUrl: string): string {
-  const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const urls = paths.map((p) => `  <url><loc>${xml(pageUrl(p, baseUrl))}</loc></url>`);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+export function sitemapXml(paths: string[], baseUrl: string, languages?: Languages): string {
+  const xml = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const all = new Set(paths);
+  let multilingual = false;
+  const urls = paths.map((p) => {
+    const variants = languages?.others.length ? variantsOf(p, all, languages) : [];
+    if (variants.length < 2) return `  <url><loc>${xml(pageUrl(p, baseUrl))}</loc></url>`;
+    multilingual = true;
+    const links = variants.map(
+      (v) =>
+        `<xhtml:link rel="alternate" hreflang="${v.lang}" href="${xml(pageUrl(v.path, baseUrl))}"/>`,
+    );
+    return `  <url><loc>${xml(pageUrl(p, baseUrl))}</loc>${links.join('')}</url>`;
+  });
+  const xhtml = multilingual ? ' xmlns:xhtml="http://www.w3.org/1999/xhtml"' : '';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${xhtml}>\n${urls.join('\n')}\n</urlset>\n`;
 }
 
 /** https://llmstxt.org: H1 name, quoted summary, then lists of links. */
@@ -103,11 +117,19 @@ export function llmsTxt(
     .filter((k) => typeof business[k] === 'string' && business[k])
     .map((k) => `- ${k}: ${String(business[k]).replace(/\s+/g, ' ').slice(0, 300)}`);
   if (facts.length) out.push(...facts, '');
-  out.push('## Pages', '');
-  for (const p of pages) {
-    out.push(
-      `- [${label(p.title) || p.path}](${markdownUrl(p.path, baseUrl)})${p.description ? `: ${p.description}` : ''}`,
-    );
+  const { main, others } = info.languages;
+  for (const lang of [main, ...others]) {
+    const of = pages.filter((p) => {
+      const folder = p.path.slice(0, p.path.indexOf('/'));
+      return (others.includes(folder) ? folder : main) === lang;
+    });
+    if (lang !== main && !of.length) continue;
+    out.push(lang === main ? '## Pages' : `\n## Pages in ${languageName(lang, 'en')}`, '');
+    for (const p of of) {
+      out.push(
+        `- [${label(p.title) || p.path}](${markdownUrl(p.path, baseUrl)})${p.description ? `: ${p.description}` : ''}`,
+      );
+    }
   }
   if (collections.length) {
     out.push('', '## Data', '');

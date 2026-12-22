@@ -5,6 +5,7 @@ import Sheet from '../../components/app/Sheet.astro';
 import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import PublishMode from '../../components/app/PublishMode.astro';
+import Languages from '../../components/app/Languages.astro';
 import {
   challengeRecord,
   CoreError,
@@ -187,6 +188,11 @@ if (cms.saas) {
   }
 }
 const domains = await core.listDomains(site.id);
+const translations = await core.translations(site.id);
+const untranslated = translations.languages.reduce(
+  (n, l) => n + l.missing.length + l.outdated.length,
+  0,
+);
 /** Agents signed in to the account that may edit this site. */
 const agents = (await core.listGrants(account.id))
   .filter((g) => !g.siteId || g.siteId === site.id)
@@ -321,6 +327,21 @@ const fmt = (ms: number) =>
           </span>
           <span class="dock-sub">
             {submissions[0] ? `Latest ${fmt(submissions[0].createdAt)}` : 'From contact forms'}
+          </span>
+        </button>
+        <button type="button" class="dock-card" data-sheet="languages">
+          <span class="dock-title">Languages</span>
+          <span class="dock-value">
+            {translations.languages.length === 0
+              ? 'One language'
+              : `${translations.languages.length + 1} languages`}
+          </span>
+          <span class="dock-sub">
+            {translations.languages.length === 0
+              ? 'Add another'
+              : untranslated > 0
+                ? `${untranslated} pages to update`
+                : 'All translated'}
           </span>
         </button>
         <button type="button" class="dock-card" data-sheet="domain">
@@ -462,6 +483,8 @@ const fmt = (ms: number) =>
       )}
     </section>
   </Sheet>
+
+  <Languages status={translations} live={site.liveCommitId ? live : ''} />
 
   <Sheet id="domain" title="Your own domain" open={panel === 'domain'}>
     {panel === 'domain' && problem && (

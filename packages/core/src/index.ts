@@ -79,6 +79,8 @@ export { setupBlog, BLOG_SCHEMA } from './blog';
 export { DELAY_CHOICES, DEFAULT_DELAY, MAX_AT_ONCE } from './social';
 export type { AnnounceSettings, AnnounceStatus, Announcement, NewPost } from './social';
 export { summaryOf } from './dynamic';
+export { languageName, languagesOf } from './i18n';
+export type { LanguageStatus, TranslationStatus } from './i18n';
 export { readTar, writeTar } from './archive';
 export type { ReadResult, TarLimits } from './archive';
 export {

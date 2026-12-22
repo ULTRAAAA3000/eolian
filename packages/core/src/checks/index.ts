@@ -11,6 +11,7 @@ import { isTemplatePath } from '../pages-config';
 import { parseTemplate, TemplateError } from '../template';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
+import { translationFindings } from './i18n';
 
 /** Publish checks (TZ section 8.2). Deterministic, no network, no AI. */
 
@@ -390,6 +391,7 @@ export async function runChecks(
 
   // C-014..C-016 EU basics (warnings)
   out.push(...complianceFindings(pages, paths, compliance.cookieBanner ?? false));
+  out.push(...(await translationFindings(files, resolveRef)));
 
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
   const { blockers } = await analyzeAbuse(files, abuse);
