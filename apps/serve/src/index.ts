@@ -22,7 +22,13 @@ import { sendEndedMail } from '../../web/src/lib/canon/ended';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
 // The closed part of a site: sign-in by email link, the member's page, private files.
-import { cookieToken, gate, handleCircle, viewerOf, type CircleDeps } from '../../web/src/lib/circle/site';
+import {
+  cookieToken,
+  gate,
+  handleCircle,
+  viewerOf,
+  type CircleDeps,
+} from '../../web/src/lib/circle/site';
 import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 
 export interface Env extends SlotMailEnv {

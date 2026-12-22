@@ -46,9 +46,7 @@ export const EMPTY_CIRCLE: CircleConfig = { groups: [], areas: [], requests: fal
 
 /** Whoever is asking. `member` carries the groups of an access that is still valid. */
 export type Viewer =
-  | { kind: 'public' }
-  | { kind: 'owner' }
-  | { kind: 'member'; groups: ReadonlySet<string> };
+  { kind: 'public' } | { kind: 'owner' } | { kind: 'member'; groups: ReadonlySet<string> };
 
 export const PUBLIC_VIEWER: Viewer = { kind: 'public' };
 export const OWNER_VIEWER: Viewer = { kind: 'owner' };
@@ -83,14 +81,17 @@ export function areaPath(input: unknown): string {
       'invalid',
       `"${String(input)}" cannot be closed. The home page stays open; put closed pages in a folder such as "members".`,
     );
-  if (validatePath(p)) throw new CoreError('invalid', `"${p}" is not a page or folder of the site.`);
+  if (validatePath(p))
+    throw new CoreError('invalid', `"${p}" is not a page or folder of the site.`);
   return p.normalize('NFC');
 }
 
 export function areaMatches(area: string, file: string): boolean {
   const a = fold(area);
   const f = fold(file);
-  return f === a || f === `${a}.html` || f === `${a}.htm` || f === `${a}.md` || f.startsWith(`${a}/`);
+  return (
+    f === a || f === `${a}.html` || f === `${a}.htm` || f === `${a}.md` || f.startsWith(`${a}/`)
+  );
 }
 
 /** The area that rules a file, or null when the file is public. */
@@ -117,8 +118,11 @@ function newId(): string {
 }
 
 const oneLine = (v: unknown, max: number) =>
-  // eslint-disable-next-line no-control-regex
-  (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim().slice(0, max);
+  (typeof v === 'string' ? v : '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\s]+/g, ' ')
+    .trim()
+    .slice(0, max);
 
 /**
  * Settings from the owner's form or an agent. Groups are told by name; ids are kept for names

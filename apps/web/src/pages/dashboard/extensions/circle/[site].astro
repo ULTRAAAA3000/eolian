@@ -103,7 +103,8 @@ if (Astro.request.method === 'POST') {
       waitUntil(r.started);
       return Astro.redirect(`${here}?done=announced&n=${r.of}`, 303);
     }
-    if (action === 'look') return Astro.redirect(await ownerLook(deps, site, field('to') || '/'), 303);
+    if (action === 'look')
+      return Astro.redirect(await ownerLook(deps, site, field('to') || '/'), 303);
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;
     problem = e.message;
@@ -161,247 +162,242 @@ const now = Date.now();
 >
   <span slot="hero" class:list={['chip', config.areas.length && 'ok']}>
     <span class="dot" aria-hidden="true"></span>
-    {
-      config.areas.length
-        ? `${config.areas.length} closed · ${members.length} ${members.length === 1 ? 'person' : 'people'}`
-        : 'Nothing closed yet'
-    }
+    {config.areas.length
+      ? `${config.areas.length} closed · ${members.length} ${members.length === 1 ? 'person' : 'people'}`
+      : 'Nothing closed yet'}
   </span>
   <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap gap-4">
-        <a href="/dashboard/extensions/circle" class="linkbtn">← All sites</a>
-        <a href={`/dashboard/${site.id}`} class="linkbtn">Open the site</a>
+        <a href="/dashboard/extensions/circle" class="linkbtn">
+          ← All sites
+        </a>
+        <a href={`/dashboard/${site.id}`} class="linkbtn">
+          Open the site
+        </a>
       </div>
-      {
-        config.areas.length > 0 && (
-          <form method="post" target="_blank">
-            <input type="hidden" name="to" value={`/${config.areas[0]!.path}`} />
-            <button type="submit" name="action" value="look" class="btn">
-              See closed pages <span class="arrow">→</span>
-            </button>
-          </form>
-        )
-      }
+      {config.areas.length > 0 && (
+        <form method="post" target="_blank">
+          <input type="hidden" name="to" value={`/${config.areas[0]!.path}`} />
+          <button type="submit" name="action" value="look" class="btn">
+            See closed pages <span class="arrow">→</span>
+          </button>
+        </form>
+      )}
     </div>
     {notice && <Note tone="ok">{notice}</Note>}
     {problem && <Note tone="warn">{problem}</Note>}
-    {
-      !deps.mail && (
-        <Note tone="warn">Email is not set up on this server, so members cannot sign in yet.</Note>
-      )
-    }
+    {!deps.mail && (
+      <Note tone="warn">Email is not set up on this server, so members cannot sign in yet.</Note>
+    )}
     {!site.liveCommitId && <Note tone="info">Publish the site, then members can sign in.</Note>}
 
-    {
-      state?.proposed && (
-        <section class="card p-5 md:p-6">
-          <h2 class="display">Your agent asks to open something</h2>
-          <p class="mt-2 text-sm text-ink-soft">
-            What only closes more already applies. This is what it wants in the end:
-          </p>
-          <pre class="mt-3 whitespace-pre-wrap font-sans text-sm">{describeCircle(state.proposed)}</pre>
-          <form method="post" class="mt-4 flex flex-wrap gap-3">
-            <input type="hidden" name="seen" value={state.updatedAt} />
-            <button type="submit" name="action" value="accept" class="btn btn-solid">
-              Apply
-            </button>
-            <button type="submit" name="action" value="discard" class="btn">
-              Keep as it is
+    {state?.proposed && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Your agent asks to open something</h2>
+        <p class="mt-2 text-sm text-ink-soft">
+          What only closes more already applies. This is what it wants in the end:
+        </p>
+        <pre class="mt-3 whitespace-pre-wrap font-sans text-sm">{describeCircle(state.proposed)}</pre>
+        <form method="post" class="mt-4 flex flex-wrap gap-3">
+          <input type="hidden" name="seen" value={state.updatedAt} />
+          <button type="submit" name="action" value="accept" class="btn btn-solid">
+            Apply
+          </button>
+          <button type="submit" name="action" value="discard" class="btn">
+            Keep as it is
+          </button>
+        </form>
+      </section>
+    )}
+
+    {requests.length > 0 && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Asking for access</h2>
+        <ul class="divide-y divide-rule">
+          {requests.map((r) => (
+            <li class="circle-person">
+              <div class="circle-who">
+                <strong>{r.name || r.email}</strong>
+                <span class="text-sm text-ink-soft">{r.email}</span>
+              </div>
+              {r.note && <p class="mt-1 text-sm">“{r.note}”</p>}
+              <form method="post" class="mt-2 flex flex-wrap items-center gap-3">
+                <input type="hidden" name="action" value="answer" />
+                <input type="hidden" name="email" value={r.email} />
+                <span class="circle-pick">
+                  {config.groups.map((g) => (
+                    <label>
+                      <input type="checkbox" name="group" value={g.id} /> {g.name}
+                    </label>
+                  ))}
+                </span>
+                <button type="submit" name="answer" value="yes" class="btn btn-solid">
+                  Let in
+                </button>
+                <button type="submit" name="answer" value="no" class="btn">
+                  No
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {state && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">People</h2>
+        <details class="circle-person" open={members.length === 0}>
+          <summary>Add a person</summary>
+          <form method="post" class="mt-2 space-y-3">
+            <input type="hidden" name="action" value="add" />
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label>
+                <span class="field-label">Email</span>
+                <input type="email" name="email" required maxlength="254" class="mt-1.5" />
+              </label>
+              <label>
+                <span class="field-label">Name (optional)</span>
+                <input name="name" maxlength="80" class="mt-1.5" />
+              </label>
+            </div>
+            {config.groups.length > 0 && (
+              <fieldset>
+                <legend class="field-label">Groups</legend>
+                <div class="circle-pick">
+                  {config.groups.map((g) => (
+                    <label>
+                      <input type="checkbox" name="group" value={g.id} /> {g.name}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <label class="block max-w-[14rem]">
+              <span class="field-label">Access until (empty: no end)</span>
+              <input type="date" name="until" class="mt-1.5" />
+            </label>
+            <label class="circle-check">
+              <input type="checkbox" name="invite" checked /> Send them an invitation
+            </label>
+            <button type="submit" class="btn btn-solid">
+              Add <span class="arrow">→</span>
             </button>
           </form>
-        </section>
-      )
-    }
-
-    {
-      requests.length > 0 && (
-        <section class="card p-5 md:p-6">
-          <h2 class="display">Asking for access</h2>
+        </details>
+        {members.length === 0 ? (
+          <p class="mt-3 text-sm text-ink-soft">
+            Nobody yet. Members sign in at{' '}
+            <a href={`${siteUrl}_circle/signin`} class="underline underline-offset-4">
+              {siteUrl}_circle/signin
+            </a>
+            .
+          </p>
+        ) : (
           <ul class="divide-y divide-rule">
-            {requests.map((r) => (
+            {members.map((m) => (
               <li class="circle-person">
                 <div class="circle-who">
-                  <strong>{r.name || r.email}</strong>
-                  <span class="text-sm text-ink-soft">{r.email}</span>
+                  <strong>{m.name || m.email}</strong>
+                  {m.name && <span class="text-sm text-ink-soft">{m.email}</span>}
+                  <span class="text-sm text-ink-soft">{seen(m.lastSeenAt)}</span>
+                  {m.until !== null && (
+                    <span class:list={['chip', m.until <= now && 'text-bad']}>
+                      {m.until <= now ? 'Ended' : `Until ${dateInput(m.until)}`}
+                    </span>
+                  )}
                 </div>
-                {r.note && <p class="mt-1 text-sm">“{r.note}”</p>}
-                <form method="post" class="mt-2 flex flex-wrap items-center gap-3">
-                  <input type="hidden" name="action" value="answer" />
-                  <input type="hidden" name="email" value={r.email} />
-                  <span class="circle-pick">
+                {config.groups.length > 0 && (
+                  <form method="post" class="circle-groups">
+                    <input type="hidden" name="action" value="toggle" />
+                    <input type="hidden" name="id" value={m.id} />
                     {config.groups.map((g) => (
-                      <label>
-                        <input type="checkbox" name="group" value={g.id} /> {g.name}
-                      </label>
+                      <button
+                        type="submit"
+                        name="toggle"
+                        value={g.id}
+                        class="circle-toggle"
+                        aria-pressed={m.groups.includes(g.id) ? 'true' : 'false'}
+                      >
+                        {g.name}
+                      </button>
                     ))}
-                  </span>
-                  <button type="submit" name="answer" value="yes" class="btn btn-solid">
-                    Let in
-                  </button>
-                  <button type="submit" name="answer" value="no" class="btn">
-                    No
-                  </button>
-                </form>
+                  </form>
+                )}
+                <details>
+                  <summary>
+                    Name, end date, files
+                    {files.some((f) => f.memberId === m.id)
+                      ? ` (${files.filter((f) => f.memberId === m.id).length})`
+                      : ''}
+                  </summary>
+                  <form
+                    method="post"
+                    class="mt-2 grid items-end gap-3 sm:grid-cols-[1fr_12rem_auto]"
+                  >
+                    <input type="hidden" name="action" value="edit" />
+                    <input type="hidden" name="id" value={m.id} />
+                    <label>
+                      <span class="field-label">Name</span>
+                      <input name="name" value={m.name} maxlength="80" class="mt-1.5" />
+                    </label>
+                    <label>
+                      <span class="field-label">Access until</span>
+                      <input type="date" name="until" value={dateInput(m.until)} class="mt-1.5" />
+                    </label>
+                    <button type="submit" class="btn">
+                      Save
+                    </button>
+                  </form>
+                  <ul class="mt-4 text-sm">
+                    {files
+                      .filter((f) => f.memberId === m.id)
+                      .map((f) => (
+                        <li class="flex items-center justify-between gap-3 py-1">
+                          <span class="min-w-0 break-all">{f.name}</span>
+                          <form method="post" data-sure>
+                            <input type="hidden" name="file" value={f.id} />
+                            <button
+                              type="submit"
+                              name="action"
+                              value="delete-file"
+                              class="linkbtn text-bad"
+                            >
+                              Delete
+                            </button>
+                          </form>
+                        </li>
+                      ))}
+                  </ul>
+                  <form
+                    method="post"
+                    enctype="multipart/form-data"
+                    class="mt-2 flex flex-wrap items-end gap-3"
+                  >
+                    <input type="hidden" name="action" value="upload" />
+                    <input type="hidden" name="id" value={m.id} />
+                    <label class="min-w-0 flex-1">
+                      <span class="field-label">A file only they see (up to 5 MB)</span>
+                      <input type="file" name="file" required class="mt-1.5 block w-full text-sm" />
+                    </label>
+                    <button type="submit" class="btn">
+                      Upload
+                    </button>
+                  </form>
+                  <form method="post" class="mt-4" data-sure>
+                    <input type="hidden" name="id" value={m.id} />
+                    <button type="submit" name="action" value="remove" class="linkbtn text-bad">
+                      Remove {m.name || m.email} and their files
+                    </button>
+                  </form>
+                </details>
               </li>
             ))}
           </ul>
-        </section>
-      )
-    }
-
-    {
-      state && (
-        <section class="card p-5 md:p-6">
-          <h2 class="display">People</h2>
-          <details class="circle-person" open={members.length === 0}>
-            <summary>Add a person</summary>
-            <form method="post" class="mt-2 space-y-3">
-              <input type="hidden" name="action" value="add" />
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label>
-                  <span class="field-label">Email</span>
-                  <input type="email" name="email" required maxlength="254" class="mt-1.5" />
-                </label>
-                <label>
-                  <span class="field-label">Name (optional)</span>
-                  <input name="name" maxlength="80" class="mt-1.5" />
-                </label>
-              </div>
-              {config.groups.length > 0 && (
-                <fieldset>
-                  <legend class="field-label">Groups</legend>
-                  <div class="circle-pick">
-                    {config.groups.map((g) => (
-                      <label>
-                        <input type="checkbox" name="group" value={g.id} /> {g.name}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-              <label class="block max-w-[14rem]">
-                <span class="field-label">Access until (empty: no end)</span>
-                <input type="date" name="until" class="mt-1.5" />
-              </label>
-              <label class="circle-check">
-                <input type="checkbox" name="invite" checked /> Send them an invitation
-              </label>
-              <button type="submit" class="btn btn-solid">
-                Add <span class="arrow">→</span>
-              </button>
-            </form>
-          </details>
-          {members.length === 0 ? (
-            <p class="mt-3 text-sm text-ink-soft">
-              Nobody yet. Members sign in at{' '}
-              <a href={`${siteUrl}_circle/signin`} class="underline underline-offset-4">
-                {siteUrl}_circle/signin
-              </a>
-              .
-            </p>
-          ) : (
-            <ul class="divide-y divide-rule">
-              {members.map((m) => (
-                <li class="circle-person">
-                  <div class="circle-who">
-                    <strong>{m.name || m.email}</strong>
-                    {m.name && <span class="text-sm text-ink-soft">{m.email}</span>}
-                    <span class="text-sm text-ink-soft">{seen(m.lastSeenAt)}</span>
-                    {m.until !== null && (
-                      <span class:list={['chip', m.until <= now && 'text-bad']}>
-                        {m.until <= now ? 'Ended' : `Until ${dateInput(m.until)}`}
-                      </span>
-                    )}
-                  </div>
-                  {config.groups.length > 0 && (
-                    <form method="post" class="circle-groups">
-                      <input type="hidden" name="action" value="toggle" />
-                      <input type="hidden" name="id" value={m.id} />
-                      {config.groups.map((g) => (
-                        <button
-                          type="submit"
-                          name="toggle"
-                          value={g.id}
-                          class="circle-toggle"
-                          aria-pressed={m.groups.includes(g.id) ? 'true' : 'false'}
-                        >
-                          {g.name}
-                        </button>
-                      ))}
-                    </form>
-                  )}
-                  <details>
-                    <summary>
-                      Name, end date, files
-                      {files.some((f) => f.memberId === m.id)
-                        ? ` (${files.filter((f) => f.memberId === m.id).length})`
-                        : ''}
-                    </summary>
-                    <form method="post" class="mt-2 grid items-end gap-3 sm:grid-cols-[1fr_12rem_auto]">
-                      <input type="hidden" name="action" value="edit" />
-                      <input type="hidden" name="id" value={m.id} />
-                      <label>
-                        <span class="field-label">Name</span>
-                        <input name="name" value={m.name} maxlength="80" class="mt-1.5" />
-                      </label>
-                      <label>
-                        <span class="field-label">Access until</span>
-                        <input type="date" name="until" value={dateInput(m.until)} class="mt-1.5" />
-                      </label>
-                      <button type="submit" class="btn">
-                        Save
-                      </button>
-                    </form>
-                    <ul class="mt-4 text-sm">
-                      {files
-                        .filter((f) => f.memberId === m.id)
-                        .map((f) => (
-                          <li class="flex items-center justify-between gap-3 py-1">
-                            <span class="min-w-0 break-all">{f.name}</span>
-                            <form method="post" data-sure>
-                              <input type="hidden" name="file" value={f.id} />
-                              <button
-                                type="submit"
-                                name="action"
-                                value="delete-file"
-                                class="linkbtn text-bad"
-                              >
-                                Delete
-                              </button>
-                            </form>
-                          </li>
-                        ))}
-                    </ul>
-                    <form
-                      method="post"
-                      enctype="multipart/form-data"
-                      class="mt-2 flex flex-wrap items-end gap-3"
-                    >
-                      <input type="hidden" name="action" value="upload" />
-                      <input type="hidden" name="id" value={m.id} />
-                      <label class="min-w-0 flex-1">
-                        <span class="field-label">A file only they see (up to 5 MB)</span>
-                        <input type="file" name="file" required class="mt-1.5 block w-full text-sm" />
-                      </label>
-                      <button type="submit" class="btn">
-                        Upload
-                      </button>
-                    </form>
-                    <form method="post" class="mt-4" data-sure>
-                      <input type="hidden" name="id" value={m.id} />
-                      <button type="submit" name="action" value="remove" class="linkbtn text-bad">
-                        Remove {m.name || m.email} and their files
-                      </button>
-                    </form>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )
-    }
+        )}
+      </section>
+    )}
 
     <section class="card p-5 md:p-6">
       <h2 class="display">{state ? 'Closed pages and groups' : 'Close part of your site'}</h2>
@@ -413,7 +409,11 @@ const now = Date.now();
         <input type="hidden" name="action" value="save" />
         <label class="block">
           <span class="field-label">Groups, one per line (optional)</span>
-          <textarea name="groups" rows="3" class="mt-1.5">{val('groups', config.groups.map((g) => g.name).join('\n'))}</textarea>
+          <textarea
+            name="groups"
+            rows="3"
+            class="mt-1.5"
+          >{val('groups', config.groups.map((g) => g.name).join('\n'))}</textarea>
         </label>
         <fieldset>
           <legend class="field-label">Closed places (clear a line to open it)</legend>
@@ -452,7 +452,11 @@ const now = Date.now();
           </p>
         </fieldset>
         <label class="circle-check">
-          <input type="checkbox" name="requests" checked={typed ? typed.has('requests') : config.requests} />
+          <input
+            type="checkbox"
+            name="requests"
+            checked={typed ? typed.has('requests') : config.requests}
+          />
           Visitors can ask me for access
         </label>
         <label class="block">
@@ -471,44 +475,40 @@ const now = Date.now();
       </form>
     </section>
 
-    {
-      pages.length > 0 && (
-        <section class="card p-5 md:p-6">
-          <h2 class="display">Tell members about something new</h2>
-          <p class="mt-2 text-sm text-ink-soft">
-            A short mail with the page’s title and a link, to those who may see it. Once a day per
-            page.
-          </p>
-          <form method="post" class="mt-3 flex flex-wrap items-end gap-3" data-sure>
-            <input type="hidden" name="action" value="announce" />
-            <label class="min-w-0 flex-1">
-              <span class="field-label">Published closed page</span>
-              <select name="page" class="mt-1.5">
-                {pages.map((p) => (
-                  <option value={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" class="btn">
-              Send
-            </button>
-          </form>
-        </section>
-      )
-    }
-
-    {
-      config.areas.length > 0 && (
-        <p class="text-sm text-ink-soft">
-          Closed pages are not in your sitemap or AI files, and previews show the sign-in page in
-          their place. An export of the site from your account contains them. Members’ private files
-          are never part of the site.
-          {config.groups.length > 0 &&
-            config.areas.some((a) => a.groups.length) &&
-            ` Groups in use: ${[...new Set(config.areas.flatMap((a) => a.groups))].map(groupName).join(', ')}.`}
+    {pages.length > 0 && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Tell members about something new</h2>
+        <p class="mt-2 text-sm text-ink-soft">
+          A short mail with the page’s title and a link, to those who may see it. Once a day per
+          page.
         </p>
-      )
-    }
+        <form method="post" class="mt-3 flex flex-wrap items-end gap-3" data-sure>
+          <input type="hidden" name="action" value="announce" />
+          <label class="min-w-0 flex-1">
+            <span class="field-label">Published closed page</span>
+            <select name="page" class="mt-1.5">
+              {pages.map((p) => (
+                <option value={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" class="btn">
+            Send
+          </button>
+        </form>
+      </section>
+    )}
+
+    {config.areas.length > 0 && (
+      <p class="text-sm text-ink-soft">
+        Closed pages are not in your sitemap or AI files, and previews show the sign-in page in
+        their place. An export of the site from your account contains them. Members’ private files
+        are never part of the site.
+        {config.groups.length > 0 &&
+          config.areas.some((a) => a.groups.length) &&
+          ` Groups in use: ${[...new Set(config.areas.flatMap((a) => a.groups))].map(groupName).join(', ')}.`}
+      </p>
+    )}
   </section>
 </Dash>
 

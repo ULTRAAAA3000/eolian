@@ -688,11 +688,7 @@
 
       cfg.services.forEach(function (s) {
         // A pre-order's "length" is the kitchen's business, not the visitor's.
-        var small = [
-          s.order ? '' : t('min', s.minutes),
-          s.price,
-          s.members ? t('forMembers') : '',
-        ]
+        var small = [s.order ? '' : t('min', s.minutes), s.price, s.members ? t('forMembers') : '']
           .filter(Boolean)
           .join(' · ');
         services.appendChild(

@@ -34,8 +34,7 @@ export function untilFrom(value: string): number | null {
   return ms;
 }
 
-export const dateInput = (ms: number | null) =>
-  ms ? new Date(ms).toISOString().slice(0, 10) : '';
+export const dateInput = (ms: number | null) => (ms ? new Date(ms).toISOString().slice(0, 10) : '');
 
 /** The settings form: group names one per line, numbered rows of closed places. */
 export function configFromForm(form: FormData, current: CircleConfig): unknown {

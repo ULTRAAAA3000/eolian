@@ -21,7 +21,12 @@ async function world() {
   const site = await w.core.createSite({ name: 'Blue Door', accountId: owner.id });
   const posts = {
     schema: { fields: { title: { type: 'text' }, body: { type: 'markdown' } } },
-    pages: { path: 'blog', item: '_templates/post.html', index: '_templates/list.html', feed: true },
+    pages: {
+      path: 'blog',
+      item: '_templates/post.html',
+      index: '_templates/list.html',
+      feed: true,
+    },
     items: [
       { id: 'open', title: 'Open post', body: 'Hello everyone' },
       { id: 'secret', title: 'SECRETTITLE', body: 'SECRETBODY' },
@@ -31,7 +36,10 @@ async function world() {
     {
       path: 'index.html',
       content: enc(
-        page('Home', '<a href="/members">Members</a> <a href="/_circle/signin">Sign in</a> <a href="/blog">Blog</a>'),
+        page(
+          'Home',
+          '<a href="/members">Members</a> <a href="/_circle/signin">Sign in</a> <a href="/blog">Blog</a>',
+        ),
       ),
     },
     { path: 'members.html', content: enc(page('MEMBERSONLY', 'hidden lesson')) },
@@ -149,10 +157,21 @@ describe('closed places', () => {
   });
 
   it('refuses addresses that must stay public and widens only by the owner', async () => {
-    for (const bad of ['', '/', 'index', 'index.html', '404.html', 'sitemap.xml', '_circle/x', '../x'])
+    for (const bad of [
+      '',
+      '/',
+      'index',
+      'index.html',
+      '404.html',
+      'sitemap.xml',
+      '_circle/x',
+      '../x',
+    ])
       expect(() => areaPath(bad)).toThrow();
     expect(areaPath('/Lessons/index.html')).toBe('Lessons');
-    expect(() => validateCircleConfig({ areas: [{ path: 'a', groups: ['nope'] }] }, EMPTY_CIRCLE)).toThrow();
+    expect(() =>
+      validateCircleConfig({ areas: [{ path: 'a', groups: ['nope'] }] }, EMPTY_CIRCLE),
+    ).toThrow();
 
     const { core, site, group } = await world();
     // An agent closes a new place at once, but opening waits.
@@ -220,7 +239,9 @@ describe('closed places', () => {
     await purgeExpiredSites({ db, blobs });
     await core.deleteSite((await core.getSite(site.id)).accountId!, site.id);
     expect(await blobs.get(`circle/${site.id}/${file.id}`)).toBeNull();
-    const left = await db.prepare(`SELECT COUNT(*) AS n FROM circle_members`).first<{ n: number }>();
+    const left = await db
+      .prepare(`SELECT COUNT(*) AS n FROM circle_members`)
+      .first<{ n: number }>();
     expect(left?.n).toBe(0);
   });
 });

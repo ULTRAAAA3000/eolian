@@ -72,7 +72,8 @@ async function world() {
     await Promise.all(jobs.splice(0));
     return res;
   }
-  const tokenIn = (mail: { text: string }) => /\/_circle\/enter#([0-9a-f]{48})/.exec(mail.text)![1]!;
+  const tokenIn = (mail: { text: string }) =>
+    /\/_circle\/enter#([0-9a-f]{48})/.exec(mail.text)![1]!;
   const cookieOf = (res: Response) => res.headers.get('set-cookie')!.split(';')[0]!;
   async function signIn(email: string, to = '/members/lesson') {
     const before = mails.length;
@@ -218,7 +219,11 @@ describe('the members area on a site', () => {
     };
     const service = config.services[0]!.id;
     const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
-    const days = await w.core.freeTimes(w.site.id, config, { serviceId: service, from: day, days: 1 });
+    const days = await w.core.freeTimes(w.site.id, config, {
+      serviceId: service,
+      from: day,
+      days: 1,
+    });
     const start = Object.values(days).flat()[0]!.start;
     const book = (ticket?: string) =>
       handleSlot(

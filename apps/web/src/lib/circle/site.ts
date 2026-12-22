@@ -55,9 +55,8 @@ export async function viewerOf(core: Core, siteId: string, request: Request) {
 /** A place on this site to go back to: a path, never another host. */
 export function safeTo(value: unknown): string {
   const s = typeof value === 'string' ? value : '';
-  return /^\/(?![/\\])[^\\\u0000-\u001f]{0,200}$/.test(s) && !s.startsWith('/_circle')
-    ? s
-    : '/';
+  // eslint-disable-next-line no-control-regex
+  return /^\/(?![/\\])[^\\\u0000-\u001f]{0,200}$/.test(s) && !s.startsWith('/_circle') ? s : '/';
 }
 
 /** Whether members can sign in to this site: claimed, installed, set up. */
@@ -202,7 +201,10 @@ export async function gate(
   const config = (await d.core.circle.get(site.id))?.config;
   const name = siteName(site.name);
   const to = safeTo(url.pathname);
-  const ask = open && config?.requests ? `<p class="small"><a href="/_circle/request">${esc(w.ask)}</a></p>` : '';
+  const ask =
+    open && config?.requests
+      ? `<p class="small"><a href="/_circle/request">${esc(w.ask)}</a></p>`
+      : '';
   const note = config?.note ? `<p class="soft">${esc(config.note)}</p>` : '';
   let body: string;
   const member = session?.member;
@@ -218,11 +220,7 @@ ${note}<p class="small"><a href="/_circle/me">${esc(w.account)}</a> · <a href="
   return page({ lang, site: name, title: w.members, body, status });
 }
 
-export async function handleCircle(
-  d: CircleDeps,
-  site: Site,
-  request: Request,
-): Promise<Response> {
+export async function handleCircle(d: CircleDeps, site: Site, request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const method = request.method;
@@ -406,8 +404,7 @@ export async function handleCircle(
   if (file) {
     const member = session.member;
     const current = session.kind === 'owner' || session.viewer.kind === 'member';
-    const found =
-      current && (await d.core.circle.readFile(site.id, member?.id ?? null, file[1]!));
+    const found = current && (await d.core.circle.readFile(site.id, member?.id ?? null, file[1]!));
     if (!found) return notFound();
     return new Response(found.bytes as BodyInit, {
       headers: privateHeaders({
@@ -426,7 +423,8 @@ export async function handleCircle(
     if (!member) return redirect('/');
     if (method === 'POST') {
       const action = form!.get('action');
-      if (action === 'news') await d.core.circle.setNews(site.id, member.id, form!.get('on') === '1');
+      if (action === 'news')
+        await d.core.circle.setNews(site.id, member.id, form!.get('on') === '1');
       if (action === 'delete' && form!.get('confirm') === 'yes') {
         await d.core.circle.removeMember(site.id, member.id);
         return page({
@@ -439,11 +437,14 @@ export async function handleCircle(
       }
       return redirect('/_circle/me');
     }
-    const files = session.viewer.kind === 'member' ? await d.core.circle.listFiles(site.id, member.id) : [];
+    const files =
+      session.viewer.kind === 'member' ? await d.core.circle.listFiles(site.id, member.id) : [];
     const groups = config.groups.filter((g) => member.groups.includes(g.id)).map((g) => g.name);
     const ended = session.viewer.kind !== 'member';
     const size = (n: number) =>
-      n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} kB`;
+      n >= 1_000_000
+        ? `${(n / 1_000_000).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(n / 1000))} kB`;
     return view(
       w.account,
       `${ended && member.until ? `<p class="bad">${esc(w.ended(day(member.until, lang)))}</p>` : ''}
@@ -466,4 +467,3 @@ ${back}`,
 
   return notFound();
 }
-

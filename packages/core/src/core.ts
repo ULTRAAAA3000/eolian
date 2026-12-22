@@ -16,13 +16,7 @@ import { factLines, withBusinessFacts } from './canon/public';
 import { factChanges } from './canon/edit';
 import { createBooking } from './booking/store';
 import { circleFindings } from './circle/checks';
-import {
-  allowed,
-  areaFor,
-  PUBLIC_VIEWER,
-  type CircleArea,
-  type Viewer,
-} from './circle/config';
+import { allowed, areaFor, PUBLIC_VIEWER, type CircleArea, type Viewer } from './circle/config';
 import { askedPaths, closedAmong, privateHeaders, visibleCollection } from './circle/serve';
 import { createCircle } from './circle/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';

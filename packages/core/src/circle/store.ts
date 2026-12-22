@@ -108,8 +108,11 @@ export function circleEmail(input: unknown): string {
 }
 
 const clean = (v: unknown, max: number) =>
-  // eslint-disable-next-line no-control-regex
-  (typeof v === 'string' ? v : '').replace(/[\u0000-\u001f\u007f<>\s]+/g, ' ').trim().slice(0, max);
+  (typeof v === 'string' ? v : '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f<>\s]+/g, ' ')
+    .trim()
+    .slice(0, max);
 
 const fileKey = (siteId: string, id: string) => `circle/${siteId}/${id}`;
 
@@ -251,7 +254,8 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
   function validUntil(v: unknown): number | null {
     if (v === null || v === undefined || v === '') return null;
     const n = Number(v);
-    if (!Number.isFinite(n) || n <= 0) throw new CoreError('invalid', 'That end date is not valid.');
+    if (!Number.isFinite(n) || n <= 0)
+      throw new CoreError('invalid', 'That end date is not valid.');
     return n;
   }
 
@@ -315,12 +319,14 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
     if (!m) return;
     for (const f of await listFiles(siteId, id)) await blobs.delete(fileKey(siteId, f.id));
     await db.batch([
+      db.prepare(`DELETE FROM circle_files WHERE site_id = ? AND member_id = ?`).bind(siteId, id),
       db
-        .prepare(`DELETE FROM circle_files WHERE site_id = ? AND member_id = ?`)
+        .prepare(`DELETE FROM circle_sessions WHERE site_id = ? AND member_id = ?`)
         .bind(siteId, id),
-      db.prepare(`DELETE FROM circle_sessions WHERE site_id = ? AND member_id = ?`).bind(siteId, id),
       db.prepare(`DELETE FROM circle_tokens WHERE site_id = ? AND email = ?`).bind(siteId, m.email),
-      db.prepare(`DELETE FROM circle_requests WHERE site_id = ? AND email = ?`).bind(siteId, m.email),
+      db
+        .prepare(`DELETE FROM circle_requests WHERE site_id = ? AND email = ?`)
+        .bind(siteId, m.email),
       db.prepare(`DELETE FROM circle_members WHERE site_id = ? AND id = ?`).bind(siteId, id),
     ]);
   }
@@ -549,8 +555,7 @@ export function createCircle(db: SqlDatabase, rt: Runtime, blobs: BlobStore) {
       'file';
     const size = input.content.byteLength;
     if (!size) throw new CoreError('invalid', 'The file is empty.');
-    if (size > CIRCLE_LIMITS.fileBytes)
-      throw new CoreError('limit', 'A file can be at most 5 MB.');
+    if (size > CIRCLE_LIMITS.fileBytes) throw new CoreError('limit', 'A file can be at most 5 MB.');
     const bytes = safeFile(name, input.content);
     const id = rt.id('cf');
     await blobs.put(fileKey(siteId, id), bytes);

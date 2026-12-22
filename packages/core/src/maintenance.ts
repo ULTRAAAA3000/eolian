@@ -227,7 +227,10 @@ export async function deleteSiteData(
   for (const c of copies) await dropStage(deps.blobs, { id: c.id, data: JSON.parse(c.data) });
   // Circle: private files live outside the site's own blobs.
   const personal = (
-    await deps.db.prepare(`SELECT id FROM circle_files WHERE site_id = ?`).bind(id).all<{ id: string }>()
+    await deps.db
+      .prepare(`SELECT id FROM circle_files WHERE site_id = ?`)
+      .bind(id)
+      .all<{ id: string }>()
   ).results;
   for (const f of personal) await deps.blobs.delete(`circle/${id}/${f.id}`);
   await deps.db.batch([
