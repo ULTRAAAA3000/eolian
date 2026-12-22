@@ -459,6 +459,38 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE UNIQUE INDEX custom_domains_verified ON custom_domains (hostname) WHERE verified_at IS NOT NULL`,
     ],
   },
+  {
+    // 15 and 17-19 are taken by branches that land around the same time.
+    id: 20,
+    name: 'analytics',
+    statements: [
+      // Cookieless visitor statistics (analytics.ts). kind: 'view' | 'ai' | 'lead'.
+      `CREATE TABLE analytics_daily (
+        site_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        path TEXT NOT NULL,
+        source TEXT NOT NULL,
+        device TEXT NOT NULL,
+        country TEXT NOT NULL,
+        views INTEGER NOT NULL,
+        visitors INTEGER NOT NULL,
+        PRIMARY KEY (site_id, day, kind, path, source, device, country)
+      ) WITHOUT ROWID`,
+      // Today's visitors, as salted hashes. Salt and hashes are deleted the next day.
+      `CREATE TABLE analytics_seen (
+        site_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        PRIMARY KEY (site_id, day, hash)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE analytics_salts (day TEXT PRIMARY KEY, salt TEXT NOT NULL) WITHOUT ROWID`,
+      // Messages already received count as leads from the day they arrived.
+      `INSERT INTO analytics_daily
+        SELECT site_id, strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), 'lead', form, '', '', '', COUNT(*), 0
+        FROM form_submissions GROUP BY 1, 2, 4`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

@@ -1,0 +1,135 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { CoreError } from '@eolian/core';
+import { ownedSite } from '../../../lib/cms/owned';
+import { imageFile } from '../../../lib/cms/upload';
+
+export const prerender = false;
+
+const ctx = await ownedSite(Astro.request, Astro.params.id ?? '', 'pictures');
+if (ctx instanceof Response) return ctx;
+const { core, account, site, unpublished } = ctx;
+const here = `/dashboard/${site.id}/pictures`;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    if (form.get('action') === 'delete') {
+      await core.removeImage(site.id, String(form.get('path') ?? ''));
+    } else {
+      const files = form
+        .getAll('picture')
+        .filter((f): f is File => f instanceof File && f.size > 0)
+        .slice(0, 20);
+      if (!files.length) throw new CoreError('invalid', 'Choose a picture first.');
+      const ops = [];
+      for (const f of files) ops.push(await imageFile(f));
+      await core.writeDraft(site.id, ops);
+    }
+    return Astro.redirect(here, 303);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const images = await core.listImages(site.id);
+const kb = (n: number) =>
+  n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
+---
+
+<Dash
+  title={`Pictures of ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  signedIn
+  tab="sites"
+  bare
+>
+  <div class="mx-auto max-w-[77.5rem] space-y-4 px-5 py-6 md:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <a href={`/dashboard/${site.id}`} class="btn btn-sm">
+          ← {site.name}
+        </a>
+        <h1 class="display">Pictures</h1>
+      </div>
+      <form method="post" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+        <label class="btn btn-blue cursor-pointer">
+          <span data-label>Add pictures</span>
+          <input
+            type="file"
+            name="picture"
+            multiple
+            required
+            accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            class="sr-only"
+          />
+        </label>
+      </form>
+    </div>
+    {problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    {unpublished > 0 && (
+      <a href={`/dashboard/${site.id}/editor`} class="note warn rounded-xl">
+        {unpublished} unpublished {unpublished === 1 ? 'change' : 'changes'}. Review and publish.
+      </a>
+    )}
+    {images.length === 0 ? (
+      <div class="empty">
+        <h3>No pictures yet</h3>
+        <p>Add your photos here, then put them on a page with “Edit on the page”.</p>
+      </div>
+    ) : (
+      <ul class="gallery">
+        {images.map((i) => (
+          <li class="card overflow-hidden">
+            <img
+              src={`file?path=${encodeURIComponent(i.path)}&v=${i.hash.slice(0, 8)}`}
+              alt={i.path}
+              loading="lazy"
+            />
+            <div class="space-y-1 p-3">
+              <p class="truncate text-sm font-medium" title={i.path}>
+                {i.path.split('/').pop()}
+              </p>
+              <p class="text-xs text-ink-soft">
+                {kb(i.size)} ·{' '}
+                {i.usedIn.length
+                  ? `used in ${i.usedIn.length === 1 ? i.usedIn[0] : `${i.usedIn.length} files`}`
+                  : 'not used'}
+              </p>
+              {i.usedIn.length === 0 && (
+                <form method="post">
+                  <input type="hidden" name="path" value={i.path} />
+                  <button name="action" value="delete" class="linkbtn bad">
+                    Delete
+                  </button>
+                </form>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Dash>
+
+<script>
+  import { shrink } from '../../../scripts/shrink';
+
+  const input = document.querySelector('input[name="picture"]') as HTMLInputElement;
+  const label = input.form!.querySelector('[data-label]')!;
+  input.addEventListener('change', async () => {
+    if (!input.files?.length) return;
+    label.textContent = 'Adding…';
+    const smaller = new DataTransfer();
+    for (const file of Array.from(input.files)) smaller.items.add(await shrink(file));
+    input.files = smaller.files;
+    input.form!.submit();
+  });
+</script>
