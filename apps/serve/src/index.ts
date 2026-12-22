@@ -21,6 +21,8 @@ import { sitesDomainOf, slugFromHost } from './host';
 import { sendEndedMail } from '../../web/src/lib/canon/ended';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
+// The closed part of a site: sign-in by email link, the member's page, private files.
+import { cookieToken, gate, handleCircle, viewerOf, type CircleDeps } from '../../web/src/lib/circle/site';
 import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 
 export interface Env extends SlotMailEnv {
@@ -30,6 +32,8 @@ export interface Env extends SlotMailEnv {
   SITES_DOMAIN?: string;
   /** Origin of the main site, where the report page lives. Optional. */
   SITE_URL?: string;
+  /** The dashboard's own address, for links in mail to the owner. Optional. */
+  DASH_URL?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;
 }
@@ -95,25 +99,45 @@ export async function handleFetch(
   env: Env,
   ctx?: { waitUntil(p: Promise<unknown>): void },
 ): Promise<Response> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  const url = new URL(request.url);
+  // Sign-in forms of a closed part are the only thing that is posted to a site.
+  const circlePath = url.pathname === '/_circle' || url.pathname.startsWith('/_circle/');
+  if (request.method !== 'GET' && request.method !== 'HEAD' && !circlePath) {
     return text(405, 'Method not allowed', { allow: 'GET, HEAD' });
   }
-  const url = new URL(request.url);
   const core = coreOf(env);
   const slug = slugFromHost(url.host, sitesDomainOf(env.SITES_DOMAIN));
   const toHttps = () => Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
   if (slug && url.protocol === 'http:') return toHttps();
+  const circle = (): CircleDeps => ({
+    core,
+    mail: slotMail(env),
+    origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+    dashOrigin: env.DASH_URL?.replace(/\/+$/, ''),
+    waitUntil: ctx && ((p) => ctx.waitUntil(p)),
+  });
+  /** A page as this request may see it: closed ones only for a signed-in member or the owner. */
+  async function served(site: Site, opts: Parameters<Core['serve']>[2] = {}) {
+    // Only a request that carries our cookie costs a look-up.
+    const session = cookieToken(request) ? await viewerOf(core, site.id, request) : null;
+    const res = await core.serve(site.id, url.pathname, { ...opts, viewer: session?.viewer });
+    return res.locked
+      ? {
+          locked: await gate(circle(), site, request, res.status as 401 | 403, session),
+          res,
+        }
+      : { locked: null, res };
+  }
   // preview--<token>.<sites domain>: the open draft. Never cached, so publishing ends it at once.
   if (slug && isPreviewLabel(slug)) {
     const id = await core.siteIdForPreview(slug);
     if (!id) return text(404, 'This preview has ended: the draft was published or discarded.');
-    return respond(
-      request,
-      await core.serve(id, url.pathname, {
-        ref: 'draft',
-        ifNoneMatch: request.headers.get('if-none-match'),
-      }),
-    );
+    if (circlePath) return handleCircle(circle(), await core.getSite(id), request);
+    const { locked, res } = await served(await core.getSite(id), {
+      ref: 'draft',
+      ifNoneMatch: request.headers.get('if-none-match'),
+    });
+    return locked ?? respond(request, res);
   }
   // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
   const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
@@ -126,7 +150,9 @@ export async function handleFetch(
     return text(410, 'This unclaimed site has expired.');
   }
 
-  const res = await core.serve(site.id, url.pathname, {
+  if (circlePath) return handleCircle(circle(), site, request);
+
+  const { locked, res } = await served(site, {
     ifNoneMatch: request.headers.get('if-none-match'),
     accept: request.headers.get('accept'),
     baseUrl: `https://${url.host}/`,
@@ -135,6 +161,7 @@ export async function handleFetch(
         ? `${(env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '')}/report?site=${site.slug}`
         : undefined,
   });
+  if (locked) return locked;
   // The page served when nothing matched is a 404, so only real pages are listed.
   if (isPageVisit(request, res.status, res.headers['content-type'])) {
     const counted = core
@@ -244,6 +271,14 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     'purge_analytics',
     () => purgeAnalytics({ db: env.CMS_DB }),
     () => false,
+    { rethrow: false },
+  );
+
+  await tracked(
+    core,
+    'purge_circle',
+    async () => ({ removed: await core.circle.purge() }),
+    (r) => r.removed > 0,
     { rethrow: false },
   );
 
