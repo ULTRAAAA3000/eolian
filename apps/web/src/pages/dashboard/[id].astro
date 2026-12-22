@@ -3,6 +3,8 @@ import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
 import Icon from '../../components/app/Icon.astro';
+import TouchLink from '../../components/app/TouchLink.astro';
+import { isInstalled } from '../../lib/extensions/builtin';
 import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import BuildNote from '../../components/app/BuildNote.astro';
@@ -37,6 +39,7 @@ if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}`))
 const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
 if (!site) return Astro.redirect('/dashboard?site=missing');
 
+const touch = await isInstalled(core, account.id, 'touch');
 const here = `/dashboard/${site.id}`;
 let newToken: string | null = null;
 let notice: string | null = null;
@@ -313,12 +316,7 @@ const fmt = (ms: number) =>
               <Icon name="text" />
               <span>Text</span>
             </a>
-            <a href={`${here}/editor?mode=design`} class="tool tool-touch">
-              <Icon name="touch" />
-              <span>
-                Design <em>Touch</em>
-              </span>
-            </a>
+            <TouchLink siteId={site.id} installed={touch} />
           </Fragment>
         )}
         <Ask
