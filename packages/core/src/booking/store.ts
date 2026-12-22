@@ -1,7 +1,13 @@
 import { CoreError } from '../errors';
 import { sha256Hex } from '../hash';
 import type { Runtime, SqlDatabase } from '../ports';
-import { plainLabel, validateSlotConfig, type SlotConfig } from './config';
+import {
+  plainLabel,
+  validateSlotConfig,
+  withDefaults,
+  type SlotConfig,
+  type SlotService,
+} from './config';
 import { addDays, dayClock, localDate, weekdayOf } from './time';
 
 /**
@@ -22,17 +28,30 @@ const LONGEST = DAY;
 export const SLOT_CAPS = {
   /** Unconfirmed holds one site can have at once. */
   pendingPerSite: 30,
+  /** The same where many fit at one time: a class that opens, the hour before lunch. */
+  pendingPerSiteShared: 100,
   /** Unconfirmed holds for one email address. */
   pendingPerEmail: 2,
   /** Upcoming bookings for one email address on one site. */
   upcomingPerEmail: 5,
-  /** Bookings made per site and calendar month. */
-  perSiteMonth: 500,
+  /** Bookings made per site and calendar month: about 65 orders a day. */
+  perSiteMonth: 2000,
+  /** Pieces of one item, and of all items, in one order. */
+  perItem: 20,
+  perOrder: 100,
   /** Time ranges in one availability request. */
   daysPerRequest: 14,
 } as const;
 
 export type BookingStatus = 'pending' | 'confirmed' | 'cancelled';
+
+export interface OrderLine {
+  id: string;
+  name: string;
+  qty: number;
+  /** Price of one, as it was when ordered. */
+  price: number;
+}
 
 export interface Booking {
   id: string;
@@ -51,6 +70,15 @@ export interface Booking {
   holdUntil: number;
   createdAt: number;
   updatedAt: number;
+  /** Places taken (guests); 1 for a normal visit. */
+  units: number;
+  /** Empty unless it is a pre-order. */
+  items: OrderLine[];
+  /** In hundredths of `currency`. */
+  total: number;
+  currency: string;
+  /** Language the visitor booked in; empty for the site's own. */
+  lang: string;
 }
 
 interface Row {
@@ -70,6 +98,11 @@ interface Row {
   hold_until: number;
   created_at: number;
   updated_at: number;
+  units: number;
+  items: string;
+  total: number;
+  currency: string;
+  lang: string;
 }
 
 const toBooking = (r: Row): Booking => ({
@@ -89,7 +122,67 @@ const toBooking = (r: Row): Booking => ({
   holdUntil: r.hold_until,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+  units: r.units,
+  items: r.items ? (JSON.parse(r.items) as OrderLine[]) : [],
+  total: r.total,
+  currency: r.currency,
+  lang: r.lang,
 });
+
+/** A booking or hold that still occupies its time; `?N` is the current moment. */
+const active = (now: string, t = '') =>
+  `(${t}status = 'confirmed' OR (${t}status = 'pending' AND ${t}hold_until > ${now}))`;
+
+interface Busy {
+  service_id: string;
+  start_at: number;
+  busy_end: number;
+  units: number;
+}
+
+/**
+ * Whether `units` more fit between `start` and `end`. Another service at that time blocks it
+ * (one person cannot do both); the same service fills up to its capacity. The fullest moment is
+ * always at the start of the new booking or of one that begins inside it.
+ */
+function fits(busy: Busy[], service: SlotService, units: number, start: number, end: number) {
+  const over = busy.filter((b) => b.start_at < end && b.busy_end > start);
+  if (!over.length) return units <= service.capacity;
+  if (over.some((b) => b.service_id !== service.id)) return false;
+  return [...new Set([start, ...over.map((b) => b.start_at).filter((t) => t > start)])].every(
+    (t) =>
+      over.reduce((n, b) => (b.start_at <= t && b.busy_end > t ? n + b.units : n), units) <=
+      service.capacity,
+  );
+}
+
+/** The break after a visit is a person's; an order that is handed over needs none. */
+const bufferMs = (config: SlotConfig, service: SlotService) =>
+  service.order ? 0 : config.buffer * 60_000;
+
+/** The order as the business's settings price it; only ids and quantities come from outside. */
+function orderLines(config: SlotConfig, input: unknown): OrderLine[] {
+  const list = Array.isArray(input) ? input : [];
+  if (list.length > config.items.length) throw new CoreError('invalid', 'Choose your items again.');
+  const lines: OrderLine[] = [];
+  let pieces = 0;
+  for (const v of list) {
+    const { id, qty } = (v ?? {}) as { id?: unknown; qty?: unknown };
+    const item = config.items.find((i) => i.id === id);
+    if (!item || lines.some((l) => l.id === item.id))
+      throw new CoreError('invalid', 'Choose your items again.');
+    if (item.soldOut) throw new CoreError('conflict', 'An item you chose is sold out.');
+    const n = Number(qty);
+    if (!Number.isInteger(n) || n < 1 || n > SLOT_CAPS.perItem)
+      throw new CoreError('invalid', 'Choose your items again.');
+    pieces += n;
+    lines.push({ id: item.id, name: item.name, qty: n, price: item.price });
+  }
+  if (!lines.length) throw new CoreError('invalid', 'Choose at least one item.');
+  if (pieces > SLOT_CAPS.perOrder)
+    throw new CoreError('limit', 'That is too much for one order. Contact the business.');
+  return lines;
+}
 
 export interface TimeOff {
   id: string;
@@ -131,8 +224,8 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       .first<{ config: string; proposed: string | null; enabled: number; updated_at: number }>();
     if (!r) return null;
     return {
-      config: JSON.parse(r.config) as SlotConfig,
-      proposed: r.proposed ? (JSON.parse(r.proposed) as SlotConfig) : null,
+      config: withDefaults(JSON.parse(r.config) as SlotConfig),
+      proposed: r.proposed ? withDefaults(JSON.parse(r.proposed) as SlotConfig) : null,
       enabled: r.enabled === 1,
       updatedAt: r.updated_at,
     };
@@ -252,7 +345,14 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
   async function freeTimes(
     siteId: string,
     config: SlotConfig,
-    q: { serviceId: string; staffId?: string; from: string; days: number; ignore?: string },
+    q: {
+      serviceId: string;
+      staffId?: string;
+      from: string;
+      days: number;
+      ignore?: string;
+      units?: number;
+    },
   ): Promise<Record<string, FreeTime[]>> {
     const service = config.services.find((s) => s.id === q.serviceId);
     if (!service) throw new CoreError('not_found', 'That service is not offered any more.');
@@ -281,31 +381,34 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     const taken = (
       await db
         .prepare(
-          `SELECT staff_id, start_at, busy_end FROM slot_bookings
+          `SELECT staff_id, service_id, start_at, busy_end, units FROM slot_bookings
            WHERE site_id = ?1 AND start_at >= ?2 AND start_at < ?3 AND id != ?5
-             AND (status = 'confirmed' OR (status = 'pending' AND hold_until > ?4))`,
+             AND ${active('?4')}`,
         )
         .bind(siteId, lo - LONGEST, hi, now, q.ignore ?? '')
-        .all<{ staff_id: string; start_at: number; busy_end: number }>()
+        .all<Busy & { staff_id: string }>()
     ).results;
     const off = await listTimeOff(siteId, lo);
 
     const length = service.minutes * 60_000;
-    const buffer = config.buffer * 60_000;
+    const buffer = bufferMs(config, service);
     const earliest = now + config.notice * 60_000;
     for (const date of dates) {
       const found = new Map<number, string[]>();
       const day = weekdayOf(date);
       const at = dayClock(date, config.timezone);
+      // Only what can touch this day: a busy shop has thousands of orders in two weeks.
+      const noon = Date.parse(`${date}T12:00:00Z`);
+      const near = taken.filter((b) => b.start_at < noon + 2 * DAY && b.busy_end > noon - 2 * DAY);
       for (const person of people) {
-        const busy = taken.filter((b) => b.staff_id === person.id);
+        const busy = near.filter((b) => b.staff_id === person.id);
         const closed = off.filter((o) => !o.staffId || o.staffId === person.id);
         for (const [from, to] of person.hours[day] ?? []) {
           for (let m = from; m + service.minutes <= to; m += config.step) {
             const start = at(m);
             if (start === null || start < earliest) continue;
             const end = start + length;
-            if (busy.some((b) => b.start_at < end + buffer && b.busy_end > start)) continue;
+            if (!fits(busy, service, q.units ?? 1, start, end + buffer)) continue;
             if (closed.some((o) => o.start < end && o.end > start)) continue;
             const list = found.get(start);
             if (list) list.push(person.id);
@@ -326,7 +429,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
   async function whoIsFree(
     siteId: string,
     config: SlotConfig,
-    q: { serviceId: string; staffId?: string; start: number; ignore?: string },
+    q: { serviceId: string; staffId?: string; start: number; ignore?: string; units?: number },
   ): Promise<string[]> {
     // Beyond this Date itself fails.
     if (!Number.isInteger(q.start) || q.start < 0 || q.start > 8e14)
@@ -337,6 +440,39 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
   }
 
   const TAKEN = 'Sorry, that time was just taken. Pick another one.';
+
+  /**
+   * The same rule as `fits`, inside the write itself. Parameters: ?2 site, ?3 person, ?5 (or
+   * `svc`) the service; the rest are named by the caller.
+   */
+  const roomSql = (p: {
+    svc: string;
+    start: string;
+    end: string;
+    now: string;
+    since: string;
+    units: string;
+    cap: string;
+    except: string;
+  }) =>
+    `NOT EXISTS (
+       SELECT 1 FROM slot_bookings o WHERE o.site_id = ?2 AND o.staff_id = ?3 AND o.id != ${p.except}
+         AND o.start_at >= ${p.since} AND o.start_at < ${p.end} AND o.busy_end > ${p.start}
+         AND o.service_id != ${p.svc} AND ${active(p.now, 'o.')})
+     AND NOT EXISTS (
+       SELECT 1 FROM (
+           SELECT ${p.start} AS t
+           UNION
+           SELECT start_at FROM slot_bookings WHERE site_id = ?2 AND staff_id = ?3
+             AND id != ${p.except} AND start_at > ${p.start} AND start_at < ${p.end}
+             AND ${active(p.now)}
+         ) m
+       WHERE ${p.units} + (
+           SELECT COALESCE(SUM(c.units), 0) FROM slot_bookings c
+           WHERE c.site_id = ?2 AND c.staff_id = ?3 AND c.id != ${p.except}
+             AND c.start_at >= ${p.since} AND c.start_at <= m.t AND c.busy_end > m.t
+             AND ${active(p.now, 'c.')}
+         ) > ${p.cap})`;
 
   /** Reserves a time until the visitor confirms. The token is returned once and stored hashed. */
   async function holdBooking(
@@ -350,6 +486,9 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       email: string;
       phone?: string;
       note?: string;
+      units?: number;
+      order?: unknown;
+      lang?: string;
     },
   ): Promise<{ booking: Booking; token: string }> {
     const name = plainLabel(input.name, 'Your name', 80);
@@ -366,15 +505,20 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       .slice(0, 500);
     const service = config.services.find((s) => s.id === input.serviceId);
     if (!service) throw new CoreError('not_found', 'That service is not offered any more.');
-    const free = await whoIsFree(siteId, config, input);
+    const units = input.units ?? 1;
+    if (!Number.isInteger(units) || units < 1 || units > service.maxPeople)
+      throw new CoreError('invalid', 'Choose how many people are coming.');
+    const lines = service.order ? orderLines(config, input.order) : [];
+    const total = lines.reduce((n, l) => n + Math.round(l.price * 100) * l.qty, 0);
+    const ask = { ...input, units };
+    const free = await whoIsFree(siteId, config, ask);
     if (!free.length) throw new CoreError('conflict', TAKEN);
 
     const token = newToken();
     const tokenHash = await hashToken(token);
     const now = rt.now();
     const end = input.start + service.minutes * 60_000;
-    const busyEnd = end + config.buffer * 60_000;
-    const monthStart = Date.parse(`${new Date(now).toISOString().slice(0, 7)}-01T00:00:00Z`);
+    const busyEnd = end + bufferMs(config, service);
     for (const staffId of free) {
       const person = config.staff.find((p) => p.id === staffId)!;
       const id = rt.id('bkg');
@@ -382,12 +526,19 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
         .prepare(
           `INSERT INTO slot_bookings (id, site_id, staff_id, staff_name, service_id, service_name,
              start_at, end_at, busy_end, status, name, email, phone, note, token_hash, hold_until,
-             created_at, updated_at)
-           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16
-           WHERE NOT EXISTS (
-               SELECT 1 FROM slot_bookings WHERE site_id = ?2 AND staff_id = ?3
-                 AND start_at >= ?17 AND start_at < ?9 AND busy_end > ?7
-                 AND (status = 'confirmed' OR (status = 'pending' AND hold_until > ?16)))
+             created_at, updated_at, units, items, total, currency, lang)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16,
+             ?23, ?24, ?25, ?26, ?27
+           WHERE ${roomSql({
+             svc: '?5',
+             start: '?7',
+             end: '?9',
+             now: '?16',
+             since: '?17',
+             units: '?23',
+             cap: '?28',
+             except: "''",
+           })}
              AND NOT EXISTS (
                SELECT 1 FROM slot_timeoff WHERE site_id = ?2 AND (staff_id = '' OR staff_id = ?3)
                  AND start_at < ?8 AND end_at > ?7)
@@ -418,11 +569,17 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
           now + HOLD_MS,
           now,
           input.start - LONGEST,
-          SLOT_CAPS.pendingPerSite,
+          service.capacity > 1 ? SLOT_CAPS.pendingPerSiteShared : SLOT_CAPS.pendingPerSite,
           SLOT_CAPS.pendingPerEmail,
           SLOT_CAPS.upcomingPerEmail,
-          monthStart,
+          monthStart(now),
           SLOT_CAPS.perSiteMonth,
+          units,
+          lines.length ? JSON.stringify(lines) : '',
+          total,
+          lines.length ? config.currency : '',
+          input.lang ?? '',
+          service.capacity,
         )
         .run();
       if ((r.meta?.changes ?? 0) > 0) {
@@ -430,13 +587,33 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       }
     }
     // Nobody could be inserted: either the time went, or a cap was reached.
-    if ((await whoIsFree(siteId, config, input)).length) {
+    if ((await whoIsFree(siteId, config, ask)).length) {
+      if ((await bookingsThisMonth(siteId)) >= SLOT_CAPS.perSiteMonth)
+        throw new CoreError(
+          'limit',
+          'Online booking is full for this month. Contact the business directly.',
+        );
       throw new CoreError(
         'limit',
         'This calendar cannot take more requests from you right now. Confirm the email you already got, or contact the business directly.',
       );
     }
     throw new CoreError('conflict', TAKEN);
+  }
+
+  const monthStart = (now: number) =>
+    Date.parse(`${new Date(now).toISOString().slice(0, 7)}-01T00:00:00Z`);
+
+  /** What counts towards `perSiteMonth`. */
+  async function bookingsThisMonth(siteId: string): Promise<number> {
+    const r = await db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM slot_bookings
+         WHERE site_id = ? AND created_at >= ? AND status != 'pending'`,
+      )
+      .bind(siteId, monthStart(rt.now()))
+      .first<{ n: number }>();
+    return r?.n ?? 0;
   }
 
   async function getBooking(siteId: string, id: string): Promise<Booking | null> {
@@ -505,23 +682,30 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       serviceId: booking.serviceId,
       start,
       ignore: booking.id,
+      units: booking.units,
     });
     const order = [...free].sort(
       (a, b) => Number(b === booking.staffId) - Number(a === booking.staffId),
     );
     const service = config.services.find((s) => s.id === booking.serviceId)!;
     const end = start + service.minutes * 60_000;
-    const busyEnd = end + config.buffer * 60_000;
+    const busyEnd = end + bufferMs(config, service);
     for (const staffId of order) {
       const person = config.staff.find((p) => p.id === staffId)!;
       const r = await db
         .prepare(
           `UPDATE slot_bookings SET staff_id = ?3, staff_name = ?4, start_at = ?5, end_at = ?6,
              busy_end = ?7, updated_at = ?8, reminded_at = NULL
-           WHERE id = ?1 AND site_id = ?2 AND status = 'confirmed' AND NOT EXISTS (
-               SELECT 1 FROM slot_bookings o WHERE o.site_id = ?2 AND o.staff_id = ?3 AND o.id != ?1
-                 AND o.start_at >= ?9 AND o.start_at < ?7 AND o.busy_end > ?5
-                 AND (o.status = 'confirmed' OR (o.status = 'pending' AND o.hold_until > ?8)))
+           WHERE id = ?1 AND site_id = ?2 AND status = 'confirmed' AND ${roomSql({
+             svc: '?10',
+             start: '?5',
+             end: '?7',
+             now: '?8',
+             since: '?9',
+             units: '?11',
+             cap: '?12',
+             except: '?1',
+           })}
              AND NOT EXISTS (
                SELECT 1 FROM slot_timeoff WHERE site_id = ?2 AND (staff_id = '' OR staff_id = ?3)
                  AND start_at < ?6 AND end_at > ?5)`,
@@ -536,6 +720,9 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
           busyEnd,
           rt.now(),
           start - LONGEST,
+          service.id,
+          booking.units,
+          service.capacity,
         )
         .run();
       if ((r.meta?.changes ?? 0) > 0) return (await getBooking(booking.siteId, booking.id))!;
@@ -652,6 +839,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     freeTimes,
     holdBooking,
     getBooking,
+    bookingsThisMonth,
     bookingByToken,
     confirmBooking,
     cancelBooking,

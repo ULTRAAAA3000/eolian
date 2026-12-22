@@ -88,6 +88,9 @@ export function listItem(label: string, text: string): string {
 }
 
 export interface LayoutInput {
+  /** Both default to English. */
+  lang?: string;
+  privacyLabel?: string;
   /** Document title, also the inbox preview heading in some clients. */
   title: string;
   /** Hidden inbox preview text. */
@@ -125,7 +128,7 @@ export function renderLayout(input: LayoutInput): string {
   const logo = `${input.siteUrl}/email/logo-mark-light.png`;
   const privacy = `${input.siteUrl}/privacy`;
   return `<!doctype html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<html lang="${input.lang ?? 'en'}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -154,7 +157,7 @@ ${input.body}
     </td></tr>
     <tr><td class="pad" style="padding:22px 36px 0;">
       <p class="soft" style="margin:0 0 8px;font-family:${FONT_SANS};font-size:12px;line-height:19px;color:${COLORS.soft};">${esc(input.reason)}</p>
-      <p class="soft" style="margin:0 0 8px;font-family:${FONT_SANS};font-size:12px;line-height:19px;color:${COLORS.soft};">${input.unsubscribeUrl ? `<a class="soft" href="${esc(input.unsubscribeUrl)}" style="color:${COLORS.soft};text-decoration:underline;">Unsubscribe</a> &nbsp;·&nbsp; ` : ''}<a class="soft" href="${esc(privacy)}" style="color:${COLORS.soft};text-decoration:underline;">Privacy</a></p>
+      <p class="soft" style="margin:0 0 8px;font-family:${FONT_SANS};font-size:12px;line-height:19px;color:${COLORS.soft};">${input.unsubscribeUrl ? `<a class="soft" href="${esc(input.unsubscribeUrl)}" style="color:${COLORS.soft};text-decoration:underline;">Unsubscribe</a> &nbsp;·&nbsp; ` : ''}<a class="soft" href="${esc(privacy)}" style="color:${COLORS.soft};text-decoration:underline;">${esc(input.privacyLabel ?? 'Privacy')}</a></p>
       <p class="soft mono" style="margin:0;font-family:${FONT_MONO};font-size:11px;line-height:17px;letter-spacing:0.4px;color:${COLORS.soft};">${esc(LEGAL_LINE)}</p>
     </td></tr>
   </table>
@@ -165,12 +168,17 @@ ${input.body}
 }
 
 /** Plain-text footer shared by every email. */
-export function textFooter(input: { reason: string; unsubscribeUrl?: string; siteUrl: string }) {
+export function textFooter(input: {
+  reason: string;
+  unsubscribeUrl?: string;
+  siteUrl: string;
+  privacyLabel?: string;
+}) {
   return [
     '--',
     input.reason,
     ...(input.unsubscribeUrl ? [`Unsubscribe: ${input.unsubscribeUrl}`] : []),
-    `Privacy: ${input.siteUrl}/privacy`,
+    `${input.privacyLabel ?? 'Privacy'}: ${input.siteUrl}/privacy`,
     LEGAL_LINE,
   ].join('\n');
 }

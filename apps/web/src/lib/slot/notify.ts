@@ -3,7 +3,14 @@
  * ask for some, so bookings get a fixed number a day and one site only a part of that number.
  * Also used by the reminder job in apps/serve, hence no web-only imports.
  */
-import { formatWhen, unlinked, type Booking, type Core, type SlotConfig } from '@eolian/core';
+import {
+  formatMoney,
+  formatWhen,
+  unlinked,
+  type Booking,
+  type Core,
+  type SlotConfig,
+} from '@eolian/core';
 import type { MailMessage, Mailer, SendResult } from '../waitlist/mailer';
 import {
   renderOwnerEmail,
@@ -12,6 +19,7 @@ import {
   type OwnerKind,
   type VisitFacts,
 } from './emails';
+import { pickLang, siteLang, type Lang } from './lang';
 import { RESEND_DAILY_EMAILS } from './transport';
 
 const DAY = 86_400_000;
@@ -32,8 +40,8 @@ export interface SlotContext {
   config: SlotConfig;
 }
 
-export const manageUrl = (d: Pick<NotifyDeps, 'origin'>, token: string) =>
-  `${d.origin}/book/manage#t=${token}`;
+export const manageUrl = (d: Pick<NotifyDeps, 'origin'>, token: string, lang = '') =>
+  `${d.origin}/book/manage${lang && lang !== 'en' ? `?l=${lang}` : ''}#t=${token}`;
 export const bookUrl = (d: Pick<NotifyDeps, 'origin'>, slug: string) => `${d.origin}/book/${slug}`;
 
 /**
@@ -79,11 +87,20 @@ async function deliver(
 /** The site's name is free text; in mail to a stranger it must not carry a link. */
 const businessName = (name: string): string => unlinked(name, 60) || 'the business';
 
-const facts = (d: NotifyDeps, c: SlotContext, b: Booking): VisitFacts => ({
+/** Who serves is worth naming for a visit to a person, not for a table or a pre-order. */
+export function personOf(c: SlotConfig, b: Booking): string {
+  const service = c.services.find((s) => s.id === b.serviceId);
+  return service && (service.order || service.capacity > 1) ? '' : b.staffName;
+}
+
+const facts = (d: NotifyDeps, c: SlotContext, b: Booking, lang: Lang): VisitFacts => ({
   business: businessName(c.site.name),
   service: b.serviceName,
-  person: b.staffName,
-  when: formatWhen(b.start, c.config.timezone),
+  person: personOf(c.config, b),
+  when: formatWhen(b.start, c.config.timezone, lang),
+  people: b.units,
+  order: b.items.map((i) => `${i.qty}× ${i.name}`),
+  total: b.items.length ? formatMoney(b.total, b.currency, lang) : '',
   siteUrl: d.origin,
 });
 
@@ -95,11 +112,12 @@ export async function mailVisitor(
   kind: CustomerKind,
   url: string,
 ): Promise<boolean> {
+  const lang = pickLang(b.lang);
   const r = await deliver(
     d,
     c.site.id,
     {
-      ...renderVisitorEmail(kind, facts(d, c, b), url),
+      ...renderVisitorEmail(kind, facts(d, c, b, lang), url, lang),
       to: b.email,
       idempotencyKey: `slot-${kind}-${b.id}-${b.updatedAt}`,
     },
@@ -120,8 +138,9 @@ export async function mailOwner(
   const to = await d.core.ownerEmail(c.site.id);
   if (!to) return;
   const url = `${d.dashOrigin ?? d.origin}/dashboard/extensions/slot/${c.site.id}`;
+  const lang = pickLang(await siteLang(d.core, c.site.id));
   const r = await deliver(d, c.site.id, {
-    ...renderOwnerEmail(kind, facts(d, c, b), b, url),
+    ...renderOwnerEmail(kind, facts(d, c, b, lang), b, url, lang),
     to,
     replyTo: b.email,
     idempotencyKey: `slot-owner-${kind}-${b.id}-${b.updatedAt}`,
@@ -146,7 +165,15 @@ export async function sendReminders(
     // Claimed before anything is skipped, or skipped visits would fill every later batch.
     const token = await d.core.claimReminder(b.id);
     if (!token || !site || !slot || site.status === 'suspended') continue;
-    if (await mailVisitor(d, { site, config: slot.config }, b, 'reminder', manageUrl(d, token))) {
+    if (
+      await mailVisitor(
+        d,
+        { site, config: slot.config },
+        b,
+        'reminder',
+        manageUrl(d, token, b.lang),
+      )
+    ) {
       sent++;
       await new Promise((r) => setTimeout(r, pauseMs));
     }

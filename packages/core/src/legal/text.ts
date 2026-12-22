@@ -83,9 +83,9 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         `When you send a form we receive what you type${fields ? ` (${fields})` : ''} and use it to answer you. Legal basis: steps you asked for before a contract (art. 6(1)(b)) or our legitimate interest in answering enquiries (art. 6(1)(f)). We keep messages only as long as needed to deal with them, or longer where the law requires it.`,
       booking: 'Online booking',
       bookingText:
-        'When you book a visit we receive your name, email address, and the phone number and note if you add them, and use them to arrange the visit and to send you the confirmation and a reminder. Legal basis: the contract for the visit or steps you asked for before it (art. 6(1)(b)). Booking details are deleted 90 days after the visit, unconfirmed requests within about a day.',
+        'When you book a visit we receive your name, email address, and the phone number and note if you add them (and what you ordered, for a pre-order), and use them to arrange the visit and to send you the confirmation and a reminder. Legal basis: the contract for the visit or steps you asked for before it (art. 6(1)(b)). Booking details are deleted 90 days after the visit, unconfirmed requests within about a day.',
       recipients: 'Who receives the data',
-      bookingMail: 'Resend, which delivers the booking emails.',
+      bookingMail: 'Cloudflare and, as a backup, Resend, which deliver the booking emails.',
       eolian:
         'Eolian (eolian.app), the platform that hosts this site and stores form messages, running on Cloudflare.',
       mail: 'Resend, which delivers form messages to our email.',
@@ -155,9 +155,9 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         `Když odešlete formulář, dostaneme to, co do něj napíšete${fields ? ` (${fields})` : ''}, a použijeme to k odpovědi. Právní základ: kroky před uzavřením smlouvy na vaši žádost (čl. 6 odst. 1 písm. b) nebo náš oprávněný zájem odpovídat na dotazy (písm. f). Zprávy uchováváme jen po dobu nutnou k jejich vyřízení, případně déle, pokud to vyžaduje zákon.`,
       booking: 'Online rezervace',
       bookingText:
-        'Když si rezervujete návštěvu, dostaneme vaše jméno, e-mailovou adresu a případně telefon a poznámku a použijeme je k domluvě návštěvy a k zaslání potvrzení a připomínky. Právní základ: smlouva o návštěvě nebo kroky před jejím uzavřením na vaši žádost (čl. 6 odst. 1 písm. b). Údaje o rezervaci mažeme 90 dní po návštěvě, nepotvrzené žádosti přibližně do jednoho dne.',
+        'Když si rezervujete návštěvu, dostaneme vaše jméno, e-mailovou adresu a případně telefon a poznámku (u objednávky i objednané položky) a použijeme je k domluvě návštěvy a k zaslání potvrzení a připomínky. Právní základ: smlouva o návštěvě nebo kroky před jejím uzavřením na vaši žádost (čl. 6 odst. 1 písm. b). Údaje o rezervaci mažeme 90 dní po návštěvě, nepotvrzené žádosti přibližně do jednoho dne.',
       recipients: 'Kdo údaje dostává',
-      bookingMail: 'Resend, který doručuje e-maily o rezervaci.',
+      bookingMail: 'Cloudflare a záložně Resend, které doručují e-maily o rezervaci.',
       eolian:
         'Eolian (eolian.app), platforma, která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
       mail: 'Resend, který nám doručuje zprávy z formulářů e-mailem.',

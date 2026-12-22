@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { getCms } from '../cms/runtime';
+import { liveUrl } from '../cms/urls';
 import type { SlotDeps } from './api';
 import { slotMail, type SlotMailEnv } from './transport';
 
@@ -16,5 +17,6 @@ export async function getSlotDeps(): Promise<SlotDeps | null> {
     mailEnabled: !!mail,
     origin: cms.origin,
     dashOrigin: cms.dashOrigin,
+    filesBase: (slug) => liveUrl(cms, { slug }),
   };
 }

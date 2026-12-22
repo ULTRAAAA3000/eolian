@@ -669,6 +669,20 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    // Pre-orders and capacity: only additions, so bookings made before stay as they are.
+    id: 27,
+    name: 'slot_orders',
+    statements: [
+      `ALTER TABLE slot_bookings ADD COLUMN units INTEGER NOT NULL DEFAULT 1`,
+      `ALTER TABLE slot_bookings ADD COLUMN items TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE slot_bookings ADD COLUMN total INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE slot_bookings ADD COLUMN currency TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE slot_bookings ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
+      // The monthly limit is counted on every booking.
+      `CREATE INDEX slot_bookings_made ON slot_bookings (site_id, created_at)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {
