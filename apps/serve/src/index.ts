@@ -2,6 +2,7 @@ import {
   applyMigrations,
   createCore,
   collectOrphanBlobs,
+  dohTxt,
   purgeAuthData,
   purgeExpiredSites,
   r2BlobStore,
@@ -67,13 +68,13 @@ export async function handleFetch(request: Request, env: Env): Promise<Response>
   const url = new URL(request.url);
   const core = coreOf(env);
   const slug = slugFromHost(url.host, sitesDomainOf(env.SITES_DOMAIN));
-  if (slug && url.protocol === 'http:') {
-    return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
-  }
+  const toHttps = () => Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
+  if (slug && url.protocol === 'http:') return toHttps();
   // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
   const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
   // Different words for different causes, so a screenshot is enough to tell what is wrong.
   if (!site) return text(404, 'There is no site at this address.');
+  if (url.protocol === 'http:') return toHttps();
   if (site.status === 'suspended') return text(404, 'This site is not available.');
   if (!site.liveCommitId) return text(404, 'This site has not been published yet.');
   if (site.expiresAt !== null && site.expiresAt <= Date.now()) {
@@ -138,6 +139,13 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     'collect_orphan_blobs',
     async () => (await collectOrphanBlobs({ db: env.CMS_DB, blobs })) ?? {},
     (r) => Object.values(r as Record<string, unknown>).some((v) => typeof v === 'number' && v > 0),
+    { rethrow: false },
+  );
+  await tracked(
+    core,
+    'recheck_domains',
+    () => core.recheckDomains(dohTxt()),
+    (r) => r.lapsed > 0 || r.expired > 0,
     { rethrow: false },
   );
   await tracked(

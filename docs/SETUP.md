@@ -412,22 +412,51 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 
 ### 4.6 Свои домены клиентов (Cloudflare for SaaS)
 
-⚠️ **Не включайте до решения по риску R-01** из `docs/security-audit.md`: владение доменом
-подтверждается только CNAME, поэтому при снятии домена с сайта оставленный CNAME позволяет занять
-имя (dangling takeover). Нужна TXT-проверка `_eolian-challenge.<host>` и срок жизни заявок;
-пока этого нет в коде, функция остаётся выключенной (блок в дашборде пишет «not switched on yet»).
-Когда я это сделаю, шаги такие:
+Человек подключает домен, который уже купил у своего регистратора (мы домены не продаём). В кабинете
+сайта он добавляет домен, создаёт у регистратора две записи и жмёт **Check**:
 
-1. Зона `eolian.fyi` → **SSL/TLS** → **Custom Hostnames** (Cloudflare for SaaS). Первые 100 доменов
-   бесплатно, дальше около $0,10 в месяц за домен (проверьте цену на странице Cloudflare).
-2. DNS: **A** `domains` → `192.0.2.1`, **Proxied**; в **Custom Hostnames** → **Fallback Origin**
-   укажите `domains.eolian.fyi`.
-3. **API Token** (профиль → API Tokens → Custom): **Zone → SSL and Certificates → Edit**, только
-   зона `eolian.fyi`.
-4. На Worker `eolian`: `CF_API_TOKEN` (**Secret**), `CF_SAAS_ZONE_ID` (Variable, Zone ID зоны
-   `eolian.fyi`), `CUSTOM_DOMAIN_TARGET` = `domains.eolian.fyi` (Variable). Задавать нужно все три.
-5. Клиентам: для `www.домен.com` нужен CNAME на `domains.eolian.fyi`; корневой домен без `www`
-   работает только у DNS-провайдеров с CNAME flattening. На сайт максимум 3 домена.
+- **TXT** `_eolian-challenge.<домен>` со значением, уникальным для этого сайта (доказывает, что домен
+  его). Пока записи нет, сертификат не запрашивается и домен не обслуживается. Неподтверждённая
+  заявка удаляется через 3 дня и никому не мешает занять имя.
+- **CNAME** `<домен>` → `domains.eolian.fyi`.
+
+Раз в сутки `eolian-serve` перепроверяет TXT. Если записи нет 3 дня подряд, домен отключается. Тот,
+кто контролирует DNS сейчас, всегда может забрать домен себе своей TXT-записью.
+
+**Настройка (один раз, ~15 минут).** Нужны деплой этой версии `eolian` и `eolian-serve`.
+
+1. dash.cloudflare.com → зона **`eolian.fyi`** → **SSL/TLS** → **Custom Hostnames** → включить
+   **Cloudflare for SaaS** (может попросить подтвердить способ оплаты).
+2. Та же зона → **DNS** → **Records** → добавить две записи, обе **Proxied** (оранжевое облако):
+   - **AAAA**, имя `fallback`, адрес `100::` (сервера за ним нет, запросы забирает Worker);
+   - **CNAME**, имя `domains`, цель `fallback.eolian.fyi`.
+3. **SSL/TLS** → **Custom Hostnames** → **Fallback Origin** → `fallback.eolian.fyi` →
+   **Add Fallback Origin**. Дождаться статуса **Active**.
+4. Проверить **Workers Routes** той же зоны: там должен быть маршрут `*/*` на Worker `eolian-serve`
+   (он задан в коде и появляется при деплое). Ничего добавлять не нужно.
+5. Профиль (справа вверху) → **API Tokens** → **Create Token** → **Create Custom Token**:
+   разрешение **Zone** → **SSL and Certificates** → **Edit**; Zone Resources: **Include** →
+   **Specific zone** → `eolian.fyi`. Скопировать токен (показывается один раз).
+6. Zone ID: страница **Overview** зоны `eolian.fyi`, справа внизу (**API** → Zone ID).
+7. **Workers & Pages** → Worker **`eolian`** (не `eolian-serve`) → **Settings** → **Variables and
+   Secrets**:
+   - `CF_API_TOKEN`, тип **Secret**, значение из шага 5;
+   - `CF_SAAS_ZONE_ID`, тип Text, значение из шага 6;
+   - `CUSTOM_DOMAIN_TARGET`, тип Text, `domains.eolian.fyi`.
+     Нажать **Deploy**. Нужны все три, иначе в кабинете написано «not switched on yet».
+8. Проверка: в кабинете любого своего сайта → **Domain** → добавить поддомен своего домена
+   (например `test.ваш-домен.com`), создать обе записи, нажать **Check**. Статус `active` обычно
+   появляется за несколько минут (обновите страницу).
+
+**Корневой домен без `www`** (`example.com`): обычный CNAME там ставить нельзя. Работает, если
+регистратор умеет CNAME flattening / ALIAS / ANAME, но Cloudflare официально гарантирует это только
+с платным Apex Proxying (Enterprise). Надёжный путь для клиента: подключить `www.example.com`, а с
+корня настроить у регистратора перенаправление на `www`.
+
+**Сколько стоит:** первые **100 доменов бесплатно**, дальше **$0,10 в месяц** за каждый (до 50 000);
+сертификаты входят ([тарифы Cloudflare](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/plans/),
+проверено 22.12.2026). Запросы к таким сайтам идут в обычную квоту Workers Paid. На один сайт
+максимум 3 домена.
 
 ### 4.7 Прочие рекомендации аудита (по желанию)
 
@@ -449,32 +478,32 @@ Claude Code (терминал): `claude mcp add --transport http eolian https://
 
 ### Worker `eolian` (`apps/web`)
 
-| Имя                                                                           | Тип                          | Нужно для                      | Откуда значение                          | Шаг |
-| ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------ | ---------------------------------------- | --- |
-| `SITES_DOMAIN`                                                                | Variable                     | сайты клиентов                 | `eolian.fyi`                             | 1.3 |
-| `DASH_URL`                                                                    | Variable                     | дашборд на поддомене           | `https://dash.eolian.app`                | 1.4 |
-| `GOOGLE_CLIENT_ID`                                                            | Variable                     | вход Google                    | Google Cloud, OAuth client               | 1.4 |
-| `GOOGLE_CLIENT_SECRET`                                                        | Secret                       | вход Google                    | Google Cloud, OAuth client               | 1.4 |
-| `RESEND_API_KEY`                                                              | Secret                       | все письма                     | Resend → API Keys                        | 1.5 |
-| `WAITLIST_FROM`                                                               | Variable                     | нет                            | по умолчанию `Eolian <hello@eolian.app>` | 1.5 |
-| `WAITLIST_REPLY_TO`                                                           | Variable                     | нет                            | ящик для ответов                         | 1.5 |
-| `WAITLIST_ADMIN_TOKEN`                                                        | Secret                       | `/api/waitlist/flush`          | случайная строка                         | 1.5 |
-| `TURNSTILE_SITE_KEY`                                                          | Variable                     | вход паролем, админка          | Turnstile → Site key                     | 1.6 |
-| `TURNSTILE_SECRET_KEY`                                                        | Secret                       | вход паролем, админка          | Turnstile → Secret key                   | 1.6 |
-| `ADMIN_USERNAME`                                                              | Secret                       | админка                        | любой логин                              | 2.1 |
-| `ADMIN_PASSWORD_HASH`                                                         | Secret                       | админка                        | `node scripts/admin-setup.mjs --totp`    | 2.1 |
-| `ADMIN_SESSION_SECRET`                                                        | Secret                       | админка                        | то же                                    | 2.1 |
-| `ADMIN_TOTP_SECRET`                                                           | Secret                       | админка (2FA)                  | то же                                    | 2.1 |
-| `ABUSE_EMAIL`                                                                 | Secret                       | письма о жалобах               | ваш ящик                                 | 2.1 |
-| `EXTENSIONS_SECRET`                                                           | Secret                       | расширения                     | случайная строка, 24+ символа            | 2.2 |
-| `SITE_URL`                                                                    | Variable                     | нет                            | по умолчанию `https://eolian.app`        |     |
-| `DOCTOR_KV`                                                                   | KV bind                      | нет                            | KV `eolian-doctor`                       | 4.2 |
-| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable                     | нет                            | тонкая настройка Doctor                  | 4.2 |
-| `GSC_SERVICE_ACCOUNT_JSON`                                                    | Secret                       | SEO в админке                  | JSON сервисного аккаунта                 | 4.3 |
-| `GSC_SITE_URL`                                                                | Variable                     | SEO в админке                  | `sc-domain:eolian.app`                   | 4.3 |
-| `CF_ANALYTICS_TOKEN`                                                          | Secret                       | трафик в админке               | токен Zone → Analytics → Read            | 4.3 |
-| `CF_ANALYTICS_ZONE_ID`                                                        | Variable                     | трафик в админке               | Zone ID `eolian.app`                     | 4.3 |
-| `CF_API_TOKEN`, `CF_SAAS_ZONE_ID`, `CUSTOM_DOMAIN_TARGET`                     | Secret / Variable / Variable | свои домены (пока не включать) | см. 4.6                                  | 4.6 |
+| Имя                                                                           | Тип                          | Нужно для             | Откуда значение                          | Шаг |
+| ----------------------------------------------------------------------------- | ---------------------------- | --------------------- | ---------------------------------------- | --- |
+| `SITES_DOMAIN`                                                                | Variable                     | сайты клиентов        | `eolian.fyi`                             | 1.3 |
+| `DASH_URL`                                                                    | Variable                     | дашборд на поддомене  | `https://dash.eolian.app`                | 1.4 |
+| `GOOGLE_CLIENT_ID`                                                            | Variable                     | вход Google           | Google Cloud, OAuth client               | 1.4 |
+| `GOOGLE_CLIENT_SECRET`                                                        | Secret                       | вход Google           | Google Cloud, OAuth client               | 1.4 |
+| `RESEND_API_KEY`                                                              | Secret                       | все письма            | Resend → API Keys                        | 1.5 |
+| `WAITLIST_FROM`                                                               | Variable                     | нет                   | по умолчанию `Eolian <hello@eolian.app>` | 1.5 |
+| `WAITLIST_REPLY_TO`                                                           | Variable                     | нет                   | ящик для ответов                         | 1.5 |
+| `WAITLIST_ADMIN_TOKEN`                                                        | Secret                       | `/api/waitlist/flush` | случайная строка                         | 1.5 |
+| `TURNSTILE_SITE_KEY`                                                          | Variable                     | вход паролем, админка | Turnstile → Site key                     | 1.6 |
+| `TURNSTILE_SECRET_KEY`                                                        | Secret                       | вход паролем, админка | Turnstile → Secret key                   | 1.6 |
+| `ADMIN_USERNAME`                                                              | Secret                       | админка               | любой логин                              | 2.1 |
+| `ADMIN_PASSWORD_HASH`                                                         | Secret                       | админка               | `node scripts/admin-setup.mjs --totp`    | 2.1 |
+| `ADMIN_SESSION_SECRET`                                                        | Secret                       | админка               | то же                                    | 2.1 |
+| `ADMIN_TOTP_SECRET`                                                           | Secret                       | админка (2FA)         | то же                                    | 2.1 |
+| `ABUSE_EMAIL`                                                                 | Secret                       | письма о жалобах      | ваш ящик                                 | 2.1 |
+| `EXTENSIONS_SECRET`                                                           | Secret                       | расширения            | случайная строка, 24+ символа            | 2.2 |
+| `SITE_URL`                                                                    | Variable                     | нет                   | по умолчанию `https://eolian.app`        |     |
+| `DOCTOR_KV`                                                                   | KV bind                      | нет                   | KV `eolian-doctor`                       | 4.2 |
+| `DOCTOR_CACHE_TTL_SECONDS`, `DOCTOR_SCAN_LIMIT`, `DOCTOR_SCAN_WINDOW_SECONDS` | Variable                     | нет                   | тонкая настройка Doctor                  | 4.2 |
+| `GSC_SERVICE_ACCOUNT_JSON`                                                    | Secret                       | SEO в админке         | JSON сервисного аккаунта                 | 4.3 |
+| `GSC_SITE_URL`                                                                | Variable                     | SEO в админке         | `sc-domain:eolian.app`                   | 4.3 |
+| `CF_ANALYTICS_TOKEN`                                                          | Secret                       | трафик в админке      | токен Zone → Analytics → Read            | 4.3 |
+| `CF_ANALYTICS_ZONE_ID`                                                        | Variable                     | трафик в админке      | Zone ID `eolian.app`                     | 4.3 |
+| `CF_API_TOKEN`, `CF_SAAS_ZONE_ID`, `CUSTOM_DOMAIN_TARGET`                     | Secret / Variable / Variable | свои домены           | см. 4.6                                  | 4.6 |
 
 ### Worker `eolian-serve` (`apps/serve`)
 
