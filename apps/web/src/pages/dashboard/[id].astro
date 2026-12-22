@@ -3,6 +3,7 @@ import { previewUrl } from '../../lib/cms/urls';
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import NeedsBuildHelp from '../../components/app/NeedsBuildHelp.astro';
 import Icon from '../../components/app/Icon.astro';
 import TouchLink from '../../components/app/TouchLink.astro';
 import { isInstalled } from '../../lib/extensions/builtin';
@@ -17,6 +18,8 @@ import {
   dohTxt,
   isImagePath,
   needsApproval,
+  NeedsBuildError,
+  type NeedsBuild,
   LEGAL_FIELDS,
   LEGAL_PATHS,
   readLegalFacts,
@@ -52,6 +55,7 @@ const here = `/dashboard/${site.id}`;
 let newToken: string | null = null;
 let notice: string | null = null;
 let problem: string | null = null;
+let needsBuild: NeedsBuild | undefined;
 /** Which panel the last action belongs to, so it is open again after the page reloads. */
 let panel = '';
 const PANELS: Record<string, string> = {
@@ -151,6 +155,7 @@ if (Astro.request.method === 'POST') {
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;
     problem = e.message;
+    if (e instanceof NeedsBuildError) needsBuild = e.build;
     const bad = (e.findings ?? [])
       .filter((f) => f.level === 'block')
       .slice(0, 3)
@@ -674,7 +679,10 @@ const fmt = (ms: number) =>
   </Sheet>
 
   <Sheet id="files" title="Files and export" open={panel === 'files'}>
-    {panel === 'files' && problem && (
+    {needsBuild && (
+      <NeedsBuildHelp build={needsBuild} mcp={`${origin}/mcp/account`} siteName={site.name} />
+    )}
+    {panel === 'files' && problem && !needsBuild && (
       <p role="alert" class="border border-bad px-4 py-3 text-bad">
         {problem}
       </p>
