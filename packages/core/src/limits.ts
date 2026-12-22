@@ -23,6 +23,10 @@ export interface AccountLimits {
   uploadBytesPerDay: number;
   /** The fuse against many accounts: uploads stop when all sites together reach it. */
   platformStorageBytes: number;
+  /** Versions one site can get in 24 hours; each one adds rows to the shared database. */
+  publishesPerSitePerDay: number;
+  /** Sites made without an account, by everyone together. Signed-in people are not counted. */
+  unclaimedSitesPerHour: number;
 }
 
 const MB = 1024 * 1024;
@@ -38,6 +42,8 @@ export const BETA_LIMITS: AccountLimits = {
   unclaimedSiteBytes: 100 * MB,
   uploadBytesPerDay: 300 * MB,
   platformStorageBytes: 50 * GB,
+  publishesPerSitePerDay: 100,
+  unclaimedSitesPerHour: 200,
 };
 
 export interface LimitField {
@@ -110,6 +116,22 @@ export const LIMIT_FIELDS: LimitField[] = [
     1,
     10_000,
     'New uploads stop for everyone at this total. R2 costs about $0.015 per GB a month.',
+  ),
+  field(
+    'publishesPerSitePerDay',
+    'Versions per site a day',
+    '',
+    10,
+    2000,
+    'Publishes and restores. Stops a script from filling the shared database.',
+  ),
+  field(
+    'unclaimedSitesPerHour',
+    'Unclaimed sites an hour',
+    '',
+    10,
+    10_000,
+    'All visitors together. A fuse against mass sign-ups; signed-in people are not affected.',
   ),
   field('sites', 'Sites per account', '', 1, 100, 'Existing sites stay when you lower it.'),
   field('formMessagesPerMonth', 'Form messages a month', '', 10, 100_000, 'Per account.'),

@@ -196,7 +196,7 @@ export function createAccounts(
         )
         .bind(hash, now, accountId),
     ]);
-    if ((r?.meta?.changes ?? 0) !== 1) {
+    if ((r?.meta?.changes ?? 0) < 1) {
       // A good code that did not claim means the account is full; say that instead.
       const owned = await db
         .prepare(`SELECT COUNT(*) AS n FROM sites WHERE account_id = ?`)

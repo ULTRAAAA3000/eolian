@@ -3,6 +3,7 @@ import type { Core } from './core';
 import type { BlobStore, Runtime, SqlDatabase } from './ports';
 import { blobKey } from './hash';
 import { dropStage } from './transplant/store';
+import { readCursor, writeCursor } from './cursors';
 import { buildSourceKey } from './builds';
 import { REPORT_RETENTION_MS } from './moderation';
 import { systemRuntime } from './ports';
@@ -30,6 +31,8 @@ export interface VerifyDeps {
   /** Attempts before the site is rolled back. One attempt per cron run. */
   maxAttempts?: number;
   limit?: number;
+  /** Versions older than this are left alone (default a week). */
+  maxAgeMs?: number;
 }
 
 export interface VerifyResult {
@@ -71,11 +74,17 @@ export async function verifyLive(deps: VerifyDeps): Promise<VerifyResult> {
     await deps.db
       .prepare(
         `SELECT c.id, c.site_id, c.seq, c.verify_attempts, s.slug FROM commits c
-         JOIN sites s ON s.live_commit_id = c.id
-         WHERE c.verify_state IS NULL AND c.kind = 'publish' AND c.created_at <= ? AND s.status != 'suspended'
+         CROSS JOIN sites s ON s.id = c.site_id AND s.live_commit_id = c.id
+         WHERE c.verify_state IS NULL AND c.kind = 'publish' AND c.created_at <= ? AND c.created_at > ? AND s.status != 'suspended'
          ORDER BY c.created_at LIMIT ?`,
       )
-      .bind(rt.now() - (deps.minAgeMs ?? 60_000), deps.limit ?? 25)
+      // A version replaced before its check is never checked. The lower bound keeps those from
+      // being read again every minute for ever.
+      .bind(
+        rt.now() - (deps.minAgeMs ?? 60_000),
+        rt.now() - (deps.maxAgeMs ?? 7 * 24 * 3600_000),
+        deps.limit ?? 25,
+      )
       .all<{ id: string; site_id: string; seq: number; verify_attempts: number; slug: string }>()
   ).results;
 
@@ -339,32 +348,57 @@ export async function deleteAccountData(
 /**
  * Removes file contents that no version and no draft refers to (e.g. from discarded drafts).
  * Only blobs older than `minAgeMs` are touched, so an upload in flight is never lost.
+ *
+ * Each run looks at the next `scan` blobs and remembers where it stopped, so the cost of a run
+ * does not grow with the number of stored files.
  */
 export async function collectOrphanBlobs(deps: {
   db: SqlDatabase;
   blobs: BlobStore;
   runtime?: Runtime;
   minAgeMs?: number;
+  /** Most files removed in one run. */
   limit?: number;
+  /** Most files looked at in one run. */
+  scan?: number;
 }): Promise<{ removed: number }> {
   const rt = deps.runtime ?? systemRuntime;
   const cutoff = rt.now() - (deps.minAgeMs ?? 60 * 60 * 1000);
+  const limit = deps.limit ?? 100;
+  const scan = deps.scan ?? 1000;
+  const [afterSite = '', afterHash = ''] = (
+    (await readCursor(deps.db, 'orphan_blobs')) ?? ''
+  ).split(' ');
   const rows = (
     await deps.db
       .prepare(
-        `SELECT b.site_id, b.hash FROM blobs b
-         WHERE b.created_at < ?1
-           AND NOT EXISTS (SELECT 1 FROM commit_files f JOIN commits c ON c.id = f.commit_id
-                           WHERE c.site_id = b.site_id AND f.blob_hash = b.hash)
+        `SELECT b.site_id, b.hash, (b.created_at < ?1
+           AND NOT EXISTS (SELECT 1 FROM commit_files f CROSS JOIN commits c ON c.id = f.commit_id
+                           WHERE f.blob_hash = b.hash AND c.site_id = b.site_id)
            AND NOT EXISTS (SELECT 1 FROM draft_files d WHERE d.site_id = b.site_id AND d.blob_hash = b.hash)
-         LIMIT ?2`,
+         ) AS orphan
+         FROM blobs b WHERE (b.site_id, b.hash) > (?2, ?3) ORDER BY b.site_id, b.hash LIMIT ?4`,
       )
-      .bind(cutoff, deps.limit ?? 100)
-      .all<{ site_id: string; hash: string }>()
+      .bind(cutoff, afterSite, afterHash, scan)
+      .all<{ site_id: string; hash: string; orphan: number }>()
   ).results;
   let removed = 0;
+  let last: { site_id: string; hash: string } | undefined;
   for (const r of rows) {
+    if (removed >= limit) break;
+    last = r;
+    if (!r.orphan) continue;
     try {
+      // Removing takes a while, and somebody may have added the same file again meanwhile.
+      const used = await deps.db
+        .prepare(
+          `SELECT EXISTS (SELECT 1 FROM draft_files WHERE site_id = ?1 AND blob_hash = ?2)
+             OR EXISTS (SELECT 1 FROM commit_files f CROSS JOIN commits c ON c.id = f.commit_id
+                        WHERE f.blob_hash = ?2 AND c.site_id = ?1) AS used`,
+        )
+        .bind(r.site_id, r.hash)
+        .first<{ used: number }>();
+      if (used?.used) continue;
       await deps.blobs.delete(blobKey(r.site_id, r.hash));
       await deps.db
         .prepare(
@@ -375,9 +409,12 @@ export async function collectOrphanBlobs(deps: {
         .run();
       removed++;
     } catch {
-      // retried on the next run
+      // retried on the next pass
     }
   }
+  // At the end of the table the next run starts over.
+  const done = rows.length < scan && last === rows.at(-1);
+  await writeCursor(deps.db, 'orphan_blobs', done || !last ? '' : `${last.site_id} ${last.hash}`);
   return { removed };
 }
 

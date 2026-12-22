@@ -2,6 +2,9 @@ import {
   applyMigrations,
   createCore,
   collectOrphanBlobs,
+  copyBlobs,
+  dumpDatabase,
+  expireBackups,
   dohTxt,
   isPreviewLabel,
   purgeAuthData,
@@ -13,11 +16,14 @@ import {
   purgeAnalytics,
   type Core,
   type LiveResponse,
+  prefersMarkdown,
   type R2BucketLike,
-  type Site,
+  type ServingState,
   type SqlDatabase,
 } from '@eolian/core';
 import { sitesDomainOf, slugFromHost } from './host';
+import { cached, cacheKey, edgeCache, ttlFor, type Answer } from './cache';
+import { raiseAlerts } from './alerts';
 import { sendEndedMail } from '../../web/src/lib/canon/ended';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
@@ -31,12 +37,19 @@ export interface Env extends SlotMailEnv {
   SITES_DOMAIN?: string;
   /** Origin of the main site, where the report page lives. Optional. */
   SITE_URL?: string;
+  /** A second bucket for backups (cloudflare.config.ts). Optional. */
+  CMS_BACKUP?: R2BucketLike;
+  /** Where to write when something needs the owner (Worker secret). Optional. */
+  ALERT_EMAIL?: string;
   /** "http" makes the live check fetch the public URL; default checks in-process. */
   LIVE_CHECK_MODE?: string;
 }
 
-const SITE_CACHE_MS = 5_000;
-const siteCache = new Map<string, { at: number; site: Site | null }>();
+const HOST_CACHE_MS = 5_000;
+/** How long a page may still come from the edge cache when the database does not answer. */
+const STALE_MS = 10 * 60_000;
+const hostCache = new Map<string, { at: number; id: string | null }>();
+const lastSeen = new Map<string, { at: number; state: ServingState }>();
 
 const text = (status: number, body: string, extra: Record<string, string> = {}) =>
   new Response(body, {
@@ -44,29 +57,59 @@ const text = (status: number, body: string, extra: Record<string, string> = {}) 
     headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...extra },
   });
 
+const cores = new WeakMap<SqlDatabase, Core>();
+
+/**
+ * One core per isolate, not per request: it remembers the day's analytics salt and how many
+ * different pages and sources a site was given today.
+ */
 function coreOf(env: Env): Core {
-  return createCore({ db: env.CMS_DB, blobs: r2BlobStore(env.CMS_FILES) });
+  let core = cores.get(env.CMS_DB);
+  if (!core) {
+    core = createCore({ db: env.CMS_DB, blobs: r2BlobStore(env.CMS_FILES) });
+    cores.set(env.CMS_DB, core);
+  }
+  return core;
 }
 
-async function findSite(core: Core, slug: string): Promise<Site | null> {
-  const hit = siteCache.get(slug);
-  if (hit && Date.now() - hit.at < SITE_CACHE_MS) return hit.site;
-  const site = await core.getSiteBySlug(slug);
-  if (siteCache.size > 500) siteCache.clear();
-  siteCache.set(slug, { at: Date.now(), site });
-  return site;
-}
-
-async function findSiteByHost(core: Core, hostname: string): Promise<Site | null> {
+/** Only which site a customer's domain belongs to is remembered; its state is always read. */
+async function siteIdByHost(core: Core, hostname: string): Promise<string | null> {
   const host = hostname.toLowerCase().replace(/\.$/, '');
-  const key = `host:${host}`;
-  const hit = siteCache.get(key);
-  if (hit && Date.now() - hit.at < SITE_CACHE_MS) return hit.site;
+  const hit = hostCache.get(host);
+  if (hit && Date.now() - hit.at < HOST_CACHE_MS) return hit.id;
   const id = await core.siteIdForHostname(host);
-  const site = id ? await core.getSite(id).catch(() => null) : null;
-  if (siteCache.size > 500) siteCache.clear();
-  siteCache.set(key, { at: Date.now(), site });
-  return site;
+  if (hostCache.size > 500) hostCache.clear();
+  hostCache.set(host, { at: Date.now(), id });
+  return id;
+}
+
+/**
+ * The state of the site behind an address. If the database fails, what it said a moment ago is
+ * used, so that pages already in the edge cache stay up through a short outage.
+ */
+async function stateOf(
+  core: Core,
+  host: string,
+  slug: string | null,
+  hostname: string,
+): Promise<{ state: ServingState | null; stale: boolean }> {
+  try {
+    const id = slug ? null : await siteIdByHost(core, hostname);
+    const state = slug
+      ? await core.servingState({ slug })
+      : id
+        ? await core.servingState({ id })
+        : null;
+    if (state) {
+      if (lastSeen.size > 1000) lastSeen.clear();
+      lastSeen.set(host, { at: Date.now(), state });
+    } else lastSeen.delete(host);
+    return { state, stale: false };
+  } catch (e) {
+    const last = lastSeen.get(host);
+    if (last && Date.now() - last.at < STALE_MS) return { state: last.state, stale: true };
+    throw e;
+  }
 }
 
 /** Addresses with non-Latin letters are stored the way people read them. */
@@ -123,7 +166,7 @@ export async function handleFetch(
     );
   }
   // Not <slug>.<sites domain>: it may be a customer's own domain (active custom hostnames only).
-  const site = slug ? await findSite(core, slug) : await findSiteByHost(core, url.hostname);
+  const { state: site, stale } = await stateOf(core, url.host, slug, url.hostname);
   // Different words for different causes, so a screenshot is enough to tell what is wrong.
   if (!site) return text(404, 'There is no site at this address.');
   if (url.protocol === 'http:') return toHttps();
@@ -133,15 +176,42 @@ export async function handleFetch(
     return text(410, 'This unclaimed site has expired.');
   }
 
-  const res = await core.serve(site.id, url.pathname, {
-    ifNoneMatch: request.headers.get('if-none-match'),
-    accept: request.headers.get('accept'),
-    baseUrl: `https://${url.host}/`,
-    reportUrl:
-      site.accountId === null
-        ? `${(env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '')}/report?site=${site.slug}`
-        : undefined,
-  });
+  const accept = request.headers.get('accept');
+  const ifNoneMatch = request.headers.get('if-none-match');
+  const render = (match: string | null) => () =>
+    core.serve(site.id, url.pathname, {
+      ifNoneMatch: match,
+      accept,
+      baseUrl: `https://${url.host}/`,
+      reportUrl:
+        site.accountId === null
+          ? `${(env.SITE_URL || 'https://eolian.app').replace(/\/+$/, '')}/report?site=${site.slug}`
+          : undefined,
+    });
+
+  const cache = edgeCache();
+  let res: Answer;
+  if (cache) {
+    const domain = sitesDomainOf(env.SITES_DOMAIN);
+    const markdown = prefersMarkdown(accept);
+    const now = Date.now();
+    const key = await cacheKey(domain, site, url, markdown, now);
+    res = await cached({
+      cache,
+      key,
+      ttl: ttlFor(site, now),
+      ifNoneMatch,
+      render: render(null),
+      stillCurrent: async () => {
+        if (stale) return false;
+        const fresh = await core.servingState({ id: site.id });
+        return !!fresh && (await cacheKey(domain, fresh, url, markdown, now)).url === key.url;
+      },
+      waitUntil: ctx ? (p) => ctx.waitUntil(p) : undefined,
+    });
+  } else {
+    res = await render(ifNoneMatch)();
+  }
   // The page served when nothing matched is a 404, so only real pages are listed.
   if (isPageVisit(request, res.status, res.headers['content-type'])) {
     const counted = core
@@ -163,7 +233,7 @@ export async function handleFetch(
   return respond(request, res);
 }
 
-function respond(request: Request, res: Awaited<ReturnType<Core['serve']>>): Response {
+function respond(request: Request, res: Answer): Response {
   return new Response(request.method === 'HEAD' ? null : (res.body as BodyInit | null), {
     status: res.status,
     headers: res.headers,
@@ -179,7 +249,7 @@ async function tracked<T>(
   job: string,
   run: () => Promise<T>,
   notable: (r: T) => boolean,
-  opts: { rethrow: boolean },
+  failed: string[],
 ): Promise<T | undefined> {
   try {
     const r = await run();
@@ -191,13 +261,26 @@ async function tracked<T>(
     await core.admin
       .recordJobRun(job, { ok: false, error: e instanceof Error ? e.message : String(e) })
       .catch(() => undefined);
-    if (opts.rethrow) throw e;
+    console.error('job failed', job, e);
+    failed.push(job);
     return undefined;
   }
 }
 
-export async function handleScheduled(env: Env): Promise<{ purged: number; verified: unknown }> {
+/**
+ * One run of the cron. `at` is the scheduled time: jobs that need not run every minute run on
+ * their own minutes. Without it everything runs.
+ *
+ * A job that fails never keeps the others from running; the run as a whole fails at the end.
+ */
+export async function handleScheduled(
+  env: Env,
+  at?: number,
+): Promise<{ purged: number; verified: unknown }> {
   await applyMigrations(env.CMS_DB);
+  const minute = at === undefined ? null : Math.floor(at / 60_000);
+  const due = (every: number, offset: number) => minute === null || minute % every === offset;
+  const failed: string[] = [];
   const core = coreOf(env);
   const blobs = r2BlobStore(env.CMS_FILES);
   const purge = await tracked(
@@ -205,71 +288,82 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     'purge_expired_sites',
     () => purgeExpiredSites({ db: env.CMS_DB, blobs }),
     (r) => r.purged > 0,
-    { rethrow: true },
+    failed,
   );
   const purged = purge?.purged ?? 0;
-  await tracked(
-    core,
-    'collect_orphan_blobs',
-    async () => (await collectOrphanBlobs({ db: env.CMS_DB, blobs })) ?? {},
-    (r) => Object.values(r as Record<string, unknown>).some((v) => typeof v === 'number' && v > 0),
-    { rethrow: false },
-  );
+  if (due(10, 3)) {
+    await tracked(
+      core,
+      'collect_orphan_blobs',
+      async () => (await collectOrphanBlobs({ db: env.CMS_DB, blobs })) ?? {},
+      (r) =>
+        Object.values(r as Record<string, unknown>).some((v) => typeof v === 'number' && v > 0),
+      failed,
+    );
+  }
   await tracked(
     core,
     'recheck_domains',
     () => core.recheckDomains(dohTxt()),
     (r) => r.lapsed > 0 || r.expired > 0,
-    { rethrow: false },
+    failed,
   );
   await tracked(
     core,
     'abuse_scan',
     () => scanLive({ db: env.CMS_DB, blobs }),
     (r) => r.flagged > 0,
-    { rethrow: false },
+    failed,
   );
-  await tracked(
-    core,
-    'purge_transplants',
-    async () => ({ closed: await core.transplant.purge() }),
-    (r) => r.closed > 0,
-    { rethrow: false },
-  );
-  await tracked(
-    core,
-    'purge_auth_data',
-    () => purgeAuthData({ db: env.CMS_DB }),
-    () => false,
-    {
-      rethrow: false,
-    },
-  );
+  if (due(10, 5)) {
+    await tracked(
+      core,
+      'purge_transplants',
+      async () => ({ closed: await core.transplant.purge() }),
+      (r) => r.closed > 0,
+      failed,
+    );
+  }
+  if (due(60, 17)) {
+    await tracked(
+      core,
+      'purge_auth_data',
+      () => purgeAuthData({ db: env.CMS_DB }),
+      () => false,
+      failed,
+    );
+  }
 
-  await tracked(
-    core,
-    'purge_analytics',
-    () => purgeAnalytics({ db: env.CMS_DB }),
-    () => false,
-    { rethrow: false },
-  );
+  if (due(60, 27)) {
+    await tracked(
+      core,
+      'purge_analytics',
+      () => purgeAnalytics({ db: env.CMS_DB }),
+      () => false,
+      failed,
+    );
+  }
 
   // Dead holds and visitors' old details go, with or without a mail key.
-  await tracked(
-    core,
-    'purge_bookings',
-    async () => ({ removed: await core.purgeBookings() }),
-    () => false,
-    { rethrow: false },
-  );
+  if (due(60, 37)) {
+    await tracked(
+      core,
+      'purge_bookings',
+      async () => ({ removed: await core.purgeBookings() }),
+      () => false,
+      failed,
+    );
+  }
   // Old price requests and their photos go, with or without a mail key.
-  await tracked(
-    core,
-    'purge_quotes',
-    async () => ({ removed: await core.purgeQuotes() }),
-    () => false,
-    { rethrow: false },
-  );
+  if (due(60, 39)) {
+    await tracked(
+      core,
+      'purge_quotes',
+      async () => ({ removed: await core.purgeQuotes() }),
+      () => false,
+      failed,
+    );
+  }
   // Booking reminders go out when either mail provider is set up (same as on the main Worker).
   const mail = slotMail(env);
   if (mail) {
@@ -283,12 +377,12 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
           origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
         }),
       (r) => r.sent > 0,
-      { rethrow: false },
+      failed,
     );
   }
 
   // Quotes a client opened and left unanswered: the owner hears once.
-  if (mail) {
+  if (mail && due(60, 42)) {
     await tracked(
       core,
       'quote_reminders',
@@ -299,7 +393,7 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
           origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
         }),
       (r) => r.sent > 0,
-      { rethrow: false },
+      failed,
     );
   }
 
@@ -314,7 +408,7 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
           origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
         }),
       (r) => r.sent > 0,
-      { rethrow: false },
+      failed,
     );
   }
 
@@ -345,15 +439,60 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     'live_check',
     () => verifyLive({ db: env.CMS_DB, core, fetchLive }),
     (r) => r.checked > 0,
-    { rethrow: true },
+    failed,
   );
+  const backup = env.CMS_BACKUP;
+  if (backup) {
+    const deps = { db: env.CMS_DB, blobs, backup: r2BlobStore(backup) };
+    if (due(5, 1)) {
+      await tracked(
+        core,
+        'backup_files',
+        () => copyBlobs(deps),
+        (r) => r.copied > 0,
+        failed,
+      );
+    }
+    if (due(60, 47)) {
+      await tracked(
+        core,
+        'backup_expire',
+        () => expireBackups(deps),
+        (r) => r.removed > 0,
+        failed,
+      );
+      await tracked(
+        core,
+        'backup_database',
+        async () => (await dumpDatabase(deps)) ?? {},
+        (r) => 'day' in r,
+        failed,
+      );
+    }
+  }
+
+  // Last, so that it sees how this run went.
+  if (due(5, 4) && mail && env.ALERT_EMAIL) {
+    await tracked(
+      core,
+      'alerts',
+      () => raiseAlerts(env, core, mail.mailer),
+      (r) => r.sent > 0,
+      failed,
+    );
+  }
+  if (failed.length) throw new Error(`Background jobs failed: ${failed.join(', ')}`);
   return { purged, verified };
 }
 
 export default {
   fetch: (request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) =>
     handleFetch(request, env, ctx),
-  async scheduled(_controller: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
-    ctx.waitUntil(handleScheduled(env));
+  async scheduled(
+    controller: { scheduledTime?: number },
+    env: Env,
+    ctx: { waitUntil(p: Promise<unknown>): void },
+  ) {
+    ctx.waitUntil(handleScheduled(env, controller.scheduledTime));
   },
 };
