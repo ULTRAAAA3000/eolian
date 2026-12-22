@@ -12,25 +12,84 @@ const press = (button: Element): boolean => {
   return on;
 };
 
-// The headline edits the bakery.
+// The headline edits the bakery. Until someone takes over, it plays by itself.
+const hero = one('.hero');
+const ticket = one('[data-ticket]');
 let changes = 0;
+const showCount = () => {
+  if (ticket)
+    ticket.textContent = changes
+      ? `${changes} change${changes > 1 ? 's' : ''} · preview`
+      : 'live · mila’s bakery (made up)';
+};
+const isOn = (word: Element) => word.getAttribute('aria-pressed') === 'true';
+const flip = (word: HTMLElement) => {
+  const on = press(word);
+  changes += on ? 1 : -1;
+  const what = word.dataset.say;
+  if (what === 'dark') one('[data-sheet]')?.classList.toggle('dark', on);
+  if (what === 'prices') one('[data-prices]')?.classList.toggle('open', on);
+  if (what === 'german') {
+    for (const el of all('[data-sheet] [data-en]'))
+      el.textContent = (on ? el.dataset.de : el.dataset.en) ?? '';
+  }
+  showCount();
+};
+
+let takenOver = false;
+let inView = true;
+const takeOver = () => {
+  if (takenOver) return;
+  takenOver = true;
+  hero?.classList.remove('playing');
+  for (const word of all('[data-say]')) word.classList.remove('asking');
+  ticket?.setAttribute('aria-live', 'polite');
+  showCount();
+};
 for (const word of all('[data-say]')) {
   word.addEventListener('click', () => {
-    const on = press(word);
-    changes += on ? 1 : -1;
-    const what = word.dataset.say;
-    if (what === 'dark') one('[data-sheet]')?.classList.toggle('dark', on);
-    if (what === 'prices') one('[data-prices]')?.classList.toggle('open', on);
-    if (what === 'german') {
-      for (const el of all('[data-sheet] [data-en]'))
-        el.textContent = (on ? el.dataset.de : el.dataset.en) ?? '';
-    }
-    const ticket = one('[data-ticket]');
-    if (ticket)
-      ticket.textContent = changes
-        ? `${changes} change${changes > 1 ? 's' : ''} · preview`
-        : 'live · mila’s bakery (made up)';
+    takeOver();
+    flip(word);
   });
+}
+hero?.addEventListener('pointerdown', takeOver);
+hero?.addEventListener('keydown', takeOver);
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** What gets typed for each word, and what gets typed to undo it. */
+const requests = [
+  ['dark', 'Make it dark', 'Back to light'],
+  ['prices', 'Add our prices', 'Hide the prices'],
+  ['german', 'Say it in German', 'English again'],
+] as const;
+const play = async () => {
+  hero?.classList.add('playing');
+  // A screen reader should not have a demo read out to it on a loop.
+  ticket?.setAttribute('aria-live', 'off');
+  await sleep(1600);
+  for (let step = 0; !takenOver; step++) {
+    while (!takenOver && (!inView || document.hidden)) await sleep(500);
+    const [what, doIt, undoIt] = requests[step % requests.length]!;
+    const word = one(`[data-say="${what}"]`);
+    if (!word || !ticket || takenOver) return;
+    const text = isOn(word) ? undoIt : doIt;
+    word.classList.add('asking');
+    for (let n = 1; n <= text.length && !takenOver; n++) {
+      ticket.textContent = `› ${text.slice(0, n)}`;
+      await sleep(55);
+    }
+    await sleep(450);
+    if (takenOver) return;
+    flip(word);
+    word.classList.remove('asking');
+    await sleep(2400);
+  }
+};
+if (hero && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  new IntersectionObserver(([entry]) => (inView = !!entry?.isIntersecting), {
+    threshold: 0.3,
+  }).observe(one('[data-sheet]') ?? hero);
+  play();
 }
 
 // The old admin panel: a click on the room or the button sends it off, or brings it back.
