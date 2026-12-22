@@ -60,6 +60,7 @@ export const SITEMAP: PageEntry[] = [
   { path: '/about', label: 'About', priority: 0.6 },
   { path: '/faq', label: 'FAQ', priority: 0.6 },
   { path: '/guides', label: 'Guides', priority: 0.6 },
+  { path: '/guides/publish-chatgpt-website', label: 'Publish from ChatGPT', priority: 0.8 },
   { path: '/guides/publish-website-from-claude', label: 'Publish from Claude', priority: 0.8 },
   { path: '/guides/website-not-working', label: 'Website not working', priority: 0.8 },
   { path: '/guides/make-website-readable-by-ai', label: 'Readable by AI', priority: 0.7 },

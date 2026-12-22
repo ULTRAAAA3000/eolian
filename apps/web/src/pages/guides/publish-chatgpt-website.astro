@@ -1,0 +1,86 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const prompt = `Give me this website as a zip file.
+- index.html at the top level
+- CSS and JavaScript in their own files or inside the pages
+- images and fonts included in the zip
+- no scripts, styles or images loaded from other sites`;
+---
+
+<Guide
+  title="How to publish a website made with ChatGPT"
+  description="ChatGPT wrote your website, but it is only a file in a chat. Download it as a zip, upload it and get a public address in a few minutes, without an account to try."
+  heading="Put a ChatGPT website <em>online.</em>"
+  lede="Code in a chat window has no address that other people can open. You need the files and a place to host them. This is the route through Eolian."
+  updated="2026-12-22"
+>
+  <h2>1. Get the files out of the chat</h2>
+  <p>Ask for the whole site as one download. For example:</p>
+  <pre><code>{prompt}</code></pre>
+  <p>
+    If you only get code blocks, save the main page as <code>index.html</code>, save the other files
+    under the names the page refers to, and zip the folder. Open <code>index.html</code> in a
+    browser first and check that it looks right.
+  </p>
+
+  <h2>2. Upload the zip</h2>
+  <p>
+    Open <a href="/start">Put a site online</a>, choose the zip (up to 25 MB) and press Publish. You
+    get an address like <code>https://&lt;name&gt;.eolian.fyi/</code>. You do not need an account to
+    try it.
+  </p>
+
+  <h2>3. Keep it</h2>
+  <p>
+    A site without an owner is deleted after 48 hours. Press <strong>Keep this site</strong> and
+    sign in, and it moves to your dashboard.
+  </p>
+
+  <h2>If the upload is refused</h2>
+  <ul>
+    <li>
+      <strong>No index.html found.</strong> The zip has no page with that name. Rename the main
+      page.
+    </li>
+    <li>
+      <strong>Scripts from other sites.</strong> Pages often load a styling library or a widget from
+      somewhere else, and Eolian blocks most of these. Ask ChatGPT for the same page with plain CSS
+      in the file. You can also tick “Remove scripts from other sites”, but anything that depended
+      on them will stop working.
+    </li>
+    <li>
+      <strong>The project needs a build.</strong> React and similar projects have to be built first.
+      Upload the built folder, usually <code>dist</code>.
+    </li>
+    <li>
+      <strong>Too big.</strong> A site can hold up to 500 files, each up to 5 MB.
+    </li>
+  </ul>
+
+  <h2>Change it later</h2>
+  <p>
+    Upload a new zip from the dashboard, or connect an agent such as Claude, Codex or Cursor and ask
+    for the change in plain words. The <a href="/docs#start">docs</a> have the settings. Every
+    publish is kept as a version, so you can go back.
+  </p>
+
+  <h2>What this does not do</h2>
+  <ul>
+    <li>
+      Sites are static. There is no server code or database, so a login or a shopping cart that
+      needs one will not work.
+    </li>
+    <li>Connecting your own domain is planned and not available yet.</li>
+  </ul>
+
+  <h2>Other options</h2>
+  <p>
+    OpenAI has its own hosting inside ChatGPT for some paid plans, called
+    <a href="https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites">
+      ChatGPT Sites
+    </a>
+    . If it is available to you and you want to stay in ChatGPT, look there. The route above works
+    with plain files from any chat.
+  </p>
+</Guide>
