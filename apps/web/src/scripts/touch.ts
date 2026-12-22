@@ -353,8 +353,7 @@ addEventListener('message', (e) => {
   if (m.type === 'ready') {
     palette = m.palette ?? [];
     paintSwatches();
-    const asked = new URLSearchParams(location.search).has('design');
-    if (designing || asked || sessionStorage.getItem('eol-design')) setMode(true);
+    if (designing || sessionStorage.getItem('eol-design')) setMode(true);
     sessionStorage.removeItem('eol-design');
   } else if (m.type === 'rect' && picked && m.rect) {
     picked.rect = m.rect;
