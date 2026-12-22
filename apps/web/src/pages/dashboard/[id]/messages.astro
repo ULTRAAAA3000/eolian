@@ -1,0 +1,180 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import Sheet from '../../../components/app/Sheet.astro';
+import { CoreError } from '@eolian/core';
+import { ownedSite } from '../../../lib/cms/owned';
+
+export const prerender = false;
+
+const ctx = await ownedSite(Astro.request, Astro.params.id ?? '', 'messages');
+if (ctx instanceof Response) return ctx;
+const { core, account, site } = ctx;
+const spam = Astro.url.searchParams.get('box') === 'spam';
+const asked = Number(Astro.url.searchParams.get('before'));
+const before = Number.isSafeInteger(asked) && asked > 0 ? asked : undefined;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const id = String(form.get('message') ?? '');
+  try {
+    if (action === 'settings') {
+      await core.saveFormSettings(site.id, {
+        notifyEmail: form.get('notifyEmail') !== null,
+        webhookUrl: String(form.get('webhookUrl') ?? ''),
+        blockedWords: String(form.get('blockedWords') ?? ''),
+      });
+    } else if (action === 'delete') {
+      await core.deleteSubmission(site.id, id);
+    } else if (action === 'spam' || action === 'real') {
+      await core.setSubmissionSpam(site.id, id, action === 'spam');
+    }
+    return Astro.redirect(Astro.url.pathname + Astro.url.search, 303);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const { submissions, hasMore } = await core.listSubmissions(site.id, { spam, before, limit: 30 });
+const settings = await core.getFormSettings(site.id);
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }) + ' UTC';
+/** The visitor's address, if they left one, for a one-tap reply. */
+const replyTo = (fields: Record<string, string>) =>
+  Object.values(fields).find((v) => /^[^@\s<>?&,;]{1,64}@[^@\s<>?&,;]{1,255}$/.test(v));
+---
+
+<Dash
+  title={`Messages of ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  signedIn
+  tab="sites"
+  bare
+>
+  <div class="mx-auto max-w-[77.5rem] space-y-4 px-5 py-6 md:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <a href={`/dashboard/${site.id}`} class="btn btn-sm">
+          ← {site.name}
+        </a>
+        <h1 class="display">Messages</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <nav class="seg" aria-label="Which messages">
+          <a href="?" aria-current={spam ? undefined : 'page'}>
+            Inbox
+          </a>
+          <a href="?box=spam" aria-current={spam ? 'page' : undefined}>
+            Spam
+          </a>
+        </nav>
+        <a href={`/dashboard/${site.id}/messages.csv`} class="btn btn-sm">
+          Download
+        </a>
+        <button type="button" class="btn btn-sm" data-sheet="form-settings">
+          Settings
+        </button>
+      </div>
+    </div>
+    {problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    {submissions.length === 0 ? (
+      <div class="empty">
+        <h3>{spam ? 'No spam caught' : 'Nothing yet'}</h3>
+        <p>
+          {spam
+            ? 'Messages the filter does not trust wait here, so nothing is lost.'
+            : site.status === 'claimed'
+              ? 'Ask your agent to add a contact form. What visitors send arrives by email and appears here.'
+              : 'Forms switch on once the site is claimed.'}
+        </p>
+      </div>
+    ) : (
+      <ul class="grid items-start gap-3 md:grid-cols-2">
+        {submissions.map((m) => {
+          const email = replyTo(m.fields);
+          return (
+            <li class="card space-y-3 p-4">
+              <p class="text-xs text-ink-soft">
+                {fmt(m.createdAt)} · {m.form}
+              </p>
+              <dl class="space-y-2">
+                {Object.entries(m.fields).map(([k, v]) => (
+                  <div>
+                    <dt class="eyebrow break-words">{k}</dt>
+                    <dd class="whitespace-pre-wrap break-words">
+                      {v.length > 800 ? `${v.slice(0, 800)}…` : v}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <form method="post" class="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="message" value={m.id} />
+                {email && !spam && (
+                  <a href={`mailto:${email}`} class="btn btn-sm btn-blue">
+                    Reply
+                  </a>
+                )}
+                <button class="btn btn-sm" name="action" value={spam ? 'real' : 'spam'}>
+                  {spam ? 'Not spam' : 'Spam'}
+                </button>
+                <button class="linkbtn bad ml-auto" name="action" value="delete">
+                  Delete
+                </button>
+              </form>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+    {hasMore && (
+      <a
+        href={`?${spam ? 'box=spam&' : ''}before=${submissions.at(-1)!.createdAt}`}
+        class="btn btn-sm"
+      >
+        Older messages
+      </a>
+    )}
+  </div>
+
+  <Sheet id="form-settings" title="Form settings" open={Boolean(problem)}>
+    <form method="post" class="space-y-4">
+      <label class="flex gap-3">
+        <input type="checkbox" name="notifyEmail" checked={settings.notifyEmail} />
+        <span>Email me each new message</span>
+      </label>
+      <label class="block">
+        <span class="eyebrow">Also send to a web address (webhook)</span>
+        <input
+          name="webhookUrl"
+          type="url"
+          value={settings.webhookUrl}
+          placeholder="https://"
+          class="mt-1.5"
+        />
+      </label>
+      <label class="block">
+        <span class="eyebrow">Words that mark a message as spam, one per line</span>
+        <textarea
+          name="blockedWords"
+          rows="4"
+          class="mt-1.5"
+          set:text={settings.blockedWords.join('\n')}
+        />
+      </label>
+      <button class="btn btn-blue" name="action" value="settings">
+        Save
+      </button>
+    </form>
+  </Sheet>
+</Dash>
