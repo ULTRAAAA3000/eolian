@@ -8,6 +8,8 @@ interface Picked {
   rect: { x: number; y: number; w: number; h: number };
   parentWidth: number;
   styles: Record<string, string>;
+  /** It has words of its own, so "size" means the size of the text. */
+  text: boolean;
   values: { all?: Record<string, string>; phone?: Record<string, string> };
   crumbs: { target: string; label: string }[];
   around: unknown[];
@@ -35,10 +37,17 @@ const askForm = $<HTMLFormElement>('[data-touch-ask]');
 const askInput = askForm.querySelector('input')!;
 const scope = $<HTMLButtonElement>('[data-touch-scope]');
 const undoButton = $<HTMLButtonElement>('[data-touch-undo]');
+const body = $<HTMLFieldSetElement>('[data-touch-body]');
+const reply = $('[data-touch-reply]');
+const sizeInput = $<HTMLInputElement>('[data-touch-size]');
+const sizeValue = $('[data-touch-size-value]');
+const saved = $('[data-touch-saved]');
+const face = root.querySelector('[data-touch-face]') as unknown as HTMLSelectElement;
 
 let picked: Picked | null = null;
 let viewport = 1280;
 let palette: string[] = [];
+let fonts: string[] = [];
 let designing = false;
 let allScreens = false;
 const history: Rule[][] = [];
@@ -80,9 +89,17 @@ function send(fields: Record<string, string>): Promise<Record<string, unknown>> 
   return next;
 }
 
+/** What happened to the last change. It stays in the panel: a toast is easy to miss. */
+function savedState(text: string, tone: 'ok' | 'bad' | 'busy' = 'ok') {
+  saved.textContent = text;
+  saved.dataset.tone = tone;
+}
+
 async function store(rules: Rule[]) {
+  savedState('Saving…', 'busy');
   const r = await send({ action: 'touch-save', rules: JSON.stringify(rules) });
-  if (!r.ok) return say(String(r.error), 'bad');
+  if (!r.ok) return savedState(`Not saved. ${String(r.error)}`, 'bad');
+  savedState('Saved to draft. Publish to show visitors.');
   root.dataset.hash = String(r.hash);
   const publish = root.querySelector<HTMLButtonElement>('[data-publish]');
   if (publish) publish.disabled = false;
@@ -118,19 +135,14 @@ const px = (name: string) => parseFloat(picked!.styles[name] ?? '') || 0;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
 
 const actions: Record<string, () => void> = {
-  'size-down': () => change({ 'font-size': `${clamp(px('font-size') / 1.12, 10, 160)}px` }),
-  'size-up': () => change({ 'font-size': `${clamp(px('font-size') * 1.12, 11, 160)}px` }),
+  smaller: () => step(-1),
+  bigger: () => step(1),
   'space-down': () => space(-8),
   'space-up': () => space(8),
   round: () => {
     const steps = [0, 8, 16, 28, 999];
     const now = px('border-radius');
     change({ 'border-radius': `${steps.find((s) => s > now) ?? 0}px` });
-  },
-  align: () => {
-    const order = ['left', 'center', 'right'];
-    const now = picked!.styles['text-align'] === 'start' ? 'left' : picked!.styles['text-align']!;
-    change({ 'text-align': order[(order.indexOf(now) + 1) % 3]! });
   },
   up: () => move('up'),
   down: () => move('down'),
@@ -158,17 +170,55 @@ dock.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
   if (!b || !picked) return;
   if (b.dataset.do) actions[b.dataset.do]!();
-  else if (b.dataset.color) {
+  else if (b.dataset.set) {
+    const [prop, value] = b.dataset.set.split(':') as [string, string];
+    change({ [prop]: value });
+    picked.styles[prop] = value;
+    draw();
+  } else if (b.dataset.color) {
     const background = swatches.dataset.mode === 'background-color';
     change({ [background ? 'background-color' : 'color']: b.dataset.color });
   } else if (b.dataset.paint) {
     swatches.dataset.mode = b.dataset.paint;
-    swatches.hidden = false;
-    for (const o of dock.querySelectorAll('[data-paint]')) {
-      o.setAttribute('aria-pressed', String(o === b));
-    }
+    draw();
   }
 });
+
+face.addEventListener('change', () => {
+  if (picked && face.value) change({ 'font-family': face.value });
+});
+
+/* The size slider shows while it moves and saves once, when let go. */
+let sliding: Picked['values'] | null = null;
+const slid = () => {
+  const n = Number(sizeInput.value);
+  sizeValue.textContent = picked!.text ? `${n}px` : `${n}%`;
+  return picked!.text ? { 'font-size': `${n}px` } : widthSet(n);
+};
+sizeInput.addEventListener('input', () => {
+  if (!picked) return;
+  sliding ??= structuredClone(picked.values);
+  post('apply', { rules: [{ target: picked.target, phone: phoneOnly(), set: slid() }] });
+});
+sizeInput.addEventListener('change', () => {
+  if (!picked) return;
+  change(slid(), picked.target, sliding ?? picked.values);
+  sliding = null;
+});
+
+/* One step smaller or bigger, for when a slider is too fine for a finger. */
+function step(direction: 1 | -1) {
+  if (picked!.text) {
+    const size = clamp(px('font-size') + direction * Math.max(1, px('font-size') * 0.08), 10, 200);
+    picked!.styles['font-size'] = `${size}px`;
+    change({ 'font-size': `${size}px` });
+  } else {
+    const share = clamp(widthShare() + direction * 5, 10, 100);
+    picked!.rect.w = (share / 100) * picked!.parentWidth;
+    change(widthSet(share));
+  }
+  draw();
+}
 
 scope.addEventListener('click', () => {
   allScreens = !allScreens;
@@ -183,12 +233,23 @@ undoButton.addEventListener('click', () => {
   void store(rules);
 });
 
-/* Corner handle: text grows with it, other things get wider or narrower. */
+/* ---------- Size: the text of a text element, the width of anything else. ---------- */
+const widthShare = () => clamp((picked!.rect.w / (picked!.parentWidth || 1)) * 100, 10, 100);
+
+function widthSet(share: number): Record<string, string> {
+  const set: Record<string, string> = { width: `${share}%`, 'max-width': '100%' };
+  // A link or a word in a line has no width until it is its own box.
+  if (picked!.styles.display === 'inline') set.display = 'inline-block';
+  return set;
+}
+
+/* Handles. Everything is measured from where the drag started. */
 for (const handle of box.querySelectorAll<HTMLElement>('[data-grip]')) {
   handle.addEventListener('pointerdown', (start) => {
     if (!picked) return;
     start.preventDefault();
     handle.setPointerCapture(start.pointerId);
+    layer.dataset.dragging = '1';
     const s = scale();
     const el = picked;
     // The frame reports the dragged values while we drag: undo needs the ones from before.
@@ -201,19 +262,22 @@ for (const handle of box.querySelectorAll<HTMLElement>('[data-grip]')) {
     const drag = (e: PointerEvent) => {
       const dx = (e.clientX - start.clientX) / s;
       const dy = (e.clientY - start.clientY) / s;
-      if (grip === 'width') {
-        const share = clamp(((el.rect.w + dx) / el.parentWidth) * 100, 10, 100);
-        set = { width: `${share}%`, 'max-width': '100%' };
-        say(`Width ${share}%`, 'busy');
-      } else if (grip === 'space') {
+      if (grip === 'space') {
         const t = clamp(top + dy / 2, 0, 240);
         const b = clamp(bottom + dy / 2, 0, 240);
         set = { 'padding-top': `${t}px`, 'padding-bottom': `${b}px` };
         say(`Spacing ${t}px`, 'busy');
-      } else {
-        const size = clamp(font * (1 + dx / Math.max(el.rect.w, 80)), 10, 160);
+      } else if (grip === 'size' && el.text) {
+        // Pulling right or down grows: whichever the hand moved further, relative to the box.
+        const x = dx / Math.max(el.rect.w, 120);
+        const y = dy / Math.max(el.rect.h, 60);
+        const size = clamp(font * (1 + (Math.abs(x) > Math.abs(y) ? x : y)), 10, 200);
         set = { 'font-size': `${size}px` };
-        say(`Size ${size}px`, 'busy');
+        say(`Text ${size}px`, 'busy');
+      } else {
+        const share = clamp(((el.rect.w + dx) / (el.parentWidth || 1)) * 100, 10, 100);
+        set = widthSet(share);
+        say(`Width ${share}%`, 'busy');
       }
       post('apply', { rules: [{ target: el.target, phone: phoneOnly(), set }] });
     };
@@ -221,6 +285,7 @@ for (const handle of box.querySelectorAll<HTMLElement>('[data-grip]')) {
       handle.removeEventListener('pointermove', drag);
       handle.removeEventListener('pointerup', end);
       handle.removeEventListener('pointercancel', end);
+      delete layer.dataset.dragging;
       note.hidden = true;
       if (set) change(set, el.target, values);
     };
@@ -230,13 +295,20 @@ for (const handle of box.querySelectorAll<HTMLElement>('[data-grip]')) {
   });
 }
 
+/** The model's answer stays under the question until the next one. */
+function answer(text: string, tone: 'ok' | 'bad' | 'busy' = 'ok') {
+  reply.textContent = text;
+  reply.dataset.tone = tone;
+  reply.hidden = false;
+}
+
 askForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const wish = askInput.value.trim();
   if (!wish || !picked) return;
   const target = picked.target;
   const values = structuredClone(picked.values);
-  say('Thinking about it…', 'busy');
+  answer('Thinking about it…', 'busy');
   layer.dataset.busy = '1';
   const r = await send({
     action: 'touch-ask',
@@ -244,7 +316,7 @@ askForm.addEventListener('submit', async (e) => {
     context: JSON.stringify({ target, elements: picked.around, viewport }),
   });
   delete layer.dataset.busy;
-  if (!r.ok) return say(String(r.error), 'bad');
+  if (!r.ok) return answer(String(r.error), 'bad');
   const rules = r.rules as Rule[];
   // Hand-made values of the selected element come back on undo; other elements lose the new ones.
   history.push(
@@ -260,20 +332,52 @@ askForm.addEventListener('submit', async (e) => {
   post('apply', { rules });
   await store(rules);
   askInput.value = '';
-  say(String(r.summary || 'Done.'));
+  answer(String(r.summary || 'Done.'));
 });
 
 /* ---------- Drawing ---------- */
+const titleCase = (font: string) => font.split(',')[0]!.trim();
+
 function draw() {
   const on = designing && !!picked;
   box.hidden = !on;
-  dock.hidden = !on;
+  dock.hidden = !designing;
+  body.disabled = !on;
   $('[data-touch-hint]').hidden = !designing || !!picked;
+  $('[data-touch-name]').textContent = picked?.label ?? '';
+  $('[data-touch-title]').textContent = picked?.label ?? 'Nothing selected';
+  $('[data-touch-tag]').textContent = picked?.tag ?? '';
+  scope.hidden = !picked || !narrow();
+  scope.textContent = allScreens ? 'All screens' : 'Phone only';
+  crumbs.replaceChildren();
   if (!picked || !designing) return;
   place();
-  $('[data-touch-name]').textContent = picked.label;
-  scope.hidden = !narrow();
-  scope.textContent = allScreens ? 'All screens' : 'Phone only';
+  const styles = picked.styles;
+  const size = picked.text ? Math.round(px('font-size')) : widthShare();
+  $('[data-touch-size-name]').textContent = picked.text ? 'Text size' : 'Width';
+  sizeInput.min = '10';
+  sizeInput.max = picked.text ? String(Math.max(96, Math.round(size * 1.6))) : '100';
+  sizeInput.value = String(size);
+  sizeValue.textContent = picked.text ? `${size}px` : `${size}%`;
+  box
+    .querySelector('[data-grip=size]')!
+    .setAttribute('aria-label', picked.text ? 'Drag to resize text' : 'Drag to resize');
+  const current = styles['font-family'] ?? '';
+  const options = [...new Set([current, ...fonts, 'system-ui, sans-serif', 'Georgia, serif'])];
+  face.replaceChildren(...options.filter(Boolean).map((f) => new Option(titleCase(f), f)));
+  face.value = current;
+  const align = styles['text-align'] === 'start' ? 'left' : styles['text-align'];
+  const now: Record<string, string> = {
+    'text-align': align ?? '',
+    'font-weight': styles['font-weight'] ?? '',
+  };
+  for (const b of dock.querySelectorAll<HTMLElement>('[data-set]')) {
+    const [prop, value] = b.dataset.set!.split(':') as [string, string];
+    b.setAttribute('aria-pressed', String(now[prop] === value));
+  }
+  for (const b of dock.querySelectorAll<HTMLElement>('[data-paint]')) {
+    b.setAttribute('aria-pressed', String((swatches.dataset.mode || 'color') === b.dataset.paint));
+  }
   $<HTMLButtonElement>('[data-do=up]').disabled = !picked.canUp;
   $<HTMLButtonElement>('[data-do=down]').disabled = !picked.canDown;
   crumbs.replaceChildren(
@@ -294,9 +398,18 @@ function place() {
   const f = frame.getBoundingClientRect();
   const c = canvas.getBoundingClientRect();
   const { x, y, w, h } = picked.rect;
-  box.style.transform = `translate(${f.left - c.left + x * s - canvas.clientLeft}px, ${f.top - c.top + y * s - canvas.clientTop}px)`;
-  box.style.width = `${w * s}px`;
-  box.style.height = `${h * s}px`;
+  // Kept inside the canvas, so the handles of a full-width or tall block stay within reach.
+  const edge = 14;
+  const left = f.left - c.left + x * s - canvas.clientLeft;
+  const top = f.top - c.top + y * s - canvas.clientTop;
+  const x1 = Math.max(edge, left);
+  const y1 = Math.max(edge, top);
+  const x2 = Math.min(canvas.clientWidth - edge, left + w * s);
+  const y2 = Math.min(canvas.clientHeight - edge, top + h * s);
+  box.style.visibility = x2 <= x1 || y2 <= y1 ? 'hidden' : '';
+  box.style.transform = `translate(${x1}px, ${y1}px)`;
+  box.style.width = `${Math.max(0, x2 - x1)}px`;
+  box.style.height = `${Math.max(0, y2 - y1)}px`;
 }
 
 function paintSwatches() {
@@ -317,6 +430,8 @@ function setMode(design: boolean) {
   designing = design;
   layer.hidden = !design;
   root.classList.toggle('designing', design);
+  // Kept with this history entry: a reload stays in the mode, a fresh visit does not.
+  window.history.replaceState({ design }, '');
   for (const b of root.querySelectorAll<HTMLElement>('[data-mode]')) {
     b.setAttribute('aria-pressed', String((b.dataset.mode === 'design') === design));
   }
@@ -349,11 +464,14 @@ addEventListener('message', (e) => {
     rect?: Picked['rect'];
     viewport?: number;
     palette?: string[];
+    fonts?: string[];
   };
   if (m.type === 'ready') {
     palette = m.palette ?? [];
+    fonts = m.fonts ?? [];
     paintSwatches();
-    if (designing || sessionStorage.getItem('eol-design')) setMode(true);
+    const kept = (window.history.state as { design?: boolean } | null)?.design;
+    if (designing || kept || sessionStorage.getItem('eol-design')) setMode(true);
     sessionStorage.removeItem('eol-design');
   } else if (m.type === 'rect' && picked && m.rect) {
     picked.rect = m.rect;

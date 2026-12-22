@@ -60,8 +60,8 @@ export interface ExtensionDef {
   features: string[];
   provider: { name: string; url: string };
   /**
-   * `soon`: card is listed but cannot be connected yet. `builtin`: part of Eolian itself, nothing
-   * to install and no key; `home` is its own page.
+   * `soon`: card is listed but cannot be connected yet. `builtin`: part of Eolian itself,
+   * installed with one press and no key (./builtin.ts); `home` is its own page.
    */
   status: 'available' | 'soon' | 'builtin';
   connect?: ExtensionConnect;

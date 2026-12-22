@@ -120,6 +120,7 @@ export async function touchAsk(
     ),
     viewport: Number(context.viewport) || 1280,
   });
+  if (!result.ok && result.failures.length) console.warn('touch-ask', result.failures.join(' | '));
   return result.ok
     ? json(200, { ok: true, rules: result.rules, summary: result.summary })
     : json(200, { ok: false, error: result.message });

@@ -25,7 +25,7 @@ export interface Model {
 export type AskResult =
   | { ok: true; rules: StyleRule[]; summary: string; model: string }
   /** `cannot`: a model understood but styles are not enough. `unavailable`: none answered. */
-  | { ok: false; reason: 'cannot' | 'unavailable'; message: string };
+  | { ok: false; reason: 'cannot' | 'unavailable'; message: string; failures: string[] };
 
 export const ASK_SYSTEM = `You adjust the design of one web page. You get a wish from the site owner, the element they selected and nearby elements with their current styles. Change only what the wish needs, keep the page's existing colours and type scale, and keep it working on a phone.
 Answer with one JSON object and nothing else:
@@ -68,20 +68,34 @@ export async function askModels(models: Model[], input: AskInput): Promise<AskRe
   // A model may only touch elements it was shown.
   const shown = new Set([input.target, ...input.elements.map((e) => e.target)]);
   let cannot = '';
+  // Why each model did not help, so that a silent setup problem can be seen and fixed.
+  const failures: string[] = [];
+  const failed = (model: Model, why: string) =>
+    failures.push(`${model.id.split('/').pop()}: ${why.slice(0, 90)}`);
   for (const model of models) {
     let answer: Record<string, unknown> | null;
     try {
       answer = parse(await model.complete(prompt));
-    } catch {
+    } catch (e) {
+      failed(model, e instanceof Error ? e.message : 'failed');
       continue;
     }
-    if (!answer) continue;
+    if (!answer) {
+      failed(model, 'answer was not readable');
+      continue;
+    }
     const rules = cleanRules(answer.rules).rules.filter((r) => shown.has(r.target));
     if (rules.length > 0)
       return { ok: true, rules, summary: sentence(answer.summary), model: model.id };
     cannot ||= sentence(answer.cannot);
+    if (!answer.cannot) failed(model, 'no usable change');
   }
   return cannot
-    ? { ok: false, reason: 'cannot', message: cannot }
-    : { ok: false, reason: 'unavailable', message: 'No model could answer right now.' };
+    ? { ok: false, reason: 'cannot', message: cannot, failures }
+    : {
+        ok: false,
+        reason: 'unavailable',
+        message: `The AI did not answer. ${failures.join(' · ')}`,
+        failures,
+      };
 }

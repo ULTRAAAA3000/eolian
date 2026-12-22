@@ -18,7 +18,7 @@ describe('Touch providers', () => {
     ]);
     // Without an Anthropic key the last resort is on Cloudflare too.
     const noKey = touchModels({ AI: { run: async () => ({}) } }).map((m) => m.id);
-    expect(noKey.at(-1)).toBe('@cf/zai-org/glm-5.3-flash');
+    expect(noKey.at(-1)).toBe('@cf/qwen/qwen3.8-27b');
   });
 
   it('reads both Workers AI answer shapes and fails on Groq quota', async () => {

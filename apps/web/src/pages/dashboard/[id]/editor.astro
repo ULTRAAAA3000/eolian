@@ -10,6 +10,7 @@ import TouchLayer from '../../../components/app/TouchLayer.astro';
 import { touchAsk, touchSave } from '../../../lib/touch/actions';
 import { touchDocument } from '../../../lib/touch/frame';
 import { askModelsOfHost } from '../../../lib/touch/runtime';
+import { isInstalled } from '../../../lib/extensions/builtin';
 import { isSameOrigin } from '../../../lib/auth/cookies';
 import { accountFromRequest } from '../../../lib/auth/flow';
 import { signInPath } from '../../../lib/auth/next';
@@ -29,6 +30,11 @@ const at = (p: string, extra = '') => `${here}?path=${encodeURIComponent(p)}${ex
 let path = Astro.url.searchParams.get('path') ?? 'index.html';
 let problem: string | null = null;
 let panel = '';
+// Eolian Touch is an extension: without it the editor edits text and pictures only.
+const touch = await isInstalled(core, account.id, 'touch');
+if (!touch && Astro.url.searchParams.get('mode') === 'design') {
+  return Astro.redirect('/dashboard/extensions/touch');
+}
 
 if (Astro.request.method === 'POST') {
   if (!isSameOrigin(Astro.request, cms.dashOrigin))
@@ -38,6 +44,12 @@ if (Astro.request.method === 'POST') {
   path = String(form.get('path') ?? path);
   // The page editor saves in the background and keeps the screen if something is wrong.
   if (action === 'save') return savePage(core, site.id, form);
+  if (action.startsWith('touch-') && !touch) {
+    return Response.json(
+      { ok: false, error: 'Install Eolian Touch in Extensions first.' },
+      { status: 403 },
+    );
+  }
   if (action === 'touch-save') return touchSave(core, site.id, form);
   if (action === 'touch-ask') {
     const { models, counter } = await askModelsOfHost();
@@ -150,11 +162,19 @@ const changed = draft.changes.length;
         <button type="button" data-mode="text" aria-pressed="true">
           Text
         </button>
-        <button type="button" data-mode="design" aria-pressed="false">
-          <span>
-            Design <em>Touch</em>
-          </span>
-        </button>
+        {touch ? (
+          <button type="button" data-mode="design" aria-pressed="false">
+            <span>
+              Design <em>Touch</em>
+            </span>
+          </button>
+        ) : (
+          <a href="/dashboard/extensions/touch">
+            <span>
+              Design <em>Touch</em>
+            </span>
+          </a>
+        )}
       </div>
       <div class="seg device-switch" role="group" aria-label="Preview size">
         <button type="button" data-device="1280" data-target="canvas" aria-pressed="true">
@@ -181,16 +201,19 @@ const changed = draft.changes.length;
       </p>
     )}
 
-    <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
-      <iframe
-        title={`Editing ${current?.title || path}`}
-        sandbox="allow-scripts"
-        srcdoc={touchDocument(editorDocument(page.document))}
-      />
-      <TouchLayer part="layer" />
+    <div class="touch-stage">
+      <div id="canvas" class="screen canvas-screen" data-screen data-width="1280">
+        <iframe
+          title={`Editing ${current?.title || path}`}
+          sandbox="allow-scripts"
+          srcdoc={
+            touch ? touchDocument(editorDocument(page.document)) : editorDocument(page.document)
+          }
+        />
+        {touch && <TouchLayer part="layer" />}
+      </div>
+      {touch && <TouchLayer part="panel" />}
     </div>
-
-    <TouchLayer part="dock" />
 
     <div class="picture card hidden" data-picture>
       <label class="btn btn-blue">
@@ -375,5 +398,5 @@ const changed = draft.changes.length;
 <script>
   import '../../../scripts/screens';
   import '../../../scripts/editor';
-  import '../../../scripts/touch';
+  if (document.querySelector('[data-touch]')) void import('../../../scripts/touch');
 </script>
