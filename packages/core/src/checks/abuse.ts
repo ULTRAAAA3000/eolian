@@ -6,7 +6,7 @@
  * phisher what to avoid) and only puts the site into the owner's moderation queue.
  */
 
-import { decodeEntities } from '../html';
+import { blocks, decodeEntities, startTags, stripTags, upToLastTag, withoutBlocks } from '../html';
 
 export interface AbuseContext {
   /** Unclaimed sites have no accountable owner, so they may not ask for passwords or cards. */
@@ -130,7 +130,7 @@ const attr = (tag: string, name: string): string => {
   return m ? readable(m[1] ?? m[2] ?? m[3] ?? '') : '';
 };
 
-const fieldTags = (html: string) => html.match(/<(?:input|textarea)\b[^>]*>/gi) ?? [];
+const fieldTags = (html: string) => startTags(html, 'input|textarea').map((t) => t.tag);
 
 const fieldLabel = (tag: string) =>
   ['name', 'id', 'placeholder', 'aria-label', 'autocomplete'].map((a) => attr(tag, a)).join(' ');
@@ -165,14 +165,17 @@ const SOCIAL_ICON = /facebook|instagram|linkedin|whatsapp|telegram|google/i;
 /** Where a page says who it is: title, main headings, and the alternative text of pictures. */
 const headings = (html: string) =>
   [
-    ...[...html.matchAll(/<(title|h1|h2)\b[^>]*>([^<]*(?:<(?!\/\1>)[^<]*)*)<\/\1>/gi)].map((m) =>
+    ...blocks(html, 'title|h1|h2').map((h) =>
       // Tags inside a word ("Pay<span>Pal</span>") do not split it for a reader.
       readable(
-        m[2]!.replace(/<\/?(?:span|b|i|em|strong|font)\b[^>]*>/gi, '').replace(/<[^>]*>/g, ' '),
+        stripTags(
+          upToLastTag(h.inner).replace(/<\/?(?:span|b|i|em|strong|font)\b[^>]*>/gi, '') +
+            h.inner.slice(upToLastTag(h.inner).length),
+        ),
       ).slice(0, 300),
     ),
-    ...(html.match(/<img\b[^>]*>/gi) ?? [])
-      .map((tag) => attr(tag, 'alt').slice(0, 100))
+    ...startTags(html, 'img')
+      .map((t) => attr(t.tag, 'alt').slice(0, 100))
       // "Follow us" icons sit in most footers; a bank's or a mail provider's logo does not.
       .filter((alt) => !SOCIAL_ICON.test(alt)),
   ]
@@ -233,10 +236,10 @@ const PASSWORD_NAME = /(?<![a-z])(?:password|passwd|pwd|passcode|heslo)(?![a-z])
 
 /** An iframe that fills the screen shows another site as if it were this one. */
 const fullPageFrame = (markup: string): string | null => {
-  for (const m of markup.matchAll(/<iframe\b[^>]*>/gi)) {
-    const src = attr(m[0], 'src');
+  for (const { tag } of startTags(markup, 'iframe')) {
+    const src = attr(tag, 'src');
     if (!isExternal(src)) continue;
-    const size = `${attr(m[0], 'style')};width:${attr(m[0], 'width')};height:${attr(m[0], 'height')}`;
+    const size = `${attr(tag, 'style')};width:${attr(tag, 'width')};height:${attr(tag, 'height')}`;
     if (/width\s*:\s*100(?:%|vw)/i.test(size) && /height\s*:\s*100(?:%|d?vh)/i.test(size))
       return src;
   }
@@ -268,9 +271,7 @@ export async function analyzeAbuse(
     if (OBFUSCATED.test(text)) {
       add({ code: 'obfuscated_script', path, detail: 'Obfuscated script.', weight: 40 });
     }
-    const scripts = /\.m?js$/i.test(path)
-      ? [text]
-      : (text.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? []);
+    const scripts = /\.m?js$/i.test(path) ? [text] : blocks(text, 'script').map((b) => b.inner);
     if (scripts.some((code) => SCRIPT_PASSWORD.test(code))) {
       add({
         code: 'script_password',
@@ -281,10 +282,10 @@ export async function analyzeAbuse(
     }
     if (!/\.(?:html?|svg)$/i.test(path)) continue;
 
-    const markup = text.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+    const markup = withoutBlocks(text, 'script|style');
     const kinds = new Set(fieldTags(markup).map(classifyField));
     if (MASKED_BY_CSS.test(text) && /<input\b/i.test(markup)) kinds.add('password');
-    const visible = readable(markup.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ');
+    const visible = readable(stripTags(markup)).replace(/\s+/g, ' ');
 
     if (
       kinds.has('wallet') ||
@@ -316,10 +317,9 @@ export async function analyzeAbuse(
     }
 
     // Eolian's form endpoint stores and emails what it receives: never a place for secrets.
-    for (const m of markup.matchAll(/<form\b[^>]*>[\s\S]*?(?:<\/form>|$)/gi)) {
-      const open = /<form\b[^>]*>/i.exec(m[0])![0];
-      const action = attr(open, 'action');
-      const secret = fieldTags(m[0]).some((t) => classifyField(t) !== null);
+    for (const f of blocks(markup, 'form', { toEnd: true })) {
+      const action = attr(f.open, 'action');
+      const secret = fieldTags(f.inner).some((t) => classifyField(t) !== null);
       const ours = EOLIAN_FORM.test(action.trim());
       if (secret && ours) {
         add(
@@ -341,9 +341,9 @@ export async function analyzeAbuse(
       }
     }
 
-    for (const m of markup.matchAll(/<meta\b[^>]*>/gi)) {
-      if (attr(m[0], 'http-equiv').toLowerCase() !== 'refresh') continue;
-      const to = /url\s*=\s*['"]?([^'">\s]+)/i.exec(attr(m[0], 'content'))?.[1] ?? '';
+    for (const { tag } of startTags(markup, 'meta')) {
+      if (attr(tag, 'http-equiv').toLowerCase() !== 'refresh') continue;
+      const to = /url\s*=\s*['"]?([^'">\s]+)/i.exec(attr(tag, 'content'))?.[1] ?? '';
       if (isExternal(to)) {
         add({
           code: 'external_redirect',

@@ -1,3 +1,4 @@
+import { capped, SMALL_FORM } from '../body';
 import { CoreError, type Account } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from './cookies';
 import { dashOf, redirect, secure, SESSION_COOKIE, type AuthDeps } from './flow';
@@ -55,7 +56,7 @@ async function guard(
     return new Response('Forbidden', { status: 403 });
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await (await capped(request, SMALL_FORM))!.formData();
   } catch {
     return redirect(`${page}?error=failed`);
   }
@@ -214,7 +215,9 @@ export async function changePassword(request: Request, d: AuthDeps): Promise<Res
   const token = parseCookies(request.headers.get('cookie'))[SESSION_COOKIE];
   const account = await d.core.accountForSession(token);
   if (!account) return redirect('/signin');
-  const form = await request.formData().catch(() => null);
+  const form = await capped(request, SMALL_FORM)
+    .then((r) => r?.formData())
+    .catch(() => null);
   if (!form) return redirect('/dashboard/account?pw=failed');
   try {
     await d.core.changePassword({

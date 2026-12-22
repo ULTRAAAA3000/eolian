@@ -1,3 +1,4 @@
+import { capped } from '../body';
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -23,18 +24,16 @@ export function sameOrigin(request: Request, siteUrl: string): boolean {
 
 /** Reads a small form or JSON body into a plain object. Returns null if unusable. */
 export async function readBody(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (length > 4096) return null;
   const type = request.headers.get('content-type') ?? '';
   try {
+    const small = await capped(request, 4096);
+    if (!small) return null;
     if (type.includes('application/json')) {
-      const raw = await request.text();
-      if (raw.length > 4096) return null;
-      const v: unknown = JSON.parse(raw);
+      const v: unknown = JSON.parse(await small.text());
       return v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
     }
     if (type.includes('form')) {
-      const fd = await request.formData();
+      const fd = await small.formData();
       return Object.fromEntries([...fd.entries()].filter(([, v]) => typeof v === 'string'));
     }
   } catch {

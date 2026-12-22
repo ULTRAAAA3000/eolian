@@ -1,4 +1,5 @@
 import { CoreError } from './errors';
+import { upToLastTag } from './html';
 import type { Runtime, SqlDatabase } from './ports';
 
 /**
@@ -71,12 +72,13 @@ const tag = (s: HeadScript) =>
 export function injectHeadScripts(html: string, scripts: HeadScript[]): string {
   if (scripts.length === 0) return html;
   const tags = scripts.map(tag).join('');
-  const head = /<head(\s[^>]*)?>/i.exec(html);
+  const closed = upToLastTag(html);
+  const head = /<head(\s[^>]*)?>/i.exec(closed);
   if (head) {
     const at = head.index + head[0].length;
     return html.slice(0, at) + tags + html.slice(at);
   }
-  const root = /<html(\s[^>]*)?>/i.exec(html);
+  const root = /<html(\s[^>]*)?>/i.exec(closed);
   if (root) {
     const at = root.index + root[0].length;
     return html.slice(0, at) + tags + html.slice(at);

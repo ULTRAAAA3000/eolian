@@ -1,3 +1,4 @@
+import { startTags } from '../html';
 import { languagesOf, strayLinks, translationStatus } from '../i18n';
 import type { CheckFile, Finding } from './index';
 
@@ -43,7 +44,8 @@ export async function translationFindings(
     }
     for (const p of [...l.current, ...l.outdated].slice(0, 50)) {
       const html = await read(p.path);
-      const declared = /<html\b[^>]*\slang\s*=\s*["']?([\w-]+)/i.exec(html)?.[1];
+      const root = startTags(html, 'html')[0]?.tag ?? '';
+      const declared = /\slang\s*=\s*["']?([\w-]+)/i.exec(root)?.[1];
       if (declared && declared.split('-')[0] !== l.lang.split('-')[0]) {
         warn(
           `<html lang="${declared}"> on a ${l.name} page.`,

@@ -1,3 +1,4 @@
+import { startTags } from './html';
 import { defineCollection, readCollection, type FileApi } from './collections';
 import { CoreError } from './errors';
 import type { Schema } from './fields';
@@ -67,8 +68,8 @@ const LIST = `<h1>{{heading}}</h1>
 
 /** The home page's own stylesheets, rewritten so they load from /blog/<post> too. */
 function stylesOf(home: string): string {
-  const links = [...home.matchAll(/<link\b[^>]*>/gi)]
-    .map((m) => m[0])
+  const links = startTags(home, 'link')
+    .map((t) => t.tag)
     .filter((tag) => /\brel\s*=\s*["']?stylesheet/i.test(tag))
     .map((tag) => /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1])
     .filter((h): h is string => !!h)

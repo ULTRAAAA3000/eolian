@@ -1,3 +1,4 @@
+import { readBytes } from '../body';
 import { clientKey } from './rate-limit';
 import { CORS_HEADERS, json } from './http';
 import { agentPrompt, diffReports, fixPlan, summarize } from './format';
@@ -242,9 +243,9 @@ export async function handleMcpRequest(
 
   let payload: unknown;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY) return json(err(null, -32600, 'Request too large'), 413);
-    payload = JSON.parse(text);
+    const bytes = await readBytes(request, MAX_BODY);
+    if (!bytes) return json(err(null, -32600, 'Request too large'), 413);
+    payload = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return json(err(null, -32700, 'Parse error'), 400);
   }

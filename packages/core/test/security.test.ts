@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readTar, writeTar } from '../src/archive';
+import { analyzeAbuse } from '../src/checks/abuse';
 import { CoreError } from '../src/errors';
+import { parseHtml } from '../src/html';
 import { enc, setup } from './helpers';
 
 const LIM = { maxFiles: 500, maxFileBytes: 5_000_000, maxTotalBytes: 50_000_000 };
@@ -79,4 +81,38 @@ describe('security: tar import', () => {
     );
     expect(r.files.map((f) => f.path)).toEqual(['ok.html']);
   });
+});
+
+describe('security: pages built to stall the checks', () => {
+  // Each of these took seconds to tens of seconds when tags were matched with backtracking
+  // patterns. Previews and the abuse scan run these checks on anyone's pages.
+  const SIZE = 200_000;
+  const fill = (unit: string) => unit.repeat(Math.ceil(SIZE / unit.length)).slice(0, SIZE);
+
+  it('reads them in linear time', async () => {
+    const units = [
+      '<a ',
+      '<h1 ',
+      '<h1>',
+      '<form ',
+      '<script ',
+      '<meta ',
+      '<title ',
+      '<link ',
+      '<iframe ',
+      '<head ',
+      '<div>',
+      '</b>',
+      '<',
+      'url(',
+      '[',
+    ];
+    const started = performance.now();
+    for (const unit of units) {
+      const html = fill(unit);
+      parseHtml(html);
+      await analyzeAbuse([{ path: 'index.html', size: html.length, bytes: async () => enc(html) }]);
+    }
+    expect(performance.now() - started).toBeLessThan(10_000);
+  }, 30_000);
 });

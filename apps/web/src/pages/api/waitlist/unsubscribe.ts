@@ -1,3 +1,4 @@
+import { capped, SMALL_FORM } from '../../../lib/body';
 import type { APIRoute } from 'astro';
 import { json, redirect } from '../../../lib/waitlist/http';
 import { getWaitlistDeps } from '../../../lib/waitlist/runtime';
@@ -17,8 +18,10 @@ export const GET: APIRoute = ({ url }) => {
 
 export const POST: APIRoute = async ({ request, url }) => {
   const deps = getWaitlistDeps();
+  const small = await capped(request, SMALL_FORM);
+  if (!small) return json({ ok: false }, 413);
   const oneClick = (
-    await request
+    await small
       .clone()
       .text()
       .catch(() => '')
@@ -28,7 +31,7 @@ export const POST: APIRoute = async ({ request, url }) => {
   let token: unknown = url.searchParams.get('t');
   if (!oneClick) {
     try {
-      const fd = await request.formData();
+      const fd = await small.formData();
       token = fd.get('t') ?? token;
     } catch {
       /* fall back to the query string */

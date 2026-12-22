@@ -1,3 +1,4 @@
+import { readBytes } from '../body';
 import type { Core } from '@eolian/core';
 import { CORS_HEADERS, json } from '../doctor/http';
 import { consume, clientKey } from '../doctor/rate-limit';
@@ -60,8 +61,9 @@ export async function register(request: Request, d: OAuthDeps): Promise<Response
   if (!rate.allowed) return oauthError('temporarily_unavailable', 'Too many registrations.', 429);
   let body: Record<string, unknown>;
   try {
-    const text = await request.text();
-    if (text.length > 8192) throw new Error('large');
+    const bytes = await readBytes(request, 8192);
+    if (!bytes) throw new Error('large');
+    const text = new TextDecoder().decode(bytes);
     body = JSON.parse(text);
   } catch {
     return oauthError('invalid_client_metadata', 'Body must be JSON.');
@@ -97,8 +99,9 @@ export async function token(request: Request, d: OAuthDeps): Promise<Response> {
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
   let form: URLSearchParams;
   try {
-    const text = await request.text();
-    if (text.length > 8192) throw new Error('large');
+    const bytes = await readBytes(request, 8192);
+    if (!bytes) throw new Error('large');
+    const text = new TextDecoder().decode(bytes);
     form = new URLSearchParams(text);
   } catch {
     return oauthError('invalid_request', 'Bad body.');

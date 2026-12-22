@@ -12,7 +12,7 @@ import { complianceFindings } from '../legal/checks';
 import { isTemplatePath } from '../pages-config';
 import { parseTemplate, TemplateError } from '../template';
 import { publicItems } from '../collections';
-import { decodeEntities } from '../html';
+import { decodeEntities, startTags, stripTags } from '../html';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
 import { translationFindings } from './i18n';
@@ -106,6 +106,14 @@ function refExists(target: string, paths: Set<string>): boolean {
   return paths.has(target) || paths.has(`${target}.html`) || paths.has(`${target}/index.html`);
 }
 
+const NOT_BLANK = /^\s*\S/;
+
+/** The first <meta name="..."> of that name. */
+const metaNamed = (html: string, name: string): string | undefined => {
+  const re = new RegExp(`\\bname\\s*=\\s*["']${name}["']`, 'i');
+  return startTags(html, 'meta').find((t) => re.test(t.tag))?.tag;
+};
+
 const attr = (tag: string, name: string): string | null => {
   const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
   return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null;
@@ -113,9 +121,9 @@ const attr = (tag: string, name: string): string | null => {
 
 function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[], spa: boolean) {
   const broken = new Set<string>();
-  for (const m of html.matchAll(/<(a|link|script|img|source|video|audio|iframe)\b[^>]*>/gi)) {
-    const tag = m[0];
-    const name = m[1]!.toLowerCase();
+  for (const m of startTags(html, 'a|link|script|img|source|video|audio|iframe')) {
+    const { tag } = m;
+    const name = /^<([a-z]+)/i.exec(tag)![1]!.toLowerCase();
     const ref = attr(tag, name === 'a' || name === 'link' ? 'href' : 'src');
     if (ref === null) continue;
 
@@ -163,7 +171,7 @@ function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]
   }
 
   // CSS url(...) in inline styles is skipped on purpose; stylesheet files are scanned below.
-  if (!/<title[^>]*>\s*\S/i.test(html)) {
+  if (!startTags(html, 'title').some((t) => NOT_BLANK.test(html.slice(t.end, t.end + 500)))) {
     out.push({
       code: 'C-005',
       level: 'warn',
@@ -172,8 +180,8 @@ function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]
       fix: 'Add a descriptive <title>.',
     });
   }
-  const desc = /<meta\b[^>]*\bname\s*=\s*["']description["'][^>]*>/i.exec(html);
-  if (!desc || !(attr(desc[0], 'content') ?? '').trim()) {
+  const desc = metaNamed(html, 'description');
+  if (!desc || !(attr(desc, 'content') ?? '').trim()) {
     out.push({
       code: 'C-005',
       level: 'warn',
@@ -182,8 +190,8 @@ function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]
       fix: 'Add <meta name="description" content="...">.',
     });
   }
-  const robots = /<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*>/i.exec(html);
-  if (robots && /noindex/i.test(attr(robots[0], 'content') ?? '')) {
+  const robots = metaNamed(html, 'robots');
+  if (robots && /noindex/i.test(attr(robots, 'content') ?? '')) {
     out.push({
       code: 'C-008',
       level: 'warn',
@@ -196,7 +204,7 @@ function scanHtml(path: string, html: string, paths: Set<string>, out: Finding[]
 
 function scanCss(path: string, css: string, paths: Set<string>, out: Finding[]) {
   const seen = new Set<string>();
-  for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi)) {
+  for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)("'\s]*))\s*\)/gi)) {
     const ref = m[1] ?? m[2] ?? m[3] ?? '';
     const t = resolveRef(path, ref);
     if (t === null || seen.has(ref)) continue;
@@ -468,7 +476,7 @@ async function canonOf(
       texts.push({ path: f.path, text: visibleWords(decoder.decode(await f.bytes())) });
     } else if (ext === 'xml') {
       const feed = decoder.decode(await f.bytes()).replace(/<!\[CDATA\[|\]\]>/g, ' ');
-      texts.push({ path: f.path, text: decodeEntities(feed.replace(/<[^>]*>/g, ' ')) });
+      texts.push({ path: f.path, text: decodeEntities(stripTags(feed)) });
     }
   }
   for (const page of built.values()) {

@@ -1,3 +1,4 @@
+import { readBytes } from '../../lib/body';
 import type { APIRoute } from 'astro';
 import { HOME_SITE_ID, SIGNUP_SITE_ID } from '@eolian/core';
 import { getCms } from '../../lib/cms/runtime';
@@ -18,9 +19,13 @@ export const POST: APIRoute = async ({ request, url }) => {
   if (site ? site !== 'same-origin' : request.headers.get('origin') !== url.origin) return done;
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return done;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY) return done;
-    const body = JSON.parse(text) as { p?: unknown; r?: unknown; q?: unknown } | null;
+    const bytes = await readBytes(request, MAX_BODY);
+    if (!bytes) return done;
+    const body = JSON.parse(new TextDecoder().decode(bytes)) as {
+      p?: unknown;
+      r?: unknown;
+      q?: unknown;
+    } | null;
     const path = typeof body?.p === 'string' ? countedPath(body.p) : null;
     if (!path) return done;
     const cms = await getCms();

@@ -1,3 +1,4 @@
+import { readBytes } from '../../lib/body';
 import type { APIRoute } from 'astro';
 import { CORS_HEADERS, json, rateHeaders } from '../../lib/doctor/http';
 import { clientKey } from '../../lib/doctor/rate-limit';
@@ -20,9 +21,9 @@ export const POST: APIRoute = async ({ request }) => {
 
   let body: unknown;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) throw new Error('too large');
-    body = JSON.parse(text);
+    const bytes = await readBytes(request, MAX_BODY_BYTES);
+    if (!bytes) throw new Error('too large');
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return json(
       { error: 'invalid_json', message: 'Body must be JSON: {"domain": "example.com"}.' },
