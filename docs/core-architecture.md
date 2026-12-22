@@ -202,3 +202,19 @@ draft. They are ordinary files: previewed, edited, published and rolled back lik
 - **Checks** C-014 (forms, no privacy policy), C-015 (gaps or draft notice) and C-016 (embeds that
   set cookies, no banner) are warnings only. They do not claim that a site complies with the law.
 - When the platform starts doing something new with visitor data, update the wording here.
+
+## Publish approval and draft previews
+
+- A claimed site is in `ask` mode unless its owner switches it to `auto`. In `ask` mode `core.publish` and
+  `core.rollback` refuse the author `agent`; the `publish` tool files a request instead (`publish_requests`,
+  one per site). The owner answers on `/dashboard/<id>/review`, which needs their session, so no token an
+  agent holds can approve. The approval names the draft revision on screen: if the draft changed since,
+  nothing is published. Unclaimed sites have nobody to ask and publish directly.
+- A draft has a preview address `preview--<32 hex>.<sites domain>` (or `/s/preview--.../`). The token is a
+  column of the draft, so the address ends when the draft is published or discarded. Only sites with an
+  owner get one: drafts have not been through the publish checks.
+- `draft_preview` returns live and draft side by side as one JPEG, rendered by Cloudflare Browser Run
+  (binding `BROWSER`, no keys). On the free plan: 10 browser minutes a day, one request every 10 seconds.
+  When the limit is reached the tool still returns the links.
+- Code that publishes on behalf of an agent must go through the draft and `requestPublish`, not
+  `core.publish`, when `needsApproval(site)` is true.

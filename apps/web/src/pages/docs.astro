@@ -23,7 +23,12 @@ const tools = [
   ['files_list, file_read', 'Look at the files of the draft or the live site.'],
   ['draft_write, draft_check', 'Change files in the draft and run the publish checks.'],
   ['draft_rebase, draft_discard', 'Move the draft onto a newer live version, or throw it away.'],
-  ['publish', 'Put the draft live. Blocked while any check fails.'],
+  [
+    'publish',
+    'Put the draft live. Blocked while any check fails. On a site with an owner it asks for their approval first.',
+  ],
+  ['publish_status', 'Whether the owner approved, or sent the changes back with a note.'],
+  ['draft_preview', 'A temporary link to the draft and a before/after picture.'],
   ['history, rollback', 'List versions and make an earlier one live again.'],
   [
     'collection_list, collection_get, collection_upsert, collection_remove',
@@ -115,10 +120,12 @@ const toc = [
           ))}
         </ul>
         <p>
-          The agent creates the site, writes files to a draft, runs the checks and publishes. The
-          reply contains the real address, usually <code>https://&lt;name&gt;.eolian.fyi/</code>.
-          Without an account it also contains a claim link: open it, sign in, and the site moves to
-          your dashboard.
+          The agent creates the site, writes files to a draft, runs the checks and publishes. On a
+          site in your account publishing waits for your OK: the agent gives you a review link,
+          where you see the site before and after and press Publish or send it back. You can switch
+          this off for each site. The reply contains the real address, usually{' '}
+          <code>https://&lt;name&gt;.eolian.fyi/</code>. Without an account it also contains a claim
+          link: open it, sign in, and the site moves to your dashboard.
         </p>
         <p>
           Sites are static: HTML, CSS, JavaScript, images and fonts. There is no server code and no
@@ -154,10 +161,10 @@ const toc = [
 
         <h2 id="account">Accounts and the dashboard</h2>
         <p>
-          <a href="/signup">Create an account</a> to keep sites. In the dashboard you can restore an
-          earlier version, read form messages, download the live site as a <code>.tar</code>{' '}
-          archive, disconnect an agent, and delete a site or the whole account. Custom domains and
-          git export are planned.
+          <a href="/signup">Create an account</a> to keep sites. In the dashboard you can approve
+          what an agent wants to publish, restore an earlier version, read form messages, download
+          the live site as a <code>.tar</code> archive, disconnect an agent, and delete a site or
+          the whole account. Custom domains and git export are planned.
         </p>
 
         <h2 id="support">Help and removal</h2>
