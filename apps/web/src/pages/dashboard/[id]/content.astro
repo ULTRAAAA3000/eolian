@@ -1,0 +1,373 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import Sheet from '../../../components/app/Sheet.astro';
+import {
+  CoreError,
+  defineCollection,
+  listCollections,
+  readCollection,
+  removeItems,
+  setupBlog,
+  upsertItems,
+  type CollectionDoc,
+  type Field,
+  type Item,
+} from '@eolian/core';
+import { ownedSite } from '../../../lib/cms/owned';
+import { imageFile } from '../../../lib/cms/upload';
+import { fieldLabel, formFields, itemCard, itemFromForm } from '../../../lib/cms/item-form';
+
+export const prerender = false;
+
+const ctx = await ownedSite(Astro.request, Astro.params.id ?? '', 'content');
+if (ctx instanceof Response) return ctx;
+const { core, account, site, unpublished } = ctx;
+const base = `/dashboard/${site.id}/content`;
+let problem: string | null = null;
+/** What the owner typed, kept when it was refused. */
+let refused: { id: string; item: Record<string, unknown> } | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const name = String(form.get('list') ?? '');
+  const id = String(form.get('item') ?? '');
+  try {
+    if (action === 'blog') {
+      const r = await setupBlog(core, site.id);
+      return Astro.redirect(`${base}?list=${r.collection}`, 303);
+    }
+    if (action === 'list') {
+      const slug = String(form.get('name') ?? '')
+        .trim()
+        .toLowerCase();
+      await defineCollection(core, site.id, slug, {});
+      return Astro.redirect(`${base}?list=${slug}`, 303);
+    }
+    if (action === 'delete') {
+      await removeItems(core, site.id, name, [id]);
+    } else {
+      const doc = await readCollection(core, site.id, name);
+      if (!doc) throw new CoreError('not_found', 'This list no longer exists.');
+      const fields = formFields(doc);
+      const existing = doc.items.find((i) => i.id === id);
+      const item = itemFromForm(fields, existing, form);
+      refused = { id, item };
+      for (const [field, f] of fields) {
+        const file = form.get(`upload.${field}`);
+        if (f.type !== 'image' || !(file instanceof File) || !file.size) continue;
+        const picture = await imageFile(file);
+        await core.writeDraft(site.id, [picture]);
+        item[field] = `/${picture.path}`;
+      }
+      await upsertItems(core, site.id, name, [item]);
+    }
+    return Astro.redirect(`${base}?list=${encodeURIComponent(name)}`, 303);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const lists = await listCollections(core, site.id);
+const wanted = Astro.url.searchParams.get('list');
+const current =
+  lists.find((l) => l.name === wanted) ?? lists.find((l) => l.name === 'posts') ?? lists[0];
+let doc: CollectionDoc | null = null;
+if (current) {
+  try {
+    doc = await readCollection(core, site.id, current.name);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+const fields = doc ? formFields(doc) : [];
+const images = await core.listImages(site.id);
+const refs = new Map<string, { id: string; title: string }[]>();
+for (const [, f] of fields) {
+  if ((f.type !== 'ref' && f.type !== 'refs') || !f.to || refs.has(f.to)) continue;
+  const target = lists.some((l) => l.name === f.to)
+    ? await readCollection(core, site.id, f.to).catch(() => null)
+    : null;
+  refs.set(
+    f.to,
+    (target?.items ?? []).map((i) => ({ id: i.id, title: itemCard(i).title })),
+  );
+}
+const items = [...(doc?.items ?? [])];
+if (items.some((i) => typeof i.date === 'string'))
+  items.sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+
+const human = (n: string) => n.charAt(0).toUpperCase() + n.slice(1).replace(/-/g, ' ');
+const one = current?.name === 'posts' ? 'post' : 'item';
+const src = (path: string) =>
+  /^https:\/\//.test(path) ? path : `file?path=${encodeURIComponent(path.replace(/^\//, ''))}`;
+const today = new Date().toISOString().slice(0, 10);
+const blank: Record<string, unknown> = Object.fromEntries(
+  fields.filter(([n, f]) => n === 'date' && f.type === 'date').map(([n]) => [n, today]),
+);
+const sheets: { key: string; id: string; heading: string; item: Record<string, unknown> }[] = doc
+  ? [
+      {
+        key: 'item-new',
+        id: '',
+        heading: `New ${one}`,
+        item: refused && refused.id === '' ? refused.item : blank,
+      },
+      ...items.map((i: Item, n) => ({
+        key: `item-${n}`,
+        id: i.id,
+        heading: itemCard(i).title,
+        item: refused?.id === i.id ? refused.item : i,
+      })),
+    ]
+  : [];
+const value = (item: Record<string, unknown>, name: string) => {
+  const v = item[name];
+  return Array.isArray(v) ? v.join(', ') : v === undefined ? '' : String(v);
+};
+const picked = (item: Record<string, unknown>, name: string, id: string) =>
+  [item[name]].flat().includes(id);
+/** A value the browser's own picker cannot hold stays a text input, or saving would erase it. */
+const inputType = (f: Field, v: string) =>
+  f.type === 'number' || f.type === 'email' || (f.type === 'date' && (!v || v.length === 10))
+    ? f.type
+    : 'text';
+---
+
+<Dash
+  title={`Content of ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  signedIn
+  tab="sites"
+  bare
+>
+  <div class="mx-auto max-w-[77.5rem] space-y-4 px-5 py-6 md:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <a href={`/dashboard/${site.id}`} class="btn btn-sm">
+          ← {site.name}
+        </a>
+        <h1 class="display">Blog and lists</h1>
+      </div>
+      {doc && (
+        <button type="button" class="btn btn-blue" data-sheet="item-new">
+          New {one}
+        </button>
+      )}
+    </div>
+    {problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    {unpublished > 0 && (
+      <a href={`/dashboard/${site.id}/review`} class="note warn rounded-xl">
+        {unpublished} unpublished {unpublished === 1 ? 'change' : 'changes'}. Review and publish.
+      </a>
+    )}
+
+    {lists.length > 1 && (
+      <nav class="seg max-w-full overflow-x-auto" aria-label="Lists">
+        {lists.map((l) => (
+          <a href={`?list=${l.name}`} aria-current={l.name === current?.name ? 'page' : undefined}>
+            {human(l.name)} <span class="ml-1 text-ink-soft">{l.items}</span>
+          </a>
+        ))}
+      </nav>
+    )}
+
+    {lists.length === 0 ? (
+      <div class="empty">
+        <h3>Nothing to list yet</h3>
+        <p>
+          A blog gives you posts, a page for each and a feed, styled like your site. Or ask your
+          agent for a menu, products or reviews.
+        </p>
+      </div>
+    ) : (
+      doc &&
+      (items.length === 0 ? (
+        <div class="empty">
+          <h3>No {one}s yet</h3>
+          <p>Write the first one with “New {one}”.</p>
+        </div>
+      ) : (
+        <ul class="gallery">
+          {items.map((i, n) => {
+            const c = itemCard(i);
+            return (
+              <li class="card overflow-hidden">
+                <button type="button" class="item-card" data-sheet={`item-${n}`}>
+                  {c.image && <img src={src(c.image)} alt="" loading="lazy" />}
+                  <span class="block space-y-1 p-4">
+                    <span class="block font-semibold">{c.title}</span>
+                    {(c.note || c.hidden) && (
+                      <span class="block text-xs text-ink-soft">
+                        {[c.hidden ? 'Hidden from visitors' : '', c.note]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                    {c.text && <span class="item-text">{c.text.slice(0, 200)}</span>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ))
+    )}
+
+    <div class="flex flex-wrap items-center gap-3">
+      {!lists.some((l) => l.name === 'posts') && (
+        <form method="post">
+          <button class="btn btn-blue" name="action" value="blog">
+            Add a blog
+          </button>
+        </form>
+      )}
+      <form method="post" class="flex items-center gap-2">
+        <label>
+          <span class="sr-only">Name of a new list</span>
+          <input name="name" required pattern="[a-z0-9][a-z0-9\-]{0,39}" placeholder="menu" />
+        </label>
+        <button class="btn shrink-0" name="action" value="list">
+          New list
+        </button>
+      </form>
+    </div>
+  </div>
+
+  {sheets.map((s) => (
+    <Sheet id={s.key} title={s.heading} open={refused?.id === s.id}>
+      <form method="post" enctype="multipart/form-data" class="space-y-4">
+        {refused?.id === s.id && problem && (
+          <p role="alert" class="border border-bad px-4 py-3 text-bad">
+            {problem}
+          </p>
+        )}
+        <input type="hidden" name="list" value={current!.name} />
+        <input type="hidden" name="item" value={s.id} />
+        {fields.map(([name, f]) =>
+          f.type === 'boolean' ? (
+            <label class="flex gap-3">
+              <input type="checkbox" name={`f.${name}`} checked={s.item[name] === true} />
+              <span>{fieldLabel(name, f)}</span>
+            </label>
+          ) : f.type === 'refs' ? (
+            <fieldset class="space-y-1">
+              <legend class="eyebrow">{fieldLabel(name, f)}</legend>
+              {refs.get(f.to!)?.map((r) => (
+                <label class="flex gap-3">
+                  <input
+                    type="checkbox"
+                    name={`f.${name}`}
+                    value={r.id}
+                    checked={picked(s.item, name, r.id)}
+                  />
+                  <span>{r.title}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <label class="block">
+              <span class="eyebrow">
+                {fieldLabel(name, f)}
+                {f.type === 'list' ? ' (separated by commas)' : ''}
+              </span>
+              {f.type === 'longtext' || f.type === 'markdown' ? (
+                <textarea
+                  name={`f.${name}`}
+                  rows={f.type === 'markdown' ? 10 : 3}
+                  required={f.required}
+                  class="mt-1.5"
+                  set:text={value(s.item, name)}
+                />
+              ) : f.type === 'select' || f.type === 'ref' ? (
+                <select name={`f.${name}`} required={f.required} class="mt-1.5">
+                  <option value="">—</option>
+                  {(f.type === 'select'
+                    ? f.options!.map((o) => ({ id: o, title: o }))
+                    : (refs.get(f.to!) ?? [])
+                  ).map((o) => (
+                    <option value={o.id} selected={picked(s.item, name, o.id)}>
+                      {o.title}
+                    </option>
+                  ))}
+                </select>
+              ) : f.type === 'image' ? (
+                <>
+                  <select name={`f.${name}`} class="mt-1.5">
+                    <option value="">No picture</option>
+                    {value(s.item, name) &&
+                      !images.some((i) => `/${i.path}` === value(s.item, name)) && (
+                        <option value={value(s.item, name)} selected>
+                          {value(s.item, name)}
+                        </option>
+                      )}
+                    {images.map((i) => (
+                      <option value={`/${i.path}`} selected={value(s.item, name) === `/${i.path}`}>
+                        {i.path.split('/').pop()}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="file"
+                    name={`upload.${name}`}
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                    aria-label={`Upload a new ${fieldLabel(name, f).toLowerCase()}`}
+                    class="mt-2 max-w-full text-sm"
+                    data-shrink
+                  />
+                </>
+              ) : (
+                <input
+                  type={inputType(f, value(s.item, name))}
+                  step={f.type === 'number' ? 'any' : undefined}
+                  name={`f.${name}`}
+                  value={value(s.item, name)}
+                  required={f.required}
+                  class="mt-1.5"
+                />
+              )}
+            </label>
+          ),
+        )}
+        <label class="flex gap-3">
+          <input type="checkbox" name="hidden" checked={s.item.draft === true} />
+          <span>Hide from visitors</span>
+        </label>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button class="btn btn-blue" name="action" value="save">
+            Save to draft
+          </button>
+          {s.id && (
+            <button class="linkbtn bad" name="action" value="delete" formnovalidate>
+              Delete this {one}
+            </button>
+          )}
+        </div>
+      </form>
+    </Sheet>
+  ))}
+</Dash>
+
+<script>
+  import { shrink } from '../../../scripts/shrink';
+
+  document.querySelectorAll<HTMLInputElement>('input[data-shrink]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const save = input.form!.querySelector<HTMLButtonElement>('[value="save"]')!;
+      save.disabled = true;
+      const smaller = new DataTransfer();
+      smaller.items.add(await shrink(file));
+      input.files = smaller.files;
+      save.disabled = false;
+    });
+  });
+</script>

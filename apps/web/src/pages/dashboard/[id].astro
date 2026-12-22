@@ -319,7 +319,7 @@ const fmt = (ms: number) =>
               : 'Every publish can be undone'}
           </span>
         </button>
-        <button type="button" class="dock-card" data-sheet="messages">
+        <a class="dock-card" href={`${here}/messages`}>
           <span class="dock-title">Messages</span>
           <span class="dock-value">
             {submissions.length === 0 ? 'Nothing yet' : `${submissions.length} from visitors`}
@@ -327,7 +327,12 @@ const fmt = (ms: number) =>
           <span class="dock-sub">
             {submissions[0] ? `Latest ${fmt(submissions[0].createdAt)}` : 'From contact forms'}
           </span>
-        </button>
+        </a>
+        <a class="dock-card" href={`${here}/content`}>
+          <span class="dock-title">Blog and lists</span>
+          <span class="dock-value">Posts, menu, products</span>
+          <span class="dock-sub">Write and change</span>
+        </a>
         <button type="button" class="dock-card" data-sheet="languages">
           <span class="dock-title">Languages</span>
           <span class="dock-value">
@@ -449,38 +454,6 @@ const fmt = (ms: number) =>
         Restoring is instant and recorded as a new version, so you can undo it the same way.
       </p>
     </div>
-  </Sheet>
-
-  <Sheet id="messages" title="Messages" open={panel === 'messages'}>
-    <section>
-      {submissions.length === 0 ? (
-        <p class="mt-4 max-w-[60ch] text-ink-soft">
-          {site.status === 'claimed'
-            ? 'Nothing yet. Ask your agent to add a contact form; messages arrive by email and appear here.'
-            : 'Forms switch on once the site is claimed.'}
-        </p>
-      ) : (
-        <ul class="mt-6 border-t border-rule">
-          {submissions.map((m) => (
-            <li class="border-b border-rule py-4">
-              <p class="font-mono text-xs text-ink-soft">
-                {fmt(m.createdAt)} · {m.form}
-              </p>
-              <dl class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[10rem_1fr]">
-                {Object.entries(m.fields).map(([k, v]) => (
-                  <>
-                    <dt class="break-words font-mono text-xs text-ink-soft">{k}</dt>
-                    <dd class="whitespace-pre-wrap break-words">
-                      {v.length > 800 ? `${v.slice(0, 800)}…` : v}
-                    </dd>
-                  </>
-                ))}
-              </dl>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   </Sheet>
 
   <Languages status={translations} live={site.liveCommitId ? live : ''} />

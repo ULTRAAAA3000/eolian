@@ -1148,7 +1148,8 @@ body:has(> .app) {
     gap: 0.5rem;
   }
   .app .dock-card {
-    padding: 0.375rem 0.75rem;
+    flex-shrink: 0;
+    padding: 0.25rem 0.75rem;
   }
   .app .dock-sub {
     display: none;
@@ -1156,4 +1157,25 @@ body:has(> .app) {
   .app .dock-value {
     -webkit-line-clamp: 1;
   }
+}
+
+.app .item-card {
+  display: block;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.app .item-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.app .item-text {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
