@@ -1,7 +1,7 @@
 ---
 import Dash from '../../../layouts/Dash.astro';
 import Sheet from '../../../components/app/Sheet.astro';
-import { CoreError, isPagePath, pageUrl } from '@eolian/core';
+import { CoreError, isPagePath, isTemplatePath, pageUrl } from '@eolian/core';
 import { getCms } from '../../../lib/cms/runtime';
 import { editorDocument } from '../../../lib/cms/editor-frame';
 import { savePage } from '../../../lib/cms/editor-save';
@@ -97,9 +97,12 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const files = await core.listFiles(site.id, 'draft');
-if (!files.some((f) => f.path === path && isPagePath(f.path))) {
-  path = files.find((f) => isPagePath(f.path))?.path ?? '';
+// Templates of collection pages are not pages: an owner never lands on one here.
+const files = (await core.listFiles(site.id, 'draft')).filter(
+  (f) => isPagePath(f.path) && !isTemplatePath(f.path),
+);
+if (!files.some((f) => f.path === path)) {
+  path = (files.find((f) => f.path === 'index.html') ?? files[0])?.path ?? '';
 }
 if (!path) return Astro.redirect(`/dashboard/${site.id}`);
 const pages = await core.listPages(site.id);
