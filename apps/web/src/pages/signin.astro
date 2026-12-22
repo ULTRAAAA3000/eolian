@@ -24,7 +24,7 @@ const password = deps?.password;
 
 <Auth
   title="Sign in"
-  heading="Welcome back"
+  heading="Welcome <em>back.</em>"
   intro="Sign in to see what your agents changed, restore any version and choose what they can touch."
 >
   {claim && !error && (
@@ -42,20 +42,12 @@ const password = deps?.password;
       Password updated. Sign in with the new one.
     </p>
   )}
-  <nav aria-label="Account" class="grid grid-cols-2 gap-1 rounded-xl bg-paper-deep p-1">
-    <span aria-current="page" class="rounded-[9px] bg-card py-2.5 text-center font-semibold">
-      Sign in
-    </span>
-    <a href={signupHref} class="py-2.5 text-center text-ink-soft">
-      Create account
-    </a>
-  </nav>
   {google ? (
-    <a href={googleHref} class="btn mt-5 w-full">
+    <a href={googleHref} class="btn w-full">
       Continue with Google
     </a>
   ) : (
-    <span class="btn mt-5 w-full opacity-50" aria-disabled="true">
+    <span class="btn w-full opacity-50" aria-disabled="true">
       Continue with Google
     </span>
   )}
@@ -100,4 +92,10 @@ const password = deps?.password;
   ) : (
     <p class="text-center text-ink-soft">Sign-in with email and password is not switched on yet.</p>
   )}
+  <p class="mt-6 text-center text-ink-soft">
+    New here?{' '}
+    <a href={signupHref} data-swap class="auth-swap">
+      Create an account
+    </a>
+  </p>
 </Auth>

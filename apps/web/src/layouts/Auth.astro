@@ -2,49 +2,59 @@
 import Base from './Base.astro';
 import Logo from '../components/app/Logo.astro';
 import ThemeToggle from '../components/app/ThemeToggle.astro';
+import AuthArt from '../components/AuthArt.astro';
+import '../styles/auth.css';
 
 interface Props {
   title: string;
   heading: string;
   intro?: string;
+  /** Sign-up mirrors the card: the picture moves to the left and changes. */
+  mode?: 'signin' | 'signup';
 }
-const { title, heading, intro } = Astro.props;
+const { title, heading, intro, mode = 'signin' } = Astro.props;
 ---
 
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
-  <div class="app grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-    <main class="flex flex-col bg-card px-6 py-10 sm:px-12 lg:px-18">
-      <div class="flex items-center justify-between gap-4">
-        <Logo />
-        <ThemeToggle />
-      </div>
-      <div class="my-auto w-full max-w-[25rem] py-12">
-        <h1 class="display" set:html={heading} />
-        {intro && <p class="mt-3 text-[0.9375rem] text-ink-soft">{intro}</p>}
-        <div class="mt-7">
-          <slot />
+  <div class:list={['app', 'auth', `auth-${mode}`]}>
+    <div class="auth-box">
+      <main class="auth-pane">
+        <div class="flex items-center justify-between gap-4">
+          <a href={Astro.site?.href} aria-label="Eolian home">
+            <Logo />
+          </a>
+          <ThemeToggle />
         </div>
-      </div>
-    </main>
-    <aside class="on-dark hidden flex-col justify-center bg-[radial-gradient(circle_at_top_right,#0a2a45,#0d1424_55%)] px-14 text-[#e8ecf5] lg:flex">
-      <div class="max-w-[32.5rem]">
-        <p class="text-[2.5rem] font-bold leading-[1.1] tracking-tight">
-          Your agent builds. You stay in control.
-        </p>
-        <p class="mt-4 text-base text-[#a9b4c9]">
-          Every change is a version you can read and undo. No plugins, no admin maze.
-        </p>
-        <figure class="mt-8 rounded-2xl bg-white p-5 text-[#0f1729]" aria-hidden="true">
-          <p class="font-semibold">Corner Bakery</p>
-          <p class="mt-3 rounded-md bg-[#fde9e7] px-2.5 py-1 font-mono text-xs text-[#8f2a20]">
-            − Sat: Closed
-          </p>
-          <p class="mt-1 rounded-md bg-[#e4f5ec] px-2.5 py-1 font-mono text-xs text-[#16653f]">
-            + Sat–Sun: 9:00 – 22:00
-          </p>
-          <figcaption class="mt-3 text-xs text-[#5b6577]">Illustration, not your data</figcaption>
-        </figure>
-      </div>
-    </aside>
+        <div class="auth-form">
+          <h1 set:html={heading} />
+          {intro && <p class="mt-3 text-[0.9375rem] text-ink-soft">{intro}</p>}
+          <div class="mt-7">
+            <slot />
+          </div>
+        </div>
+      </main>
+      <AuthArt mode={mode} />
+    </div>
+    <a class="auth-back" href={Astro.site?.href}>
+      ← Back to the home page
+    </a>
   </div>
 </Base>
+
+<script is:inline>
+  // Chrome and Safari animate the swap between the two pages by themselves (styles/auth.css).
+  // Elsewhere the two halves slide in from where they were.
+  (() => {
+    if ('onpagereveal' in window) return;
+    try {
+      if (sessionStorage.getItem('auth-swap'))
+        document.querySelector('.auth').classList.add('swap-in');
+      sessionStorage.removeItem('auth-swap');
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('[data-swap]')) sessionStorage.setItem('auth-swap', '1');
+      });
+    } catch {
+      // Storage can be blocked; the pages still work, just without the slide.
+    }
+  })();
+</script>

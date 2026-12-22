@@ -1,45 +1,28 @@
 ---
 import Base from '../layouts/Base.astro';
-import Header from '../components/Header.astro';
-import Hero from '../components/Hero.astro';
-import Ticker from '../components/Ticker.astro';
-import Retired from '../components/Retired.astro';
-import HowItWorks from '../components/HowItWorks.astro';
-import Features from '../components/Features.astro';
-import DoctorTeaser from '../components/DoctorTeaser.astro';
-import SessionWalkthrough from '../components/SessionWalkthrough.astro';
-import History from '../components/History.astro';
-import Portability from '../components/Portability.astro';
-import Integrations from '../components/Integrations.astro';
-import Audience from '../components/Audience.astro';
-import Security from '../components/Security.astro';
-import Status from '../components/Status.astro';
-import Start from '../components/Start.astro';
-import Faq from '../components/Faq.astro';
-import Footer from '../components/Footer.astro';
+import Opening from '../components/landing/Opening.astro';
+import Editing from '../components/landing/Editing.astro';
+import Belongings from '../components/landing/Belongings.astro';
+import Closing from '../components/landing/Closing.astro';
+import Dock from '../components/landing/Dock.astro';
+import '../styles/landing.css';
 
 // Rendered by the Worker so that the dash origin can serve the dashboard at "/" (middleware.ts).
 export const prerender = false;
 ---
 
-<Base>
-  <Header />
-  <main>
-    <Hero />
-    <Ticker />
-    <Retired />
-    <HowItWorks />
-    <SessionWalkthrough />
-    <Features />
-    <History />
-    <Portability />
-    <DoctorTeaser />
-    <Integrations />
-    <Audience />
-    <Security />
-    <Status />
-    <Start />
-    <Faq />
-  </main>
-  <Footer />
+<Base themeColor="#fbfbfa">
+  <div class="lp">
+    <main>
+      <Opening />
+      <Editing />
+      <Belongings />
+      <Closing />
+    </main>
+    <Dock />
+  </div>
 </Base>
+
+<script>
+  import '../scripts/landing';
+</script>

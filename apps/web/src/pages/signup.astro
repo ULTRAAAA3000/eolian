@@ -16,10 +16,12 @@ const error = Astro.url.searchParams.get('error');
 const sent = Astro.url.searchParams.get('sent');
 const next = safeNext(Astro.url.searchParams.get('next'));
 const claim = safeClaim(Astro.url.searchParams.get('claim'));
+const google = !!deps?.google;
+const googleHref = `/api/auth/google/start${query({ next, claim })}`;
 const signinHref = `/signin${query({ next, claim })}`;
 ---
 
-<Auth title="Create account" heading="Create an account">
+<Auth title="Create account" heading="Start <em>something.</em>" mode="signup">
   <section>
     <div class="max-w-[26rem]">
       {sent ? (
@@ -46,6 +48,14 @@ const signinHref = `/signin${query({ next, claim })}`;
           )}
           {next && <input type="hidden" name="next" value={next} />}
           {claim && <input type="hidden" name="claim" value={claim} />}
+          {google && (
+            <>
+              <a href={googleHref} class="btn w-full">
+                Sign up with Google
+              </a>
+              <p class="my-5 text-center text-ink-soft">or with email</p>
+            </>
+          )}
           <label class="block">
             <span class="eyebrow">Email</span>
             <input
@@ -76,25 +86,14 @@ const signinHref = `/signin${query({ next, claim })}`;
           <button type="submit" class="btn btn-solid mt-6 w-full">
             Create account
           </button>
-          <p class="mt-6 text-sm text-ink-soft">
+          <p class="mt-5 text-sm text-ink-soft">
             By creating an account you agree to the{' '}
             <a href="/terms" class="underline underline-offset-2">
               Terms
-            </a>
+            </a>{' '}
             and the{' '}
             <a href="/privacy" class="underline underline-offset-2">
               Privacy policy
-            </a>
-            .
-          </p>
-          <p class="mt-4 text-sm text-ink-soft">
-            Have an account?{' '}
-            <a href={signinHref} class="underline underline-offset-2">
-              Sign in
-            </a>
-            . Or
-            <a href={signinHref} class="underline underline-offset-2">
-              continue with Google
             </a>
             .
           </p>
@@ -110,4 +109,10 @@ const signinHref = `/signin${query({ next, claim })}`;
       )}
     </div>
   </section>
+  <p class="mt-6 text-center text-ink-soft">
+    Have an account?{' '}
+    <a href={signinHref} data-swap class="auth-swap">
+      Sign in
+    </a>
+  </p>
 </Auth>
