@@ -4,6 +4,7 @@ import { isSameOrigin, parseCookies } from '../src/lib/auth/cookies';
 import {
   accountFromRequest,
   finishSignIn,
+  sessionStatus,
   signOut,
   startSignIn,
   type AuthDeps,
@@ -277,5 +278,26 @@ describe('account origin', () => {
     const cookie = res.headers.getSetCookie().join(';');
     expect(cookie).toMatch(/Secure/);
     expect(cookie).not.toMatch(/Domain=/i);
+  });
+});
+
+describe('session status for the public site', () => {
+  const ask = (cookie = '') =>
+    new Request(`${ORIGIN}/api/auth/status`, { headers: cookie ? { cookie } : {} });
+
+  it('says no without a session and yes with one', async () => {
+    const { deps } = await world();
+    expect(await (await sessionStatus(ask(), deps)).json()).toEqual({ signedIn: false });
+    const { callback } = await signIn(deps);
+    const res = await sessionStatus(ask(cookieHeader(callback)), deps);
+    expect(await res.json()).toEqual({ signedIn: true });
+  });
+
+  it('lets only the main origin read it, and is never cached', async () => {
+    const { deps } = await world({ dash: 'https://dash.eolian.test' });
+    const res = await sessionStatus(ask(), deps);
+    expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    expect(res.headers.get('access-control-allow-credentials')).toBe('true');
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });
