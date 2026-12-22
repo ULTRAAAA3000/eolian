@@ -638,6 +638,61 @@ body:has(> .app) {
   background: #d6453a;
 }
 
+/* Extension catalog: install cards. */
+.app .ext-logo.xl {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgb(15 23 41 / 0.18);
+}
+.app .install-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app .install-banner {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 7rem;
+  padding: 1.25rem;
+  background:
+    radial-gradient(
+      circle at 85% 0%,
+      color-mix(in srgb, var(--accent) 38%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--accent) 14%, var(--color-paper-deep)),
+      var(--color-paper-deep)
+    );
+  border-bottom: 1px solid var(--color-rule);
+}
+.app .install-banner .ext-logo {
+  margin-bottom: -2.25rem;
+  background: var(--color-card);
+}
+.app .install-cat {
+  background: color-mix(in srgb, var(--color-card) 85%, transparent);
+  align-self: flex-start;
+}
+.app .install-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 3rem 1.25rem 1.25rem;
+}
+.app .install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: auto;
+  padding-top: 1.5rem;
+}
+
 /* Screens: the real site, scaled to fit. */
 .app .screen {
   position: relative;

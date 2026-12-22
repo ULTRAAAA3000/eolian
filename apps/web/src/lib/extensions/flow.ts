@@ -91,7 +91,7 @@ export async function finishConnect(
     if (!(e instanceof ExtensionError)) throw e;
     return redirect(detailPath(def, '?error=failed'), [clear]);
   }
-  return redirect(detailPath(def, '?connected=1'), [clear]);
+  return redirect(def.home ? `${def.home}?installed=1` : detailPath(def, '?connected=1'), [clear]);
 }
 
 /** Paste-a-key form. Returns the error text to show, or null when connected. */

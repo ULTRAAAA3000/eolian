@@ -1,4 +1,4 @@
-import { validateCollection, type Item } from '../collections';
+import { parseCollection, publicItems, type Item } from '../collections';
 
 /**
  * Public facts about a site, read from site.json. Everything here ends up in llms.txt,
@@ -46,7 +46,7 @@ export function readSiteInfo(siteJson: string | null, fallbackName: string): Sit
 }
 
 export function itemsOf(json: string): Item[] {
-  return validateCollection(json) ? [] : (JSON.parse(json).items as Item[]);
+  return publicItems(parseCollection(json)?.items ?? []);
 }
 
 export const titleOf = (item: Item) =>
