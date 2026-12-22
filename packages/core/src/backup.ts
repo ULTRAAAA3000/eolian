@@ -15,7 +15,9 @@ import { systemRuntime } from './ports';
  * is what this is mostly for. It lives in the same Cloudflare account: see docs/operations.md.
  */
 
-export const KEEP_GONE_DAYS = 30;
+// The privacy policy promises backups are gone within 30 days; a sweep can take a few days to
+// notice a deletion.
+export const KEEP_GONE_DAYS = 21;
 export const KEEP_DUMP_DAYS = 14;
 
 const DAY = 24 * 60 * 60 * 1000;
