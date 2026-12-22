@@ -1,0 +1,42 @@
+---
+import type { Builds, Site } from '@eolian/core';
+
+/** The latest cloud build of a site: running, waiting for the owner, or what went wrong. */
+interface Props {
+  builds: Builds;
+  site: Site;
+}
+
+const { builds, site } = Astro.props;
+const job = await builds.latestForSite(site.id);
+// A finished build is news for a day; after that the version history says it all.
+const recent = !!job && (job.finishedAt === null || Date.now() - job.finishedAt < 86_400_000);
+const running = job?.status === 'queued' || job?.status === 'running';
+---
+
+{job && recent && job.status !== 'awaiting_approval' && (
+  <section
+    role="status"
+    class:list={['border px-4 py-3', job.status === 'failed' ? 'border-warn' : 'border-rule']}
+    data-build-running={running ? '' : undefined}
+  >
+    <p class="font-medium">
+      {job.status === 'queued' && 'Your project is waiting to be built.'}
+      {job.status === 'running' && 'Building your project. This usually takes a few minutes.'}
+      {job.status === 'done' && `Built and published as version ${job.version}.`}
+      {job.status === 'failed' && `The build failed. ${job.error ?? ''}`}
+    </p>
+    {running && <p class="mt-1 text-ink-soft">This page refreshes by itself.</p>}
+    {job.log && (
+      <details class="mt-2">
+        <summary class="cursor-pointer py-2">Build log</summary>
+        <pre class="max-h-72 overflow-auto whitespace-pre-wrap break-words text-sm">{job.log}</pre>
+      </details>
+    )}
+  </section>
+)}
+
+<script>
+  // A plain reload (not of a form result: the upload redirects first).
+  if (document.querySelector('[data-build-running]')) setTimeout(() => location.reload(), 8000);
+</script>

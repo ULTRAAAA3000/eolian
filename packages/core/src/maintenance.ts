@@ -2,6 +2,7 @@ import { resolveRef } from './checks';
 import type { Core } from './core';
 import type { BlobStore, Runtime, SqlDatabase } from './ports';
 import { blobKey } from './hash';
+import { buildSourceKey } from './builds';
 import { REPORT_RETENTION_MS } from './moderation';
 import { systemRuntime } from './ports';
 
@@ -203,7 +204,23 @@ export async function deleteSiteData(
       .all<{ hash: string }>()
   ).results;
   for (const h of hashes) await deps.blobs.delete(blobKey(id, h.hash));
+  // Uploaded sources of builds that have not run yet.
+  const queued = (
+    await deps.db
+      .prepare(`SELECT id FROM build_jobs WHERE site_id = ? AND status IN ('queued','running')`)
+      .bind(id)
+      .all<{ id: string }>()
+  ).results;
+  for (const q of queued) await deps.blobs.delete(buildSourceKey(q.id));
   await deps.db.batch([
+    // The rows stay: they are what the monthly build limits count.
+    deps.db
+      .prepare(
+        `UPDATE build_jobs SET log = '', error = NULL, message = '',
+           status = CASE WHEN status IN ('queued','running') THEN 'failed' ELSE status END
+         WHERE site_id = ?1`,
+      )
+      .bind(id),
     deps.db.prepare(`DELETE FROM draft_files WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM publish_requests WHERE site_id = ?1`).bind(id),
@@ -277,6 +294,7 @@ export async function deleteAccountData(
     deps.db.prepare(`DELETE FROM password_credentials WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM usage_monthly WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM pro_interest WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM build_jobs WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
   ]);
   return { sites: sites.length, domains };
