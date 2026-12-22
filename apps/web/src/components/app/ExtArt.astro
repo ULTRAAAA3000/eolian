@@ -1,0 +1,56 @@
+---
+import ExtLogo from './ExtLogo.astro';
+
+/** A small picture of what an extension does, on its install card. */
+interface Props {
+  id: string;
+  name: string;
+}
+const { id, name } = Astro.props;
+---
+
+<div class:list={['ext-art', `ext-art-${id}`]} aria-hidden="true">
+  {id === 'touch' ? (
+    <Fragment>
+      <span class="art-picked">
+        Make it yours
+        <i />
+        <i />
+      </span>
+      <span class="art-swatches">
+        <b style="background:#ffc93c" />
+        <b style="background:#e4553a" />
+        <b style="background:#fff6dd" />
+        <b style="background:#00a6ff" />
+      </span>
+    </Fragment>
+  ) : id === 'vane' ? (
+    <Fragment>
+      <span class="art-note">
+        Cinnamon buns are back
+        <small>Telegram · today 09:00</small>
+      </span>
+      <span class="art-note">
+        New winter hours
+        <small>Bluesky · scheduled Friday</small>
+      </span>
+    </Fragment>
+  ) : id === 'gladnod' ? (
+    <Fragment>
+      <span class="art-lines">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span class="art-note">
+        We use cookies to count visits.
+        <span class="art-buttons">
+          <b>Accept</b>
+          <b>Only needed</b>
+        </span>
+      </span>
+    </Fragment>
+  ) : (
+    <ExtLogo id={id} name={name} size="xl" />
+  )}
+</div>

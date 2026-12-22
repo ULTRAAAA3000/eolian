@@ -1,0 +1,19 @@
+---
+/** The thin wind lines behind a page's headline. */
+const LINES = [
+  { y: 30, w: 1, o: 0.55 },
+  { y: 46, w: 0.7, o: 0.4 },
+  { y: 64, w: 0.7, o: 0.28 },
+  { y: 84, w: 0.5, o: 0.2 },
+];
+---
+
+<svg class="wind" viewBox="0 0 520 110" preserveAspectRatio="none" aria-hidden="true">
+  {LINES.map((l) => (
+    <path
+      d={`M0 ${l.y} C 114 ${l.y - 34}, 208 ${l.y + 38}, 322 ${l.y} S 468 ${l.y - 30}, 520 ${l.y - 6}`}
+      stroke-width={l.w}
+      opacity={l.o}
+    />
+  ))}
+</svg>

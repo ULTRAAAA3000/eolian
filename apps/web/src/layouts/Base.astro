@@ -52,6 +52,32 @@ const ogImage = new URL('/og.png', Astro.site);
         const dark = matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = saved || (dark ? 'dark' : 'light');
       })();
+      // Settings offers light, dark and "as the system says" (nothing saved).
+      const markTheme = () => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem('theme');
+        } catch {
+          // Storage can be blocked.
+        }
+        for (const b of document.querySelectorAll('[data-theme-set]')) {
+          b.setAttribute('aria-pressed', String(b.dataset.themeSet === (saved || 'auto')));
+        }
+      };
+      document.addEventListener('DOMContentLoaded', markTheme);
+      document.addEventListener('click', (e) => {
+        const set = e.target.closest('[data-theme-set]')?.dataset.themeSet;
+        if (!set) return;
+        const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = set === 'auto' ? system : set;
+        try {
+          if (set === 'auto') localStorage.removeItem('theme');
+          else localStorage.setItem('theme', set);
+        } catch {
+          // Not saved; the choice still applies to this page.
+        }
+        markTheme();
+      });
       document.addEventListener('click', (e) => {
         if (!e.target.closest('[data-theme-toggle]')) return;
         const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';

@@ -1,5 +1,7 @@
 ---
 import Dash from '../../layouts/Dash.astro';
+import Sheet from '../../components/app/Sheet.astro';
+import Wind from '../../components/app/Wind.astro';
 import { getAuthDeps, getCms } from '../../lib/cms/runtime';
 import { releaseHostname } from '../../lib/cms/domains';
 import { signOut } from '../../lib/auth/flow';
@@ -70,6 +72,26 @@ const sites = await deps.core.listSitesForAccount(account.id);
 const grants = await deps.core.listGrants(account.id);
 const siteName = (id: string | null) =>
   id ? (sites.find((s) => s.id === id)?.name ?? 'one site') : 'all sites';
+const usage = await deps.core.plans.accountUsage(account.id);
+const size = (n: number) =>
+  n >= 1024 ** 3
+    ? `${+(n / 1024 ** 3).toFixed(1)} GB`
+    : `${+(n / 1024 ** 2).toFixed(n < 10 * 1024 ** 2 ? 1 : 0)} MB`;
+const meters = [
+  { label: 'Sites', used: usage.sites, max: usage.limits.sites, show: String },
+  { label: 'Storage', used: usage.storageBytes, max: usage.limits.storageBytes, show: size },
+  {
+    label: 'Form messages this month',
+    used: usage.formMessages,
+    max: usage.limits.formMessagesPerMonth,
+    show: String,
+  },
+].map((m) => ({
+  label: m.label,
+  value: `${m.show(m.used)} of ${m.show(m.max)}`,
+  percent: Math.min(100, Math.round((m.used / Math.max(1, m.max)) * 100)),
+}));
+const mcp = `${deps.origin}/mcp/account`;
 const deleteConfirm = Astro.url.searchParams.get('delete') === 'confirm';
 const hasPassword = await deps.core.hasPassword(account.id);
 const pw = Astro.url.searchParams.get('pw');
@@ -83,122 +105,191 @@ const pwError = pw && !pwNotice ? (AUTH_MESSAGES[pw] ?? AUTH_MESSAGES.failed) : 
 const revoked = Astro.url.searchParams.get('revoked');
 ---
 
-<Dash title="Account" eyebrow={account.email} heading="Account" intro={account.email} signedIn>
-  <div class="mx-auto max-w-[46rem] space-y-5 px-5 py-6 md:px-8">
+<Dash title="Settings" eyebrow={account.email} heading="Settings" signedIn tab="settings" bare>
+  <div class="home">
+    <header class="page-head">
+      <Wind />
+      <h1 class="home-hello">
+        Your <em>settings.</em>
+      </h1>
+    </header>
     {revoked && (
       <p role="status" class="border border-ok px-4 py-3 text-ok">
         Access revoked. That agent can no longer open your sites.
       </p>
     )}
-    <section class="card overflow-hidden">
-      <a href="/dashboard/account/pro" class="row row-link !border-t-0">
-        <span class="min-w-0">
-          <span class="block font-medium">Plan and usage</span>
-          <span class="text-xs text-ink-soft">Free beta. Limits, what you use, and Pro.</span>
-        </span>
-        <span aria-hidden="true">→</span>
-      </a>
-    </section>
-    <section class="card overflow-hidden">
-      <h2 class="display px-5 py-4">Connected agents</h2>
-      {grants.map((g) => (
-        <div class="row">
-          <div class="min-w-0">
-            <p class="break-words font-medium">{g.clientName}</p>
-            <p class="text-xs text-ink-soft">Access to {siteName(g.siteId)}</p>
+    {pwNotice && (
+      <p role="status" class="border border-ok px-4 py-3 text-sm text-ok">
+        {pwNotice}
+      </p>
+    )}
+    {pwError && (
+      <p role="alert" class="border border-bad px-4 py-3 text-sm text-bad">
+        {pwError}
+      </p>
+    )}
+    <div class="settings">
+      <div class="space-y-5">
+        <section class="ask-card on-dark">
+          <p class="text-xs text-[#9fb0cc]">Your plan</p>
+          <h2 class="plan-name">
+            <em>Free beta</em>
+          </h2>
+          {meters.map((m) => (
+            <div class="meter-row">
+              <p>
+                <span>{m.label}</span>
+                <span>{m.value}</span>
+              </p>
+              <span class="meter-track">
+                <i style={`width:${m.percent}%`} />
+              </span>
+            </div>
+          ))}
+          <a href="/dashboard/account/pro" class="plan-more">
+            About Pro
+          </a>
+        </section>
+        <section>
+          <h2 class="lately-title">Look</h2>
+          <div class="seg look" role="group" aria-label="Theme">
+            {['light', 'dark', 'auto'].map((t) => (
+              <button type="button" data-theme-set={t} aria-pressed="false">
+                {t.charAt(0).toUpperCase() + t.slice(1)}
+              </button>
+            ))}
           </div>
-          <form method="post">
-            <input type="hidden" name="action" value="revoke-grant" />
-            <input type="hidden" name="grant" value={g.id} />
-            <button type="submit" class="btn">
-              Revoke
+        </section>
+      </div>
+
+      <section>
+        <h2 class="lately-title">Agents</h2>
+        {grants.map((g) => (
+          <div class="set-row">
+            <div>
+              <p>{g.clientName}</p>
+              <small>Access to {siteName(g.siteId)}</small>
+            </div>
+            <form method="post">
+              <input type="hidden" name="action" value="revoke-grant" />
+              <input type="hidden" name="grant" value={g.id} />
+              <button type="submit" class="quiet-link">
+                Revoke
+              </button>
+            </form>
+          </div>
+        ))}
+        <div class="set-row">
+          <div>
+            <p>{grants.length === 0 ? 'No agent connected' : 'Connect another'}</p>
+            <small class="break-all">{mcp}</small>
+          </div>
+          <button type="button" class="quiet-link" data-copy={mcp}>
+            Copy
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="lately-title">Account</h2>
+        <div class="set-row">
+          <div>
+            <p class="break-all">{account.email}</p>
+            <small>Signed in</small>
+          </div>
+          <form method="post" action="/api/auth/signout">
+            <button type="submit" class="quiet-link">
+              Sign out
             </button>
           </form>
         </div>
-      ))}
-      {grants.length === 0 && <p class="row text-ink-soft">No connected agents.</p>}
-    </section>
-    <section class="card p-6">
-      <h2 class="display">Password</h2>
-      {pwNotice && (
-        <p role="status" class="mt-4 max-w-[60ch] border border-ok px-4 py-3 text-sm text-ok">
-          {pwNotice}
-        </p>
-      )}
-      {pwError && (
-        <p role="alert" class="mt-4 max-w-[60ch] border border-bad px-4 py-3 text-sm text-bad">
-          {pwError}
-        </p>
-      )}
-      {!deps.password ? (
-        <p class="mt-4 max-w-[60ch] text-ink-soft">
-          Sign-in with email and password is not switched on yet. You sign in with Google.
-        </p>
-      ) : hasPassword ? (
-        <form method="post" action="/api/auth/password/change" class="mt-6 max-w-[26rem]">
-          <label class="block">
-            <span class="eyebrow">Current password</span>
-            <input
-              name="current"
-              type="password"
-              required
-              autocomplete="current-password"
-              maxlength="1000"
-              class="mt-1.5"
-            />
-          </label>
-          <label class="mt-6 block">
-            <span class="eyebrow">New password</span>
-            <input
-              name="next"
-              type="password"
-              required
-              minlength="10"
-              maxlength="128"
-              autocomplete="new-password"
-              class="mt-1.5"
-            />
-          </label>
-          <button type="submit" class="btn btn-solid mt-6">
-            Change password
+        <div class="set-row">
+          <div>
+            <p>Password</p>
+            <small>
+              {!deps.password ? 'You sign in with Google' : hasPassword ? 'Set' : 'Not set'}
+            </small>
+          </div>
+          {deps.password &&
+            (hasPassword ? (
+              <button type="button" class="quiet-link" data-sheet="password">
+                Change
+              </button>
+            ) : (
+              <form method="post">
+                <input type="hidden" name="action" value="set-password-link" />
+                <button type="submit" class="quiet-link">
+                  Email me a link
+                </button>
+              </form>
+            ))}
+        </div>
+        <div class="set-row">
+          <div>
+            <p>Delete account</p>
+            <small>Removes every site. Cannot be undone.</small>
+          </div>
+          <button type="button" class="quiet-link text-bad" data-sheet="delete-account">
+            Delete…
           </button>
-          <p class="mt-3 text-sm text-ink-soft">Other devices are signed out when you change it.</p>
-        </form>
-      ) : (
-        <form method="post" class="mt-4 max-w-[60ch]">
-          <p class="text-ink-soft">
-            You sign in with Google. You can also add a password: we email a link to {account.email}
-            .
-          </p>
-          <input type="hidden" name="action" value="set-password-link" />
-          <button type="submit" class="btn btn-line mt-4">
-            Email me a link to set a password
-          </button>
-        </form>
-      )}
-    </section>
-    <details class="card danger-zone p-6" open={deleteConfirm}>
-      <summary class="display cursor-pointer select-none">Delete account</summary>
-      <p class="mt-4 max-w-[60ch] text-ink-soft">
-        This permanently deletes your account, all your sites with every version, form messages,
-        domains and agent access. It cannot be undone. Download your sites first if you want a copy
-        (open a site, then "Files and export").
-      </p>
-      {deleteConfirm && (
-        <p role="alert" class="mt-4 max-w-[60ch] border border-warn px-4 py-3 text-sm text-warn">
-          Type the phrase exactly to confirm.
-        </p>
-      )}
-      <form method="post" class="mt-6 flex max-w-[60ch] flex-wrap items-end gap-4">
-        <input type="hidden" name="action" value="delete-account" />
-        <label class="min-w-0 flex-1 basis-56">
-          <span class="eyebrow">Type: delete my account</span>
-          <input name="confirm" required autocomplete="off" class="mt-1.5" />
-        </label>
-        <button type="submit" class="btn btn-line min-h-12 text-bad">
-          Delete everything
-        </button>
-      </form>
-    </details>
+        </div>
+      </section>
+    </div>
   </div>
+
+  {deps.password && hasPassword && (
+    <Sheet id="password" title="Change password">
+      <form method="post" action="/api/auth/password/change" class="mt-6 max-w-[26rem]">
+        <label class="block">
+          <span class="eyebrow">Current password</span>
+          <input
+            name="current"
+            type="password"
+            required
+            autocomplete="current-password"
+            maxlength="1000"
+            class="mt-1.5"
+          />
+        </label>
+        <label class="mt-6 block">
+          <span class="eyebrow">New password</span>
+          <input
+            name="next"
+            type="password"
+            required
+            minlength="10"
+            maxlength="128"
+            autocomplete="new-password"
+            class="mt-1.5"
+          />
+        </label>
+        <button type="submit" class="btn btn-solid mt-6">
+          Change password
+        </button>
+        <p class="mt-3 text-sm text-ink-soft">Other devices are signed out when you change it.</p>
+      </form>
+    </Sheet>
+  )}
+  <Sheet id="delete-account" title="Delete account" open={deleteConfirm}>
+    <p>
+      This permanently deletes your account, all your sites with every version, form messages,
+      domains and agent access. It cannot be undone. Download your sites first if you want a copy
+      (open a site, then "Files and export").
+    </p>
+    {deleteConfirm && (
+      <p role="alert" class="border border-warn px-4 py-3 text-sm text-warn">
+        Type the phrase exactly to confirm.
+      </p>
+    )}
+    <form method="post" class="space-y-4">
+      <input type="hidden" name="action" value="delete-account" />
+      <label class="block">
+        <span class="eyebrow">Type: delete my account</span>
+        <input name="confirm" required autocomplete="off" class="mt-1.5" />
+      </label>
+      <button type="submit" class="btn btn-line min-h-12 text-bad">
+        Delete everything
+      </button>
+    </form>
+  </Sheet>
 </Dash>
