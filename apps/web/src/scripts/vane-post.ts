@@ -12,6 +12,37 @@ if (tzLabel) {
 }
 
 const when = document.getElementById('when') as HTMLInputElement | null;
+
+// Switching channel groups reloads the page: carry what was already written across.
+const draftKey = 'vane-draft';
+const form = when?.form;
+const fields = form
+  ? ['content', 'mediaUrl', 'when'].map(
+      (name) => form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement,
+    )
+  : [];
+try {
+  const saved = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null') as string[] | null;
+  sessionStorage.removeItem(draftKey);
+  if (saved) {
+    fields.forEach((f, i) => {
+      if (!f.value) f.value = saved[i] ?? '';
+    });
+  }
+} catch {
+  /* storage blocked: the draft is simply not carried over */
+}
+document.querySelectorAll('a[data-group-link]').forEach((a) => {
+  a.addEventListener('click', () => {
+    if (!fields[0]?.value && !fields[1]?.value) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify(fields.map((f) => f.value)));
+    } catch {
+      /* as above */
+    }
+  });
+});
+
 if (when && !when.value) {
   const d = new Date(Date.now() + 3600 * 1000);
   d.setMinutes(0, 0, 0);

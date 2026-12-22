@@ -1,9 +1,20 @@
 ---
 import Note from '../../../../components/app/Note.astro';
+import GroupSwitcher from '../../../../components/vane/GroupSwitcher.astro';
 import VaneShell from '../../../../components/vane/VaneShell.astro';
 import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
-import { barHeights, change, compact, networkLabel } from '../../../../lib/extensions/vane/format';
-import type { VaneAnalytics } from '../../../../lib/extensions/vane/client';
+import {
+  barHeights,
+  change,
+  compact,
+  groupParam,
+  networkLabel,
+} from '../../../../lib/extensions/vane/format';
+import {
+  VaneApiError,
+  type VaneAnalytics,
+  type VaneGroup,
+} from '../../../../lib/extensions/vane/client';
 
 export const prerender = false;
 
@@ -18,13 +29,26 @@ const days = RANGES.includes(asked) ? asked : 30;
 let data: VaneAnalytics | null = null;
 let error: string | null = null;
 let reconnect = false;
+const wanted = groupParam(Astro.url);
+let groups: VaneGroup[] | null = null;
 try {
-  data = await ctx.client.analytics(days);
+  [data, groups] = await Promise.all([
+    // A group that was deleted meanwhile falls back to all channels.
+    ctx.client.analytics(days, wanted).catch((e) => {
+      if (wanted && e instanceof VaneApiError && e.status === 404)
+        return ctx.client.analytics(days);
+      throw e;
+    }),
+    ctx.client.groups().catch(() => null),
+  ]);
 } catch (e) {
   const p = vaneProblem(e);
   error = p.message;
   reconnect = p.reconnect;
 }
+
+const group = groups?.find((g) => g.id === wanted);
+const keep: Record<string, string> = group ? { group: group.id } : {};
 
 const cards = data
   ? [
@@ -62,11 +86,16 @@ const empty = data && data.totals.posts === 0;
       </Note>
     )}
 
+    {groups && <GroupSwitcher groups={groups} active={group?.id} keep={{ days: String(days) }} />}
+
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="display">Last {days} days</h2>
       <nav aria-label="Period" class="seg">
         {RANGES.map((r) => (
-          <a href={`?days=${r}`} aria-current={r === days ? 'true' : undefined}>
+          <a
+            href={`?${new URLSearchParams({ ...keep, days: String(r) })}`}
+            aria-current={r === days ? 'true' : undefined}
+          >
             {r} days
           </a>
         ))}

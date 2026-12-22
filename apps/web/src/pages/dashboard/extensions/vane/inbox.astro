@@ -1,10 +1,15 @@
 ---
 import Note from '../../../../components/app/Note.astro';
+import GroupSwitcher from '../../../../components/vane/GroupSwitcher.astro';
 import VaneShell from '../../../../components/vane/VaneShell.astro';
 import { isSameOrigin } from '../../../../lib/auth/cookies';
 import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
-import { networkLabel } from '../../../../lib/extensions/vane/format';
-import type { VaneInboxItem } from '../../../../lib/extensions/vane/client';
+import { groupParam, networkLabel } from '../../../../lib/extensions/vane/format';
+import {
+  VaneApiError,
+  type VaneGroup,
+  type VaneInboxItem,
+} from '../../../../lib/extensions/vane/client';
 
 export const prerender = false;
 
@@ -17,6 +22,14 @@ const status = Astro.url.searchParams.get('status') === 'done' ? 'done' : 'open'
 let error: string | null = null;
 let reconnect = false;
 let notice: string | null = null;
+const wanted = groupParam(Astro.url);
+// The address of this list, with the chosen status and group.
+const here = (extra: Record<string, string> = {}) =>
+  `/dashboard/extensions/vane/inbox?${new URLSearchParams({
+    status,
+    ...(wanted ? { group: wanted } : {}),
+    ...extra,
+  })}`;
 const fail = (e: unknown) => {
   const p = vaneProblem(e);
   error = p.message;
@@ -34,17 +47,14 @@ if (Astro.request.method === 'POST') {
       if (!text) error = 'Write the reply first.';
       else {
         const r = await client.inboxReply(id, text);
-        return Astro.redirect(
-          `/dashboard/extensions/vane/inbox?status=${status}&sent=${r.test ? 'test' : '1'}`,
-          303,
-        );
+        return Astro.redirect(here({ sent: r.test ? 'test' : '1' }), 303);
       }
     } else if (action === 'done' || action === 'open') {
       await client.inboxMark([id], action);
-      return Astro.redirect(`/dashboard/extensions/vane/inbox?status=${status}`, 303);
+      return Astro.redirect(here(), 303);
     } else if (action === 'sync') {
       await client.inboxSync();
-      return Astro.redirect(`/dashboard/extensions/vane/inbox?status=${status}&synced=1`, 303);
+      return Astro.redirect(here({ synced: '1' }), 303);
     }
   } catch (e) {
     fail(e);
@@ -53,11 +63,21 @@ if (Astro.request.method === 'POST') {
 
 let items: VaneInboxItem[] = [];
 let counts = { open: 0, done: 0 };
+let groups: VaneGroup[] | null = null;
 try {
-  ({ items, counts } = await client.inbox(status));
+  [{ items, counts }, groups] = await Promise.all([
+    // A group that was deleted meanwhile falls back to all channels.
+    client.inbox(status, wanted).catch((e) => {
+      if (wanted && e instanceof VaneApiError && e.status === 404) return client.inbox(status);
+      throw e;
+    }),
+    client.groups().catch(() => null),
+  ]);
 } catch (e) {
   fail(e);
 }
+const group = groups?.find((g) => g.id === wanted);
+const keep: Record<string, string> = group ? { group: group.id } : {};
 const sent = Astro.url.searchParams.get('sent');
 if (sent)
   notice = sent === 'test' ? 'Test mode: the reply was checked, nothing was sent.' : 'Reply sent.';
@@ -76,12 +96,20 @@ const kindLabel = (k: string) =>
       </Note>
     )}
 
+    {groups && <GroupSwitcher groups={groups} active={group?.id} keep={{ status }} />}
+
     <div class="flex flex-wrap items-center justify-between gap-3">
       <nav aria-label="Filter" class="seg">
-        <a href="?status=open" aria-current={status === 'open' ? 'true' : undefined}>
+        <a
+          href={`?${new URLSearchParams({ ...keep, status: 'open' })}`}
+          aria-current={status === 'open' ? 'true' : undefined}
+        >
           Open · {counts.open}
         </a>
-        <a href="?status=done" aria-current={status === 'done' ? 'true' : undefined}>
+        <a
+          href={`?${new URLSearchParams({ ...keep, status: 'done' })}`}
+          aria-current={status === 'done' ? 'true' : undefined}
+        >
           Done · {counts.done}
         </a>
       </nav>

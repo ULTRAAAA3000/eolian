@@ -1,0 +1,32 @@
+---
+import type { VaneGroup } from '../../lib/extensions/vane/client';
+
+interface Props {
+  groups: VaneGroup[];
+  /** The chosen group, or undefined for all channels. */
+  active?: string;
+  /** Other query values to keep while switching, e.g. days or status. */
+  keep?: Record<string, string>;
+}
+const { groups, active, keep = {} } = Astro.props;
+const href = (group?: string) =>
+  `?${new URLSearchParams(group ? { ...keep, group } : keep).toString()}`;
+---
+
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+  {groups.length > 0 && (
+    <nav aria-label="Channel group" class="seg max-w-full flex-wrap">
+      <a href={href()} aria-current={active ? undefined : 'true'} data-group-link>
+        All channels
+      </a>
+      {groups.map((g) => (
+        <a href={href(g.id)} aria-current={g.id === active ? 'true' : undefined} data-group-link>
+          <span class="max-w-48 truncate">{g.name}</span>
+        </a>
+      ))}
+    </nav>
+  )}
+  <a href="/dashboard/extensions/vane/groups" class="linkbtn">
+    {groups.length > 0 ? 'Edit groups' : 'Group your channels'}
+  </a>
+</div>
