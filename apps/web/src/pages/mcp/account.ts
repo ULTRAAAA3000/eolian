@@ -28,6 +28,7 @@ export const ALL: APIRoute = async ({ request }) => {
       origin: cms.origin,
       dashOrigin: cms.dashOrigin,
       sitesDomain: cms.sitesDomain,
+      builds: cms.builds,
       store: deps.store,
       mailer: cms.mailEnabled ? cms.mailer : undefined,
       browser: cms.browser,

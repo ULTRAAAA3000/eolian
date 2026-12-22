@@ -1,4 +1,4 @@
-import { CoreError, MAX_UPLOAD_BYTES, type Core, type Site } from '@eolian/core';
+import { CoreError, MAX_UPLOAD_BYTES, type Builds, type Core, type Site } from '@eolian/core';
 import { clientKey, consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
 import { CREATE_POLICY } from '../cms/mcp';
@@ -9,6 +9,8 @@ import { importProblem, importWebsite, problemText, type ImportSource } from './
  * POST /api/deploy: publish an archive (request body) or a repository (?git=).
  *  - with "Authorization: Bearer eol_..." the site of that token is updated;
  *  - without it a new unclaimed site is made, and the answer carries its token and claim link.
+ *  - an unbuilt project for an owned site is built in the cloud: 202 with a build id, and
+ *    GET ?build=<id> (same token) says how it went.
  * No cookies are read, so another site's page cannot act as a signed-in visitor here.
  */
 
@@ -20,6 +22,7 @@ export const DEPLOY_POLICY: RateLimitPolicy = {
 
 export interface DeployDeps {
   core: Core;
+  builds?: Builds;
   store: KeyValueStore;
   liveUrl(site: Site): string;
   claimUrl(code: string): string;
@@ -40,12 +43,27 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   });
 
 export async function handleDeploy(request: Request, deps: DeployDeps): Promise<Response> {
-  if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, { allow: 'POST' });
   const q = new URL(request.url).searchParams;
+  const asksBuild = request.method === 'GET' && q.has('build');
+  if (request.method !== 'POST' && !asksBuild)
+    return json(405, { error: 'Use POST.' }, { allow: 'POST' });
   const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   const site = bearer ? await deps.core.siteForToken(bearer) : null;
   if (bearer && !site)
     return json(401, { error: 'The access token is invalid, expired or revoked.' });
+
+  if (asksBuild) {
+    const job = await deps.builds?.get(q.get('build')!);
+    if (!site || !job || job.siteId !== site.id) return json(404, { error: 'No such build.' });
+    return json(200, {
+      status: job.status,
+      version: job.version,
+      error: job.error,
+      log: job.log,
+      url: deps.liveUrl(site),
+      ...(job.status === 'awaiting_approval' ? { reviewUrl: deps.reviewUrl(site) } : {}),
+    });
+  }
 
   const rate = await consume(
     deps.store,
@@ -83,7 +101,15 @@ export async function handleDeploy(request: Request, deps: DeployDeps): Promise<
       stripExternalScripts: q.get('strip_scripts') === '1',
       author: 'agent',
       fetchImpl: deps.fetchImpl,
+      builds: deps.builds,
     });
+    if (r.build) {
+      return json(202, {
+        status: 'building',
+        build: r.build,
+        message: `Building in the cloud. Ask GET /api/deploy?build=${r.build} with the same token.`,
+      });
+    }
     const extra =
       r.created && !site
         ? {

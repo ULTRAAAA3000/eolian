@@ -536,6 +536,32 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     // Upload keys handed to agents work for an hour; NULL = no expiry, as before.
     statements: [`ALTER TABLE site_tokens ADD COLUMN expires_at INTEGER`],
   },
+  {
+    id: 22,
+    name: 'cloud_builds',
+    statements: [
+      // Jobs outlive their site's deletion on purpose: they are what the monthly limits count.
+      `CREATE TABLE build_jobs (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        site_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('queued','running','done','awaiting_approval','failed')),
+        author TEXT NOT NULL,
+        message TEXT NOT NULL,
+        subdir TEXT NOT NULL DEFAULT '',
+        strip_scripts INTEGER NOT NULL DEFAULT 0,
+        log TEXT NOT NULL DEFAULT '',
+        error TEXT,
+        version INTEGER,
+        created_at INTEGER NOT NULL,
+        started_at INTEGER,
+        finished_at INTEGER
+      )`,
+      `CREATE INDEX build_jobs_site ON build_jobs (site_id, created_at)`,
+      `CREATE INDEX build_jobs_account ON build_jobs (account_id, created_at)`,
+      `CREATE TABLE build_worker (id INTEGER PRIMARY KEY, seen_at INTEGER NOT NULL)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {
