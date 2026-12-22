@@ -104,4 +104,18 @@ for (const button of all('[data-copy]')) {
   });
 }
 
+// Signed-in owners get a way back to their dashboard instead of the sign-up invitation.
+const start = one<HTMLAnchorElement>('[data-start]');
+const showDashboard = async () => {
+  if (!start?.dataset.status || !start.dataset.dashboard) return;
+  const res = await fetch(start.dataset.status, { credentials: 'include' });
+  const { signedIn } = (await res.json()) as { signedIn?: boolean };
+  if (!signedIn) return;
+  start.href = start.dataset.dashboard;
+  start.textContent = 'Dashboard';
+  one('[data-signin]')?.remove();
+};
+// If the question cannot be answered, the page keeps offering to sign up.
+showDashboard().catch(() => {});
+
 export {};
