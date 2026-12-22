@@ -1,0 +1,76 @@
+---
+// Three made-up businesses; the one you point at opens.
+import Photo from './Photo.astro';
+
+const examples = [
+  {
+    kind: 'bake',
+    name: "Mila's",
+    nav: 'Bread · Visit · Contact',
+    head: 'Bread that takes its time.',
+    button: 'Order for tomorrow',
+    photo: 'sourdough',
+    focus: '50% 55%',
+    what: 'a bakery',
+    line: 'Sourdough €4.50 · Rye €5.20',
+  },
+  {
+    kind: 'yoga',
+    name: 'Still Room',
+    nav: 'Classes · Teachers · Book',
+    head: 'Breathe before the day starts.',
+    button: 'Book a class',
+    photo: 'headstand',
+    focus: '30% 55%',
+    what: 'a yoga studio',
+    line: 'Mon 7:00 · Wed 7:00 · Sat 9:00',
+  },
+  {
+    kind: 'arch',
+    name: 'Novak & Dvorak',
+    nav: 'Work · Studio · Write',
+    head: 'Houses that sit quietly.',
+    button: 'See our work',
+    photo: 'villa',
+    focus: '55% 50%',
+    what: 'an architecture studio',
+    line: '14 houses since 2018',
+  },
+] as const;
+---
+
+<div class="nx" id="examples">
+  <div class="nsec">
+    <h2>
+      Made for places <em>like these.</em>
+    </h2>
+    <p class="sub">Made-up examples. Pick one.</p>
+    <div class="shelf">
+      {examples.map((e, i) => (
+        <button
+          type="button"
+          class:list={['ex', e.kind, { on: i === 0 }]}
+          data-example
+          aria-pressed={i === 0 ? 'true' : 'false'}
+        >
+          <div class="pic">
+            <Photo name={e.photo} focus={e.focus} sizes="(max-width: 760px) 660px, 900px" />
+          </div>
+          <div class="shade" />
+          <div class="en-top">
+            <b class="serif">{e.name}</b>
+            <span>{e.nav}</span>
+          </div>
+          <div class="en-body">
+            <span class="mono">{e.what}</span>
+            <h3>{e.head}</h3>
+            <div class="more">
+              <span class="line">{e.line}</span>
+              <span class="send">{e.button}</span>
+            </div>
+          </div>
+        </button>
+      ))}
+    </div>
+  </div>
+</div>

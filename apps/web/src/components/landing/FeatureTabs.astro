@@ -1,0 +1,197 @@
+---
+// Everything a small site needs, each shown as a little scene of its own.
+import Streams from '../Streams.astro';
+import Photo from './Photo.astro';
+
+const tabs = [
+  ['Forms', 'forms', 'Messages from your pages land in one calm inbox. Spam is filtered out.'],
+  ['Blog', 'blog', 'Say what happened. Your agent writes the post and the pages build themselves.'],
+  ['Languages', 'langs', 'One site in several languages, checked so nothing is left behind.'],
+  ['Visitors', 'visitors', 'See what people read, without cookies.'],
+  ['Pictures', 'pics', 'One library for your images, with every upload checked.'],
+  ['Legal pages', 'legal', 'Drafts of privacy, cookie and imprint pages for sites in the EU.'],
+];
+const messages = [
+  ['m1', 'Anna K.', 'Can I order two rye loaves?', 'now'],
+  ['m2', 'Petr', 'Do you have rye on Monday?', '2 h'],
+  ['m3', 'Lucie', 'The poppy rolls were wonderful', 'yesterday'],
+];
+const posts = [
+  ['post big', 'rings', '60% 55%', 'The rye is back, and so is the queue', 'today'],
+  ['post', 'blue-house', '60% 50%', 'Summer hours by the river', 'last week'],
+  ['post', 'baguettes', '50% 35%', 'Our new oven has a home', 'in May'],
+] as const;
+const languages = [
+  ['a', 'English', 'Bread that takes its time.', 'Order', '✓ complete'],
+  ['b', 'Deutsch', 'Brot, das sich Zeit nimmt.', 'Bestellen', '✓ complete'],
+  ['c', 'Čeština', 'Chléb, který má čas.', 'Objednat', '2 lines to go'],
+];
+const points = [62, 74, 58, 92, 84, 118, 104, 150, 132, 176, 168, 214];
+const line = 'M' + points.map((v, i) => `${Math.round((i * 1000) / 11)} ${240 - v}`).join(' L');
+const pictures = [
+  ['p1', 'tomato', '50% 60%', 'lunch.jpg'],
+  ['p2', 'yellow-house', '50% 75%', 'house.jpg'],
+  ['p3', 'silhouette', '46% 55%', 'morning.jpg'],
+] as const;
+const papers = [
+  ['d1', 'Cookies'],
+  ['d3', 'Imprint'],
+  ['d2', 'Privacy'],
+];
+---
+
+<div class="nx" id="tools">
+  <div class="nsec">
+    <h2>
+      Everything a small site <em>needs.</em>
+    </h2>
+    <div class="tabs">
+      {tabs.map(([name], i) => (
+        <button
+          type="button"
+          class:list={['tab', { on: i === 0 }]}
+          data-tab={i}
+          aria-pressed={i === 0 ? 'true' : 'false'}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+    <div class="fstage">
+      {tabs.map(([, kind, text], i) => (
+        <div class:list={['scene', kind, { on: i === 0 }]} data-panel={i}>
+          <p>{text}</p>
+          <div class="art">
+            {kind === 'forms' && (
+              <>
+                <Streams
+                  class="flow"
+                  width={1120}
+                  height={460}
+                  count={16}
+                  y={240}
+                  amp={110}
+                  colors={['#00a6ff', '#8fd2ff']}
+                  opacity={[0.05, 0.35]}
+                />
+                <div class="formcard">
+                  <b class="serif">Order for tomorrow</b>
+                  <span class="field">Anna K.</span>
+                  <span class="field area">Can I order two rye loaves?</span>
+                  <span class="send">Send</span>
+                </div>
+                <div class="inbox">
+                  {messages.map(([cls, who, what, when]) => (
+                    <div class={`msg ${cls}`}>
+                      <i>{who![0]}</i>
+                      <div>
+                        <b>{who}</b>
+                        <span>{what}</span>
+                      </div>
+                      <time>{when}</time>
+                    </div>
+                  ))}
+                  <div class="msg spam">
+                    <i>!</i>
+                    <div>
+                      <b>WIN A PRIZE</b>
+                      <span>filtered as spam</span>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+            {kind === 'blog' &&
+              posts.map(([cls, photo, focus, title, when]) => (
+                <article class={cls}>
+                  <div class="pic">
+                    <Photo name={photo} focus={focus} sizes="(max-width: 760px) 100vw, 520px" />
+                  </div>
+                  <b class="serif">{title}</b>
+                  <span class="mono">{when}</span>
+                </article>
+              ))}
+            {kind === 'langs' &&
+              languages.map(([cls, lang, head, button, state]) => (
+                <div class={`lang ${cls}`}>
+                  <span class="mono">{lang}</span>
+                  <div class="pic">
+                    <Photo name="sourdough" focus="50% 55%" sizes="300px" />
+                  </div>
+                  <b class="serif">{head}</b>
+                  <span class="send">{button}</span>
+                  <span class="done">{state}</span>
+                </div>
+              ))}
+            {kind === 'visitors' && (
+              <>
+                <div class="stats">
+                  <div>
+                    <span class="mono">people this week</span>
+                    <b class="serif">1 284</b>
+                  </div>
+                  <div>
+                    <span class="mono">most read</span>
+                    <b class="serif">Prices</b>
+                  </div>
+                  <div>
+                    <span class="mono">cookies set</span>
+                    <b class="serif">0</b>
+                  </div>
+                </div>
+                <svg
+                  class="chart"
+                  viewBox="0 0 1000 240"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path d={`${line} L1000 240 L0 240Z`} fill="rgba(0,166,255,.14)" />
+                  <path
+                    d={line}
+                    fill="none"
+                    stroke="#0071b3"
+                    stroke-width="2"
+                    vector-effect="non-scaling-stroke"
+                  />
+                </svg>
+                <span class="note">Example numbers</span>
+              </>
+            )}
+            {kind === 'pics' && (
+              <>
+                {pictures.map(([cls, photo, focus, file]) => (
+                  <figure class={`ph ${cls}`}>
+                    <Photo name={photo} focus={focus} sizes="(max-width: 760px) 100vw, 560px" />
+                    <figcaption>
+                      {file}
+                      <em>✓ checked</em>
+                    </figcaption>
+                  </figure>
+                ))}
+                <figure class="ph bad">
+                  <span>
+                    notes.exe<em>refused</em>
+                  </span>
+                </figure>
+              </>
+            )}
+            {kind === 'legal' &&
+              papers.map(([cls, title]) => (
+                <div class={`paper ${cls}`}>
+                  <b class="serif">{title}</b>
+                  <i />
+                  <i />
+                  <i />
+                  <i class="s" />
+                  <i />
+                  <i />
+                  <i class="s" />
+                  <span class="seal">draft</span>
+                </div>
+              ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+</div>
