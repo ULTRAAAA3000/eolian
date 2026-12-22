@@ -18,8 +18,11 @@ import {
   type SqlDatabase,
 } from '@eolian/core';
 import { sitesDomainOf, slugFromHost } from './host';
+// The booking reminders: the same email code the main Worker uses.
+import { sendReminders } from '../../web/src/lib/slot/notify';
+import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 
-export interface Env {
+export interface Env extends SlotMailEnv {
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
   /** Overrides the built-in base domain of published sites (host.ts). Optional. */
@@ -235,6 +238,31 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
     () => false,
     { rethrow: false },
   );
+
+  // Dead holds and visitors' old details go, with or without a mail key.
+  await tracked(
+    core,
+    'purge_bookings',
+    async () => ({ removed: await core.purgeBookings() }),
+    () => false,
+    { rethrow: false },
+  );
+  // Booking reminders go out when either mail provider is set up (same as on the main Worker).
+  const mail = slotMail(env);
+  if (mail) {
+    await tracked(
+      core,
+      'booking_reminders',
+      () =>
+        sendReminders({
+          core,
+          ...mail,
+          origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+        }),
+      (r) => r.sent > 0,
+      { rethrow: false },
+    );
+  }
 
   const http = env.LIVE_CHECK_MODE === 'http';
   const fetchLive = async (

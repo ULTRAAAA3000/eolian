@@ -61,8 +61,11 @@ export function createHeadScripts(db: SqlDatabase, rt: Runtime) {
   return { setHeadScript, removeHeadScript, headScriptsOf };
 }
 
+/** The booking widget draws after the page: it must never delay it. A cookie banner must run first. */
+const DEFERRED = new Set(['slot']);
+
 const tag = (s: HeadScript) =>
-  `<script src="${s.src}" data-eolian-ext="${s.extensionId}"></script>`;
+  `<script src="${s.src}" data-eolian-ext="${s.extensionId}"${DEFERRED.has(s.extensionId) ? ' defer' : ''}></script>`;
 
 /** Put the scripts first inside `<head>` (else after `<html>`, else at the very top). Pure. */
 export function injectHeadScripts(html: string, scripts: HeadScript[]): string {

@@ -1,0 +1,136 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { slot } from '../../../../lib/extensions/defs/slot';
+import { installBuiltin, isInstalled, uninstallBuiltin } from '../../../../lib/extensions/builtin';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { switchOffEverywhere } from '../../../../lib/slot/owner';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect(signInPath(slot.home!));
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const action = (await Astro.request.formData()).get('action');
+  if (action === 'install') await installBuiltin(rt.core, account.id, slot.id);
+  if (action === 'uninstall') {
+    await switchOffEverywhere(rt.core, account.id);
+    await uninstallBuiltin(rt.core, account.id, slot.id);
+  }
+  return Astro.redirect(slot.home!, 303);
+}
+const installed = await isInstalled(rt.core, account.id, slot.id);
+const sites = installed ? await rt.core.listSitesForAccount(account.id) : [];
+const states = await Promise.all(sites.map((s) => rt.core.getSlot(s.id)));
+const steps = [
+  'Say what can be booked and who works when.',
+  'Switch booking on and add the block to a page.',
+  'Visitors pick a time and confirm it by email.',
+];
+---
+
+<Dash
+  title={slot.name}
+  eyebrow={account.email}
+  heading={slot.name}
+  intro={slot.tagline}
+  signedIn
+  tab={installed ? slot.id : 'extensions'}
+  ext={{ id: slot.id, name: slot.name }}
+>
+  <span slot="hero" class:list={['chip', installed && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {installed ? 'Installed' : 'Not installed'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions" class="linkbtn inline-block">
+      ← All extensions
+    </a>
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0 space-y-6">
+        {!installed ? (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Install</h2>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">
+              Adds online booking to your sites. Free during the beta, and nothing is charged
+              without you choosing it. It stays off on every site until you switch it on.
+            </p>
+            <form method="post" class="mt-5">
+              <input type="hidden" name="action" value="install" />
+              <button type="submit" class="btn btn-solid">
+                Install Eolian Slot <span class="arrow">→</span>
+              </button>
+            </form>
+          </section>
+        ) : (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Your sites</h2>
+            {sites.length === 0 ? (
+              <Note tone="info">
+                You have no sites yet. <a href="/dashboard">Add your first site</a>, then come back.
+              </Note>
+            ) : (
+              <ul class="mt-3 divide-y divide-rule">
+                {sites.map((s, i) => (
+                  <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span class="min-w-0">
+                      <span class="block truncate font-semibold">{s.name}</span>
+                      <span class="text-sm text-ink-soft">
+                        {states[i]?.enabled
+                          ? 'Booking is on'
+                          : states[i]
+                            ? 'Booking is off'
+                            : 'Not set up'}
+                        {states[i]?.proposed ? ' · a change is waiting for you' : ''}
+                      </span>
+                    </span>
+                    <a href={`/dashboard/extensions/slot/${s.id}`} class="btn btn-blue">
+                      {states[i] ? 'Bookings' : 'Set up'} <span class="arrow">→</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        <section class="card p-5 md:p-6">
+          <h2 class="display">About</h2>
+          <p class="mt-3 max-w-[64ch] text-ink-soft">{slot.description}</p>
+          <ul class="mt-4 flex flex-wrap gap-1.5">
+            {slot.features.map((f) => (
+              <li class="chip">{f}</li>
+            ))}
+          </ul>
+        </section>
+        {installed && (
+          <form method="post">
+            <input type="hidden" name="action" value="uninstall" />
+            <button type="submit" class="btn text-bad">
+              Uninstall
+            </button>
+            <p class="sub mt-2">Booking stops on all your sites. Settings and bookings are kept.</p>
+          </form>
+        )}
+      </div>
+      <aside class="min-w-0">
+        <section class="card p-5">
+          <h2 class="display">How it works</h2>
+          <ol class="mt-3 space-y-2 text-sm text-ink-soft">
+            {steps.map((line, i) => (
+              <li class="flex items-start gap-2.5">
+                <span class="step av !h-5 !w-5 shrink-0 !text-[0.6875rem]">{i + 1}</span>
+                {line}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </section>
+</Dash>
