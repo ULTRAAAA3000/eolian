@@ -18,11 +18,13 @@ export const vane: ExtensionDef = {
     'Post composer',
     'Simple analytics',
     'Inbox for replies',
+    'New blog posts announced for you',
     'Telegram, Bluesky, Mastodon and more',
   ],
   provider: { name: 'Vane', url: VANE_ORIGIN },
   status: 'available',
   home: '/dashboard/extensions/vane/post',
+  onDisconnect: ({ core, accountId }) => core.disableAnnouncements(accountId),
   connect: {
     secretLabel: 'Vane API key',
     secretPlaceholder: 'cpost_live_…',

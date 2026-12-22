@@ -76,6 +76,9 @@ export type { CollectionDoc, CollectionInfo, Item, FileApi } from './collections
 export { FIELD_TYPES, type Field, type FieldType, type Schema } from './fields';
 export { isTemplatePath, type PagesConfig } from './pages-config';
 export { setupBlog, BLOG_SCHEMA } from './blog';
+export { DELAY_CHOICES, DEFAULT_DELAY, MAX_AT_ONCE } from './social';
+export type { AnnounceSettings, AnnounceStatus, Announcement, NewPost } from './social';
+export { summaryOf } from './dynamic';
 export { readTar, writeTar } from './archive';
 export type { ReadResult, TarLimits } from './archive';
 export {
