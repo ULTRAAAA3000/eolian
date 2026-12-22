@@ -2,7 +2,7 @@ import { CoreError } from '../errors';
 import { sha256Hex } from '../hash';
 import type { Runtime, SqlDatabase } from '../ports';
 import { plainLabel, validateSlotConfig, type SlotConfig } from './config';
-import { addDays, localDate, weekdayOf, zonedToUtc } from './time';
+import { addDays, dayClock, localDate, weekdayOf } from './time';
 
 /**
  * Slot: bookings on a site. Two rules hold everything together:
@@ -50,6 +50,7 @@ export interface Booking {
   note: string;
   holdUntil: number;
   createdAt: number;
+  updatedAt: number;
 }
 
 interface Row {
@@ -68,6 +69,7 @@ interface Row {
   note: string;
   hold_until: number;
   created_at: number;
+  updated_at: number;
 }
 
 const toBooking = (r: Row): Booking => ({
@@ -86,6 +88,7 @@ const toBooking = (r: Row): Booking => ({
   note: r.note,
   holdUntil: r.hold_until,
   createdAt: r.created_at,
+  updatedAt: r.updated_at,
 });
 
 export interface TimeOff {
@@ -158,16 +161,23 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     return config;
   }
 
-  async function resolveSlotProposal(siteId: string, accept: boolean): Promise<void> {
-    await db
+  /**
+   * `seen` is the `updatedAt` of the proposal the owner was looking at: if the agent has changed
+   * it since, nothing is applied, because the owner never read the new one.
+   */
+  async function resolveSlotProposal(siteId: string, accept: boolean, seen: number): Promise<void> {
+    const r = await db
       .prepare(
         accept
           ? `UPDATE slot_sites SET config = proposed, proposed = NULL, updated_at = ?2
-             WHERE site_id = ?1 AND proposed IS NOT NULL`
-          : `UPDATE slot_sites SET proposed = NULL, updated_at = ?2 WHERE site_id = ?1`,
+             WHERE site_id = ?1 AND proposed IS NOT NULL AND updated_at = ?3`
+          : `UPDATE slot_sites SET proposed = NULL, updated_at = ?2
+             WHERE site_id = ?1 AND proposed IS NOT NULL AND updated_at = ?3`,
       )
-      .bind(siteId, rt.now())
+      .bind(siteId, rt.now(), seen)
       .run();
+    if (!r.meta?.changes)
+      throw new CoreError('conflict', 'The proposal has changed. Please read it again.');
   }
 
   /** Owner only. */
@@ -257,6 +267,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     const today = localDate(now, config.timezone);
     const first = q.from < today ? today : q.from;
     const last = addDays(today, config.horizon);
+    if (first > last) return {};
     const count = Math.min(Math.max(Math.trunc(q.days) || 1, 1), SLOT_CAPS.daysPerRequest);
     const dates = Array.from({ length: count }, (_, i) => addDays(first, i)).filter(
       (d) => d <= last,
@@ -285,12 +296,13 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     for (const date of dates) {
       const found = new Map<number, string[]>();
       const day = weekdayOf(date);
+      const at = dayClock(date, config.timezone);
       for (const person of people) {
         const busy = taken.filter((b) => b.staff_id === person.id);
         const closed = off.filter((o) => !o.staffId || o.staffId === person.id);
         for (const [from, to] of person.hours[day] ?? []) {
           for (let m = from; m + service.minutes <= to; m += config.step) {
-            const start = zonedToUtc(date, m, config.timezone);
+            const start = at(m);
             if (start === null || start < earliest) continue;
             const end = start + length;
             if (busy.some((b) => b.start_at < end + buffer && b.busy_end > start)) continue;
@@ -316,7 +328,9 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     config: SlotConfig,
     q: { serviceId: string; staffId?: string; start: number; ignore?: string },
   ): Promise<string[]> {
-    if (!Number.isFinite(q.start)) throw new CoreError('invalid', 'Bad time.');
+    // Beyond this Date itself fails.
+    if (!Number.isInteger(q.start) || q.start < 0 || q.start > 8e14)
+      throw new CoreError('invalid', 'Bad time.');
     const date = localDate(q.start, config.timezone);
     const days = await freeTimes(siteId, config, { ...q, from: date, days: 1 });
     return days[date]?.find((t) => t.start === q.start)?.staff ?? [];
@@ -476,7 +490,10 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
     return (r.meta?.changes ?? 0) > 0;
   }
 
-  /** Moves a confirmed booking to another free time, keeping the person if they are free. */
+  /**
+   * Moves a confirmed booking to another free time, keeping the person if they are free. The
+   * reminder's link stays valid: the visitor may have moved the visit with it.
+   */
   async function moveBooking(
     booking: Booking,
     config: SlotConfig,
@@ -500,7 +517,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
       const r = await db
         .prepare(
           `UPDATE slot_bookings SET staff_id = ?3, staff_name = ?4, start_at = ?5, end_at = ?6,
-             busy_end = ?7, updated_at = ?8, reminded_at = NULL, remind_token_hash = NULL
+             busy_end = ?7, updated_at = ?8, reminded_at = NULL
            WHERE id = ?1 AND site_id = ?2 AND status = 'confirmed' AND NOT EXISTS (
                SELECT 1 FROM slot_bookings o WHERE o.site_id = ?2 AND o.staff_id = ?3 AND o.id != ?1
                  AND o.start_at >= ?9 AND o.start_at < ?7 AND o.busy_end > ?5
@@ -579,13 +596,13 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
 
   // ---- reminders and retention ------------------------------------------------------------
 
-  /** Visits within the next day that were booked earlier than that and not reminded yet. */
+  /** Visits within the next day that were booked or moved earlier than that, not reminded yet. */
   async function dueReminders(limit = 20): Promise<Booking[]> {
     const now = rt.now();
     const { results } = await db
       .prepare(
         `SELECT * FROM slot_bookings WHERE status = 'confirmed' AND reminded_at IS NULL
-           AND start_at > ?1 AND start_at <= ?2 AND created_at <= start_at - ?3
+           AND start_at > ?1 AND start_at <= ?2 AND updated_at <= start_at - ?3
          ORDER BY start_at LIMIT ?4`,
       )
       .bind(now + 3600_000, now + DAY, DAY, limit)
@@ -618,7 +635,7 @@ export function createBooking(db: SqlDatabase, rt: Runtime) {
         .bind(now - DAY),
       db.prepare(`DELETE FROM slot_bookings WHERE end_at < ?`).bind(now - KEEP_MS),
       db.prepare(`DELETE FROM slot_timeoff WHERE end_at < ?`).bind(now - KEEP_MS),
-      db.prepare(`DELETE FROM slot_counters WHERE window_start < ?`).bind(now - 40 * DAY),
+      db.prepare(`DELETE FROM slot_counters WHERE window_start < ?`).bind(now - 2 * DAY),
     ]);
     return (holds?.meta?.changes ?? 0) + (old?.meta?.changes ?? 0);
   }

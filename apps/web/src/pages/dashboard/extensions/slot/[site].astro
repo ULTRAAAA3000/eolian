@@ -23,6 +23,7 @@ import {
   addBlock,
   cancelByOwner,
   configFromForm,
+  eraseByOwner,
   fromLocalInput,
   STARTER,
   switchBooking,
@@ -64,7 +65,7 @@ if (Astro.request.method === 'POST') {
       return done(action);
     }
     if (action === 'accept' || action === 'discard') {
-      await core.resolveSlotProposal(site.id, action === 'accept');
+      await core.resolveSlotProposal(site.id, action === 'accept', Number(field('seen')));
       return done(action === 'accept' ? 'saved' : 'discarded');
     }
     if (action === 'add-block') {
@@ -77,9 +78,9 @@ if (Astro.request.method === 'POST') {
         r === 'told' ? 'cancelled-told' : r === 'not told' ? 'cancelled-silent' : 'cancelled',
       );
     }
-    if (action === 'erase') {
-      await core.deleteBooking(site.id, field('id'));
-      return done('erased');
+    if (action === 'erase' && current) {
+      const r = await eraseByOwner(deps, site, current.config, field('id'));
+      return done(r === 'told' ? 'erased-told' : r === 'not told' ? 'erased-silent' : 'erased');
     }
     if (action === 'close' && current) {
       const zone = current.config.timezone;
@@ -111,13 +112,13 @@ const pages = draftFiles
   .filter((p) => /\.html?$/i.test(p) && !p.startsWith('_') && p !== '404.html')
   .sort((a, b) => Number(b === 'index.html') - Number(a === 'index.html') || a.localeCompare(b));
 const decoder = new TextDecoder();
-let onPage: string | null = null;
-for (const p of pages.slice(0, 40)) {
-  if (decoder.decode(await core.readFile(site.id, p, 'draft')).includes('data-eolian-booking')) {
-    onPage = p;
-    break;
-  }
-}
+const looked = await Promise.all(
+  pages.slice(0, 40).map(async (p) => ({
+    p,
+    has: decoder.decode(await core.readFile(site.id, p, 'draft')).includes('data-eolian-booking'),
+  })),
+);
+const onPage = looked.find((x) => x.has)?.p ?? null;
 const changes = (await core.draftStatus(site.id)).changes.length;
 
 const today = localDate(Date.now(), zone);
@@ -149,6 +150,9 @@ const NOTICES: Record<string, string> = {
   'cancelled-silent':
     'Cancelled, but the email could not be sent. Please tell the visitor yourself.',
   erased: 'The booking and the visitor’s details were deleted.',
+  'erased-told': 'Cancelled and deleted. The visitor was told by email.',
+  'erased-silent':
+    'Cancelled and deleted, but the email could not be sent, so the visitor does not know.',
   closed: 'Closed. Existing bookings in that time stay until you cancel them.',
   reopened: 'Open again.',
 };
@@ -213,6 +217,7 @@ const DAY_LABEL = {
         <h2 class="display">Your agent proposes a change</h2>
         <pre class="mt-3 whitespace-pre-wrap font-sans text-sm text-ink-soft">{describeSlotConfig(state.proposed)}</pre>
         <form method="post" class="mt-4 flex flex-wrap gap-3">
+          <input type="hidden" name="seen" value={state.updatedAt} />
           <button type="submit" name="action" value="accept" class="btn btn-solid">
             Apply
           </button>
@@ -261,7 +266,7 @@ const DAY_LABEL = {
                         </span>
                         {b.note && <span class="block text-sm">“{b.note}”</span>}
                       </span>
-                      <form method="post" class="slot-actions">
+                      <form method="post" class="slot-actions" data-sure>
                         <input type="hidden" name="id" value={b.id} />
                         <button type="submit" name="action" value="cancel" class="linkbtn">
                           Cancel
@@ -320,7 +325,6 @@ const DAY_LABEL = {
                       type="number"
                       min="5"
                       max="480"
-                      step="5"
                       placeholder="30 min"
                       aria-label="Minutes"
                       value={val(`service-${i}-minutes`, s?.minutes ?? '')}
@@ -431,7 +435,7 @@ const DAY_LABEL = {
                     type="number"
                     min="0"
                     max="336"
-                    step="0.5"
+                    step="any"
                     value={val('noticeHours', config.notice / 60)}
                   />
                 </label>
@@ -590,3 +594,16 @@ const DAY_LABEL = {
     </div>
   </section>
 </Dash>
+
+<script>
+  // Cancelling writes to the visitor at once, so one stray tap must not do it.
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-sure]')) {
+    form.addEventListener('submit', (e) => {
+      const b = e.submitter;
+      if (!(b instanceof HTMLButtonElement) || b.dataset.asked) return;
+      e.preventDefault();
+      b.dataset.asked = '1';
+      b.textContent = b.value === 'erase' ? 'Press again to delete' : 'Press again to cancel';
+    });
+  }
+</script>

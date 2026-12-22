@@ -42,6 +42,8 @@ export default [
         fetch: 'readonly',
         URL: 'readonly',
         Blob: 'readonly',
+        MutationObserver: 'readonly',
+        setTimeout: 'readonly',
       },
     },
   },

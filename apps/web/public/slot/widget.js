@@ -58,7 +58,10 @@
       credentials: 'omit',
     })
       .then(function (r) {
-        return r.json();
+        return r.json().then(function (v) {
+          v.status = r.status;
+          return v;
+        });
       })
       .catch(function () {
         return { ok: false, message: 'No connection. Please try again.' };
@@ -80,6 +83,21 @@
     });
   }
 
+  function today(zone) {
+    var p = {};
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(new Date())
+      .forEach(function (x) {
+        p[x.type] = x.value;
+      });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+
   /* Times are the business's local times, whatever the visitor's own zone is. */
   function formats(zone) {
     var f = function (o) {
@@ -91,6 +109,8 @@
       weekday: f({ weekday: 'short' }),
       day: f({ day: 'numeric', month: 'short' }),
       zone: zone.replace(/_/g, ' '),
+      /* Today where the business is, YYYY-MM-DD: the server starts counting there. */
+      today: today(zone),
     };
   }
 
@@ -144,7 +164,7 @@
           });
           days.appendChild(btn);
         });
-        var base = from || new Date().toISOString().slice(0, 10);
+        var base = from || fmt.today;
         var next = new Date(Date.parse(base + 'T00:00:00Z') + 14 * 86400000);
         var canNext = next.getTime() < Date.now() + (horizon || 180) * 86400000;
         fill(node, [
@@ -190,10 +210,9 @@
   function book(host) {
     var site = host.getAttribute('data-eolian-booking');
     if (!/^[a-z0-9-]{1,80}$/.test(site || '')) return;
-    var original = Array.prototype.slice.call(host.childNodes);
     request(site).then(function (cfg) {
       // Switched off or unreachable: the page keeps the link it already has.
-      if (!cfg.ok || !cfg.available || !host.attachShadow || !original) return;
+      if (!cfg.ok || !cfg.available || !host.attachShadow || host.shadowRoot) return;
       var box = root(host);
       var state = { service: null, staff: '', start: null };
       var services = el('div', { class: 'row services', role: 'group', 'aria-label': 'Service' });
@@ -352,7 +371,8 @@
           status.textContent = res.message;
           status.hidden = false;
           go.disabled = false;
-          times.reload();
+          // Only a taken time needs a new choice; a typo in the phone number does not.
+          if (res.status === 409) times.reload();
         });
       });
 
@@ -366,6 +386,8 @@
       chooseService(cfg.services[0].id);
     });
   }
+
+  var UNSENT = ' We could not send the email, so please note the time below.';
 
   /* The page behind the email links. The token sits after "#", so no server log ever has it. */
   function manage(host) {
@@ -396,7 +418,7 @@
             error.hidden = false;
             return;
           }
-          note = done;
+          note = r.mailed === false ? done.replace(/ We sent.*/, '') + UNSENT : done;
           draw(r);
         });
       }
@@ -441,7 +463,7 @@
                 });
                 var p = picker(
                   b.timezone,
-                  0,
+                  b.horizon,
                   function (from) {
                     return act('times', { from: from });
                   },
@@ -511,7 +533,8 @@
       'VERSION:2.0',
       'PRODID:-//Eolian//Slot//EN',
       'BEGIN:VEVENT',
-      'UID:slot-' + b.start + '-' + b.serviceId + '@eolian.app',
+      'UID:' + b.uid + '@eolian.app',
+      'SEQUENCE:' + b.revision,
       'DTSTAMP:' + stamp(Date.now()),
       'DTSTART:' + stamp(b.start),
       'DTEND:' + stamp(b.end),
@@ -530,10 +553,29 @@
     a.remove();
   }
 
+  var seen = new WeakSet();
+  function scan() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-eolian-booking]'), function (n) {
+      if (seen.has(n)) return;
+      seen.add(n);
+      book(n);
+    });
+  }
+
   function start() {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-eolian-booking]'), book);
+    scan();
     var m = document.querySelector('[data-eolian-booking-manage]');
     if (m) manage(m);
+    // Sites built with React and the like draw their pages, and this block, later.
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () {
+        queued = false;
+        scan();
+      }, 100);
+    }).observe(document.documentElement, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

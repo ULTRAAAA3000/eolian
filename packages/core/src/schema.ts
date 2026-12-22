@@ -619,6 +619,9 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         n INTEGER NOT NULL,
         PRIMARY KEY (key, window_start)
       ) WITHOUT ROWID`,
+      // The cleanup runs every minute: without these it would read both tables whole.
+      `CREATE INDEX slot_counters_window ON slot_counters (window_start)`,
+      `CREATE INDEX slot_timeoff_end ON slot_timeoff (end_at)`,
     ],
   },
 ];

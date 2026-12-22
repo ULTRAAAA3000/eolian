@@ -37,6 +37,17 @@ const HOLDS_PER_VISITOR_DAY = 15;
 /** Confirmation emails one address can be sent per day, across all sites. */
 const CONFIRMS_PER_ADDRESS_DAY = 4;
 const ACTIONS_PER_VISITOR_HOUR = 40;
+/** Each move mails the visitor and the owner. */
+const MOVES_PER_BOOKING_DAY = 4;
+
+/** One mailbox has many spellings ("ann+1@", and dots at Gmail); a quota must see just one. */
+function mailbox(email: string): string {
+  const [local = '', domain = ''] = email.toLowerCase().split('@');
+  const base = local.split('+')[0]!;
+  return /^(gmail|googlemail)\.com$/.test(domain)
+    ? `${base.replaceAll('.', '')}@gmail.com`
+    : `${base}@${domain}`;
+}
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -154,7 +165,7 @@ async function book(request: Request, d: SlotDeps, c: SlotContext): Promise<Resp
     phone: str(body.phone),
     note: str(body.note),
   });
-  const address = await hashed(booking.email);
+  const address = await hashed(mailbox(booking.email));
   const sent =
     (await d.core.takeQuota(`to:${address}`, CONFIRMS_PER_ADDRESS_DAY, DAY)) &&
     (await mailVisitor(d, c, booking, 'confirm', manageUrl(d, token)));
@@ -170,6 +181,9 @@ async function book(request: Request, d: SlotDeps, c: SlotContext): Promise<Resp
 }
 
 const shown = (b: Booking, c: SlotContext, open: boolean, now: number) => ({
+  /** Names the calendar entry, so that a moved visit replaces the old one. */
+  uid: b.id,
+  revision: Math.floor(b.updatedAt / 1000),
   business: c.site.name,
   service: b.serviceName,
   serviceId: b.serviceId,
@@ -181,6 +195,7 @@ const shown = (b: Booking, c: SlotContext, open: boolean, now: number) => ({
   status: b.status === 'pending' && b.holdUntil <= now ? 'expired' : b.status,
   canChange: b.status !== 'cancelled' && now < b.start - c.config.cancelHours * HOUR,
   canMove: open,
+  horizon: c.config.horizon,
   cancelHours: c.config.cancelHours,
 });
 
@@ -195,6 +210,7 @@ export async function handleManage(request: Request, d: SlotDeps): Promise<Respo
   if (!(await d.core.takeQuota(`act:${visitor}`, ACTIONS_PER_VISITOR_HOUR, HOUR)))
     return problem(429, 'Too many requests. Please try again later.');
 
+  let mailed = true;
   let booking = await d.core.bookingByToken(typeof body.token === 'string' ? body.token : '');
   const slot = booking ? await d.core.getSlot(booking.siteId) : null;
   const site = booking ? await d.core.getSite(booking.siteId).catch(() => null) : null;
@@ -212,8 +228,9 @@ export async function handleManage(request: Request, d: SlotDeps): Promise<Respo
         if (!open) return problem(403, CLOSED);
         if (await d.core.confirmBooking(booking)) {
           booking = (await d.core.getBooking(site.id, booking.id))!;
-          await mailVisitor(d, c, booking, 'booked', manageUrl(d, token));
+          // The owner first: the visitor already has a link, the owner knows nothing yet.
           await mailOwner(d, c, booking, 'booked');
+          mailed = await mailVisitor(d, c, booking, 'booked', manageUrl(d, token));
         } else booking = (await d.core.getBooking(site.id, booking.id))!;
         break;
       }
@@ -247,9 +264,11 @@ export async function handleManage(request: Request, d: SlotDeps): Promise<Respo
         if (!open) return problem(403, CLOSED);
         if (tooLate())
           return problem(403, 'It is too late to move this online. Please contact the business.');
+        if (!(await d.core.takeQuota(`mv:${booking.id}`, MOVES_PER_BOOKING_DAY, DAY)))
+          return problem(429, 'This booking was moved too often today. Contact the business.');
         booking = await d.core.moveBooking(booking, slot.config, Number(body.start));
-        await mailVisitor(d, c, booking, 'moved', manageUrl(d, token));
         await mailOwner(d, c, booking, 'moved');
+        mailed = await mailVisitor(d, c, booking, 'moved', manageUrl(d, token));
         break;
       }
       default:
@@ -259,7 +278,7 @@ export async function handleManage(request: Request, d: SlotDeps): Promise<Respo
     if (e instanceof CoreError) return problem(STATUS[e.code] ?? 400, e.message);
     throw e;
   }
-  return json(200, { ok: true, booking: shown(booking, c, open, now) });
+  return json(200, { ok: true, mailed, booking: shown(booking, c, open, now) });
 }
 
 /** GET /api/slot/<site>, GET /api/slot/<site>/times, POST /api/slot/<site>/book */

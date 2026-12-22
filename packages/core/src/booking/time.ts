@@ -63,6 +63,19 @@ export function zonedToUtc(date: string, minutes: number, timeZone: string): num
   return best;
 }
 
+/**
+ * `zonedToUtc` for many times of one day. Asking Intl for every time offered is what makes a
+ * large calendar slow, so on a day with no clock change near it the offset is looked up once.
+ */
+export function dayClock(date: string, timeZone: string): (minutes: number) => number | null {
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  const offset = (ms: number) => wallAsUtc(ms, timeZone) - ms;
+  const before = offset(midnight - DAY);
+  return before === offset(midnight + 2 * DAY)
+    ? (minutes) => midnight + minutes * 60_000 - before
+    : (minutes) => zonedToUtc(date, minutes, timeZone);
+}
+
 /** The local calendar day of an instant, YYYY-MM-DD. */
 export function localDate(ms: number, timeZone: string): string {
   return new Date(wallAsUtc(ms, timeZone)).toISOString().slice(0, 10);

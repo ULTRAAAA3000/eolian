@@ -15,6 +15,22 @@ export const WIDGET_PATH = '/slot/widget.js';
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? '').trim();
 
+/** A service removed in the same save is dropped, but nobody silently ends up doing everything. */
+function servicesOf(form: FormData, i: number): string[] {
+  const kept = Array.from(
+    { length: SLOT_LIMITS.services },
+    (_, j) => text(form, `service-${j}-name`) && text(form, `service-${j}-id`),
+  );
+  const ticked = form.getAll(`staff-${i}-does`).map(String);
+  const left = ticked.filter((id) => kept.includes(id));
+  if (ticked.length && !left.length)
+    throw new CoreError(
+      'invalid',
+      `${text(form, `staff-${i}-name`)} only did services you removed. Tick what they do now, or untick all if they do everything.`,
+    );
+  return left;
+}
+
 /** The settings form: numbered rows, empty rows are ignored, a cleared name removes the row. */
 export function configFromForm(form: FormData): unknown {
   const rows = <T>(max: number, read: (i: number) => T | null): T[] =>
@@ -42,16 +58,7 @@ export function configFromForm(form: FormData): unknown {
             id: text(form, `staff-${i}-id`),
             name: text(form, `staff-${i}-name`),
             hours: Object.fromEntries(WEEKDAYS.map((d) => [d, text(form, `staff-${i}-${d}`)])),
-            // A service removed in the same save must not make the save fail.
-            services: form
-              .getAll(`staff-${i}-does`)
-              .map(String)
-              .filter((id) =>
-                Array.from(
-                  { length: SLOT_LIMITS.services },
-                  (_, j) => text(form, `service-${j}-name`) && text(form, `service-${j}-id`),
-                ).includes(id),
-              ),
+            services: servicesOf(form, i),
           }
         : null,
     ),
@@ -120,6 +127,18 @@ export async function cancelByOwner(
   if (booking.status !== 'confirmed' || booking.start < Date.now()) return 'nothing';
   const sent = await mailVisitor(d, { site, config }, booking, 'cancelled', bookUrl(d, site.slug));
   return sent ? 'told' : 'not told';
+}
+
+/** Deletes a visitor's details. An upcoming visit is cancelled first, so that nobody comes for nothing. */
+export async function eraseByOwner(
+  d: NotifyDeps,
+  site: Site,
+  config: SlotConfig,
+  id: string,
+): Promise<'told' | 'not told' | 'nothing'> {
+  const r = await cancelByOwner(d, site, config, id);
+  await d.core.deleteBooking(site.id, id);
+  return r;
 }
 
 /** "2027-03-05T13:00" from a datetime-local field, in the business's zone. */

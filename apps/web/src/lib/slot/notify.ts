@@ -3,7 +3,7 @@
  * forms and bookings, so bookings may only use a fixed share of the day, and one site only a
  * part of that share. Also used by the reminder job in apps/serve, hence no web-only imports.
  */
-import { formatWhen, plainLabel, type Booking, type Core, type SlotConfig } from '@eolian/core';
+import { formatWhen, unlinked, type Booking, type Core, type SlotConfig } from '@eolian/core';
 import type { Mailer } from '../waitlist/mailer';
 import {
   renderOwnerEmail,
@@ -36,8 +36,17 @@ export const manageUrl = (d: Pick<NotifyDeps, 'origin'>, token: string) =>
   `${d.origin}/book/manage#t=${token}`;
 export const bookUrl = (d: Pick<NotifyDeps, 'origin'>, slug: string) => `${d.origin}/book/${slug}`;
 
-export async function takeMailBudget(d: NotifyDeps, siteId: string): Promise<boolean> {
-  const all = d.dailyEmails ?? DEFAULT_DAILY_EMAILS;
+/**
+ * `fresh` is mail for a booking nobody has confirmed yet, the only kind a stranger can cause at
+ * will. It stops at 60% of the budget, so that people who already booked, and the owner, still
+ * hear about confirmations, moves and cancellations on a busy (or attacked) day.
+ */
+export async function takeMailBudget(
+  d: NotifyDeps,
+  siteId: string,
+  fresh = false,
+): Promise<boolean> {
+  const all = Math.max(1, Math.floor((d.dailyEmails ?? DEFAULT_DAILY_EMAILS) * (fresh ? 0.6 : 1)));
   // The site's share first, so that a site over its share does not use up everyone's budget.
   const share = Math.max(1, Math.floor(all * 0.75));
   return (
@@ -47,13 +56,7 @@ export async function takeMailBudget(d: NotifyDeps, siteId: string): Promise<boo
 }
 
 /** The site's name is free text; in mail to a stranger it must not carry a link. */
-function businessName(name: string): string {
-  try {
-    return plainLabel(name, 'Name', 60);
-  } catch {
-    return 'Your booking';
-  }
-}
+const businessName = (name: string): string => unlinked(name, 60) || 'the business';
 
 const facts = (d: NotifyDeps, c: SlotContext, b: Booking): VisitFacts => ({
   business: businessName(c.site.name),
@@ -71,11 +74,11 @@ export async function mailVisitor(
   kind: CustomerKind,
   url: string,
 ): Promise<boolean> {
-  if (!(await takeMailBudget(d, c.site.id))) return false;
+  if (!(await takeMailBudget(d, c.site.id, kind === 'confirm'))) return false;
   const r = await d.mailer.send({
     ...renderVisitorEmail(kind, facts(d, c, b), url),
     to: b.email,
-    idempotencyKey: `slot-${kind}-${b.id}-${b.start}`,
+    idempotencyKey: `slot-${kind}-${b.id}-${b.updatedAt}`,
   });
   if (r.status === 'failed') console.error('slot email failed', kind, r.reason);
   return r.status === 'sent';
@@ -91,29 +94,35 @@ export async function mailOwner(
   const to = await d.core.ownerEmail(c.site.id);
   if (!to || !(await takeMailBudget(d, c.site.id))) return;
   const url = `${d.dashOrigin ?? d.origin}/dashboard/extensions/slot/${c.site.id}`;
-  await d.mailer.send({
+  const r = await d.mailer.send({
     ...renderOwnerEmail(kind, facts(d, c, b), b, url),
     to,
     replyTo: b.email,
-    idempotencyKey: `slot-owner-${kind}-${b.id}-${b.start}`,
+    idempotencyKey: `slot-owner-${kind}-${b.id}-${b.updatedAt}`,
   });
+  if (r.status === 'failed') console.error('slot owner email failed', kind, r.reason);
 }
 
 /**
  * The day-before reminders. Each is claimed first, so two runs never send it twice. When the
  * day's mail budget is spent, reminders are what gets dropped: confirmations matter more.
  */
-export async function sendReminders(d: NotifyDeps): Promise<{ sent: number; due: number }> {
+export async function sendReminders(
+  d: NotifyDeps,
+  /** Resend refuses more than 10 requests a second for the whole account. */
+  pauseMs = 250,
+): Promise<{ sent: number; due: number }> {
   const due = await d.core.dueReminders();
   let sent = 0;
   for (const b of due) {
     const site = await d.core.getSite(b.siteId).catch(() => null);
     const slot = await d.core.getSlot(b.siteId);
-    if (!site || !slot || site.status === 'suspended') continue;
+    // Claimed before anything is skipped, or skipped visits would fill every later batch.
     const token = await d.core.claimReminder(b.id);
-    if (!token) continue;
+    if (!token || !site || !slot || site.status === 'suspended') continue;
     if (await mailVisitor(d, { site, config: slot.config }, b, 'reminder', manageUrl(d, token))) {
       sent++;
+      await new Promise((r) => setTimeout(r, pauseMs));
     }
   }
   return { sent, due: due.length };

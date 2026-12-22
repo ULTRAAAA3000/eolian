@@ -11,6 +11,7 @@ import { handleManage, handleSlot, type SlotDeps } from '../src/lib/slot/api';
 import { sendReminders } from '../src/lib/slot/notify';
 import {
   addBlock,
+  eraseByOwner,
   configFromForm,
   switchBooking,
   switchOffEverywhere,
@@ -131,7 +132,7 @@ describe('public booking API', () => {
     expect((await manage(w, { token, action: 'view' })).body.booking.status).toBe('pending');
     expect((await manage(w, { token, action: 'confirm' })).body.booking.status).toBe('confirmed');
     await manage(w, { token, action: 'confirm' });
-    expect(w.sent.map((m) => m.to).slice(1)).toEqual(['ann@example.com', 'owner@example.com']);
+    expect(w.sent.map((m) => m.to).slice(1)).toEqual(['owner@example.com', 'ann@example.com']);
 
     const moved = await manage(w, { token, action: 'move', start: second });
     expect(moved.body.booking.start).toBe(second);
@@ -217,6 +218,73 @@ describe('public booking API', () => {
     expect((await manage(w, { token, action: 'cancel' })).status).toBe(403);
   });
 
+  const confirmed = async (w: World, start: number, email?: string) => {
+    await call(w, 'book', booking(start, email));
+    const token = tokenOf(w.sent.at(-1)!);
+    await manage(w, { token, action: 'confirm' });
+    return token;
+  };
+
+  it('mails every move, also back to an earlier time, up to a limit', async () => {
+    const w = await world();
+    const [a, b] = await starts(w);
+    const token = await confirmed(w, a!);
+    w.sent.length = 0;
+    const codes: number[] = [];
+    for (const start of [b, a, b, a, b]) {
+      w.clock.now += 60_000;
+      codes.push((await manage(w, { token, action: 'move', start })).status);
+    }
+    expect(codes).toEqual([200, 200, 200, 200, 429]);
+    // Resend drops a second mail with the same key.
+    expect(new Set(w.sent.map((m) => m.idempotencyKey)).size).toBe(8);
+  });
+
+  it('keeps the link of a reminder working after a move made with it', async () => {
+    const w = await world();
+    const first = (await starts(w))[0]! + 86_400_000;
+    await confirmed(w, first);
+    w.clock.now = first - 20 * 3600_000;
+    await sendReminders(w.deps, 0);
+    const token = tokenOf(w.sent.at(-1)!);
+    const moved = await manage(w, { token, action: 'move', start: first + 3600_000 });
+    expect(moved.status).toBe(200);
+    expect(tokenOf(w.sent.at(-1)!)).toBe(token);
+    expect((await manage(w, { token, action: 'cancel' })).body.booking.status).toBe('cancelled');
+  });
+
+  it('keeps mail for people who booked when strangers use up the rest', async () => {
+    const w = await world({ dailyEmails: 10 });
+    const times = await starts(w);
+    const token = await confirmed(w, times[0]!);
+    let last = 200;
+    for (let i = 1; i < 6; i++)
+      last = (await call(w, 'book', booking(times[i]!, `v${i}@example.com`), `9.9.9.${i}`)).status;
+    expect(last).toBe(503);
+    w.sent.length = 0;
+    await manage(w, { token, action: 'cancel' });
+    expect(w.sent.map((m) => m.to).sort()).toEqual(['ann@example.com', 'owner@example.com']);
+  });
+
+  it('counts spellings of one mailbox together', async () => {
+    const w = await world();
+    const times = await starts(w);
+    for (let i = 0; i < 6; i++)
+      await call(w, 'book', booking(times[i]!, `v.ictim+${i}@gmail.com`), `9.9.9.${i}`);
+    expect(w.sent).toHaveLength(4);
+  });
+
+  it('is not held up by visits of a suspended site', async () => {
+    const w = await world();
+    const [first] = await starts(w);
+    w.clock.now -= 24 * 3600_000;
+    await confirmed(w, first!);
+    w.clock.now = first! - 20 * 3600_000;
+    await w.db.prepare(`UPDATE sites SET status = 'suspended'`).run();
+    expect(await sendReminders(w.deps, 0)).toEqual({ sent: 0, due: 1 });
+    expect(await sendReminders(w.deps, 0)).toEqual({ sent: 0, due: 0 });
+  });
+
   it('sends one reminder with a working link', async () => {
     const w = await world();
     const [first] = await starts(w);
@@ -239,6 +307,33 @@ describe('owner side', () => {
     expect(html.indexOf('data-eolian-booking')).toBeLessThan(html.indexOf('<footer'));
     expect((await w.core.checkDraft(w.site.id)).filter((f) => f.level === 'block')).toEqual([]);
     await expect(addBlock(w.core, ORIGIN, w.site, 'index.html')).rejects.toThrow(/already/);
+  });
+
+  it('tells the visitor before deleting an upcoming visit', async () => {
+    const w = await world();
+    const start = Date.now() + 5 * 86_400_000;
+    w.clock.now = Date.now();
+    const days = await w.core.freeTimes(w.site.id, (await w.core.getSlot(w.site.id))!.config, {
+      serviceId: 'haircut',
+      from: localDate(start, 'Europe/Prague'),
+      days: 1,
+    });
+    await call(w, 'book', booking(Object.values(days)[0]![0]!.start));
+    await manage(w, { token: tokenOf(w.sent[0]!), action: 'confirm' });
+    const [b] = await w.core.listBookings(w.site.id);
+    const { config } = (await w.core.getSlot(w.site.id))!;
+    expect(await eraseByOwner(w.deps, w.site, config, b!.id)).toBe('told');
+    expect(w.sent.at(-1)).toMatchObject({ to: 'ann@example.com' });
+    expect(await w.core.getBooking(w.site.id, b!.id)).toBeNull();
+  });
+
+  it('does not let a person silently do everything', () => {
+    const form = new FormData();
+    form.set('service-0-name', 'Cut');
+    form.set('service-0-id', 'cut');
+    form.set('staff-0-name', 'Jana');
+    form.append('staff-0-does', 'removed-service');
+    expect(() => configFromForm(form)).toThrow(/Jana only did/);
   });
 
   it('reads the settings form', () => {

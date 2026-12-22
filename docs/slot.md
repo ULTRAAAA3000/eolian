@@ -20,6 +20,8 @@ A built-in extension: installed per account, set up and switched on per site.
 - Mail to visitors carries only the business's own settings, never what the visitor typed.
 - Only the owner switches booking on. While it is on and the site asks before publishing, an
   agent's change to settings waits for the owner (`proposed`).
+- The owner approves exactly the proposal they were shown; if the agent changed it since, nothing is
+  applied.
 - Manage tokens are stored hashed and travel after `#`, so they are not in server logs.
 
 ## Limits
@@ -27,7 +29,8 @@ A built-in extension: installed per account, set up and switched on per site.
 | What                                 | Value                                                                   |
 | ------------------------------------ | ----------------------------------------------------------------------- |
 | Holds per visitor address            | 6 an hour, 15 a day                                                     |
-| Confirmation emails to one mailbox   | 4 a day                                                                 |
+| Confirmation emails to one mailbox   | 4 a day ("+tag" and Gmail dots do not make a new mailbox)               |
+| Moves of one booking                 | 4 a day                                                                 |
 | Unconfirmed holds                    | 30 per site, 2 per email                                                |
 | Upcoming bookings per email and site | 5                                                                       |
 | Bookings per site and month          | 500                                                                     |
@@ -35,7 +38,9 @@ A built-in extension: installed per account, set up and switched on per site.
 | Personal data                        | deleted 90 days after the visit; unconfirmed requests after about a day |
 
 A booking costs up to four emails (confirm, booked, owner copy, reminder). Resend's free plan
-allows 100 a day for everything Eolian sends, so about 20 bookings a day across all sites.
+allows 100 a day for everything Eolian sends, so about 20 bookings a day across all sites. Mail for
+new requests stops at 60% of the budget; the rest is kept for people who already booked and for
+owners. `SLOT_DAILY_EMAILS` must be the same on both Workers.
 
 ## Setup
 
@@ -46,5 +51,6 @@ allows 100 a day for everything Eolian sends, so about 20 bookings a day across 
 
 ## Not done yet
 
-Calendar subscription feed, booking by a visitor's AI agent, prepayment, a WAF rate-limit rule on
+The widget and the emails are in English only. Emails do not say how to reach the business (a reply
+goes to Eolian). Calendar subscription feed, booking by a visitor's AI agent, prepayment, a WAF rate-limit rule on
 `/api/slot/*`.

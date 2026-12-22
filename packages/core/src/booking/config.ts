@@ -42,8 +42,16 @@ export interface SlotConfig {
 
 export const SLOT_LIMITS = { services: 30, staff: 10, intervals: 4 } as const;
 
-const LINKISH =
-  /https?:|\/\/|www\.|[a-z0-9-]\.(?:com|net|org|io|app|ru|xyz|info|top|link|cz|de)\b|@/i;
+/**
+ * Mail clients turn anything shaped like a domain into a link, whatever its ending. A lower-case
+ * word after a dot counts ("evil.shop"); "Dr.Novak" does not, unless the ending is a common one.
+ */
+const LINKISH = [
+  /https?:|\/\/|www\.|@|[\p{L}\p{N}-]\.xn--/iu,
+  /[\p{L}\p{N}-]\.(?:com|net|org|io|app|ru|xyz|info|top|link|shop|site|online|me|co|eu|cz|de|sk|pl)(?![\p{L}\p{N}])/iu,
+  /[\p{L}\p{N}-]\.[a-z]{2,}(?![\p{L}\p{N}])/u,
+];
+const linkish = (s: string) => LINKISH.some((re) => re.test(s));
 
 /** A short plain label: no control characters, no links. */
 export function plainLabel(value: unknown, what: string, max: number, optional = false): string {
@@ -56,9 +64,15 @@ export function plainLabel(value: unknown, what: string, max: number, optional =
     throw new CoreError('invalid', `${what} is missing.`);
   }
   if (s.length > max) throw new CoreError('invalid', `${what} is longer than ${max} characters.`);
-  if (LINKISH.test(s))
-    throw new CoreError('invalid', `${what} must not contain links or addresses.`);
+  if (linkish(s)) throw new CoreError('invalid', `${what} must not contain links or addresses.`);
   return s;
+}
+
+/** A name that was chosen freely (a site's), made safe for mail to strangers: "novak.cz" to "novak cz". */
+export function unlinked(value: string, max: number): string {
+  let s = value.replace(/[\p{Cc}<>]/gu, ' ');
+  if (linkish(s)) s = s.replace(/https?:|www\.|[./:@\\]/gi, ' ');
+  return s.replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 
 function whole(value: unknown, what: string, min: number, max: number, fallback: number): number {

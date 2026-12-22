@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyMigrations, callTool, createCore, MemoryBlobStore } from '../src';
-import { validateSlotConfig } from '../src/booking/config';
+import { unlinked, validateSlotConfig } from '../src/booking/config';
 import { HOLD_MS, SLOT_CAPS } from '../src/booking/store';
-import { localTime, zonedToUtc } from '../src/booking/time';
+import { addDays, dayClock, localTime, zonedToUtc } from '../src/booking/time';
 import { enc, PAGE, sqliteD1, toolCtx } from './helpers';
 
 const HOUR = 3_600_000;
@@ -64,6 +64,14 @@ describe('time zones', () => {
     expect(new Date(zonedToUtc('2027-10-31', 2 * 60 + 30, 'Europe/Prague')!).toISOString()).toBe(
       '2027-10-31T00:30:00.000Z',
     );
+    // The fast path for a whole day gives the same answers all year, also around changes.
+    for (const zone of ['Europe/Prague', 'America/New_York', 'Australia/Lord_Howe', 'UTC'])
+      for (let i = 0; i < 365; i++) {
+        const date = addDays('2027-01-01', i);
+        const at = dayClock(date, zone);
+        for (const m of [0, 90, 150, 720, 1440])
+          expect(at(m), `${zone} ${date} ${m}`).toBe(zonedToUtc(date, m, zone));
+      }
     expect(localTime(zonedToUtc('2027-06-01', 600, 'Asia/Kolkata')!, 'Asia/Kolkata')).toBe('10:00');
   });
 });
@@ -77,6 +85,13 @@ describe('settings', () => {
       /overlap/,
     );
     expect(bad({ timezone: 'Mars/Base' })).toThrow(/time zone/);
+    for (const name of ['Pay at evil.shop', 'Go evil.zone', 'EVIL.COM', 'a.xn--p1ai'])
+      expect(bad({ services: [{ name, minutes: 30 }] })).toThrow(/links/);
+    for (const name of ['Dr.Novak', 'Bella s.r.o.', 'Střih vč.mytí', 'Cut 1.5 h'])
+      expect(bad({ services: [{ name, minutes: 30 }] })).not.toThrow();
+    expect(unlinked('novak.cz', 60)).toBe('novak cz');
+    expect(unlinked('Pay https://evil.shop/x now', 60)).toBe('Pay evil shop x now');
+    expect(unlinked('Blue Door', 60)).toBe('Blue Door');
   });
 });
 
@@ -162,6 +177,21 @@ describe('availability and booking', () => {
     expect(await w.core.cancelBooking(w.site.id, mine.id)).toBe(false);
     expect(await w.free('2027-03-01')).toContain('10:30');
     expect(await w.core.bookingByToken('0'.repeat(48))).toBeNull();
+  });
+
+  it('answers nonsense dates and times without failing', async () => {
+    const w = await world();
+    const q = { serviceId: 'haircut', days: 14 };
+    expect(await w.core.freeTimes(w.site.id, w.slot, { ...q, from: '9999-12-31' })).toEqual({});
+    for (const start of [1e300, -1, 1.5, NaN]) await expect(w.hold(start)).rejects.toThrow(/Bad/);
+  });
+
+  it('cleans up without reading whole tables', async () => {
+    const w = await world();
+    for (const where of ['slot_counters WHERE window_start < 1', 'slot_timeoff WHERE end_at < 1']) {
+      const plan = await w.db.prepare(`EXPLAIN QUERY PLAN DELETE FROM ${where}`).all();
+      expect(JSON.stringify(plan.results)).toContain('USING');
+    }
   });
 
   it('caps unconfirmed requests per address', async () => {
@@ -251,8 +281,18 @@ describe('agent tools', () => {
     expect(slot.proposed!.services[0]!.minutes).toBe(30);
     // Ids survive a change made by name, so bookings stay with their person.
     expect(slot.proposed!.services[0]!.id).toBe('haircut');
-    await w.core.resolveSlotProposal(w.site.id, true);
+    await w.core.resolveSlotProposal(w.site.id, true, slot.updatedAt);
     expect((await w.core.getSlot(w.site.id))!.config.services[0]!.minutes).toBe(30);
+  });
+
+  it('does not apply a proposal the owner has not seen', async () => {
+    const w = await setup();
+    await w.core.proposeSlotConfig(w.site.id, CONFIG);
+    const seen = (await w.core.getSlot(w.site.id))!.updatedAt;
+    w.clock.now += 5000;
+    await w.core.proposeSlotConfig(w.site.id, { ...CONFIG, horizon: 1 });
+    await expect(w.core.resolveSlotProposal(w.site.id, true, seen)).rejects.toThrow(/changed/);
+    expect((await w.core.getSlot(w.site.id))!.config.horizon).toBe(60);
   });
 
   it('closes a time in the words of the business day', async () => {

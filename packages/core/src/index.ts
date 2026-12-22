@@ -117,6 +117,7 @@ export {
   type SlotConfig,
   type SlotService,
   type SlotStaff,
+  unlinked,
 } from './booking/config';
 export { HOLD_MS, KEEP_MS, SLOT_CAPS } from './booking/store';
 export type { Booking, BookingStatus, TimeOff, SlotSite, FreeTime } from './booking/store';
