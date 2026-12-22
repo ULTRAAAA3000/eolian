@@ -31,6 +31,7 @@ export const FOOTER_GROUPS = [
     title: 'Learn',
     links: [
       { href: '/docs', label: 'Docs' },
+      { href: '/guides', label: 'Guides' },
       { href: '/faq', label: 'FAQ' },
       { href: '/about', label: 'About' },
     ],
@@ -55,6 +56,10 @@ export const SITEMAP: PageEntry[] = [
   { path: '/pricing', label: 'Pricing', priority: 0.7 },
   { path: '/about', label: 'About', priority: 0.6 },
   { path: '/faq', label: 'FAQ', priority: 0.6 },
+  { path: '/guides', label: 'Guides', priority: 0.6 },
+  { path: '/guides/publish-website-from-claude', label: 'Publish from Claude', priority: 0.8 },
+  { path: '/guides/website-not-working', label: 'Website not working', priority: 0.8 },
+  { path: '/guides/make-website-readable-by-ai', label: 'Readable by AI', priority: 0.7 },
   { path: '/changelog', label: 'Changelog', priority: 0.4 },
   { path: '/privacy', label: 'Privacy', priority: 0.2 },
   { path: '/terms', label: 'Terms', priority: 0.2 },
