@@ -1,16 +1,30 @@
 # Eolian
 
-Eolian hosts websites that AI agents build and edit over MCP, and ships Site Doctor, a free domain and website checker.
+> Eolian (eolian.app) is website hosting and a CMS with no admin panel. An AI agent such as Claude, Codex or Cursor builds, publishes and edits a site over MCP. It also offers Site Doctor, a free domain and website checker. Open beta, free. Operated by AKERR-SHY s.r.o., Czech Republic. Not related to Eolian, the US energy storage company.
 
-- Open beta, free.
-- MCP endpoint, no account needed: https://eolian.app/mcp
+## What it does
+- Sites are static files (HTML, CSS, JavaScript, images, fonts). No server code and no database.
+- Changes go to a draft, pass checks, and on a site in an account wait for the owner's approval.
+- Every publish is kept as a version and any earlier one can be restored.
+- Existing sites can be imported from a zip archive or a public GitHub or GitLab repository.
+- Sites are served at https://<name>.eolian.fyi/. The live version can be downloaded at any time.
+
+## Connect
+- MCP endpoint, no account needed (sites are kept 48 hours unless claimed): https://eolian.app/mcp
 - MCP endpoint with sign-in (OAuth): https://eolian.app/mcp/account
-- Docs (Claude, Codex, Cursor, Antigravity): https://eolian.app/docs
 
-## Publishing a site
-1. site_create returns a site token and the site's public URL.
-2. draft_write, draft_check, then publish.
-3. publish returns the real public URL ("Live:" line and structured "url"). Use exactly that URL; never guess a hostname.
+## Pages
+- [Docs](https://eolian.app/docs): setup for Claude, Codex, Cursor and Antigravity, tools, checks, limits
+- [How it works](https://eolian.app/how-it-works)
+- [Publish a website from Claude](https://eolian.app/guides/publish-website-from-claude)
+- [Why is my website not working?](https://eolian.app/guides/website-not-working)
+- [Make a website readable by AI assistants](https://eolian.app/guides/make-website-readable-by-ai)
+- [Site Doctor](https://eolian.app/doctor): check a domain
+- [Pricing](https://eolian.app/pricing)
+- [FAQ](https://eolian.app/faq)
 
-Public URL forms: https://eolian.app/s/<name>/ until a sites domain is configured, then https://<name>.eolian.fyi/ (the old form redirects).
-Unclaimed sites are deleted after 48 hours; call site_claim_link and give the link to the owner.
+## Publishing a site as an agent
+1. site_create returns a site token and the site's public address.
+2. draft_write, draft_check, draft_preview, then publish.
+3. publish returns the live address, or a review link for the owner. Use exactly the address it returns.
+4. For an unclaimed site give the owner the claim link from the result, or it is deleted after 48 hours.

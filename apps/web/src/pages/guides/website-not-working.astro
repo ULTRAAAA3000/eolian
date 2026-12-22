@@ -1,0 +1,68 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const dig = `dig NS example.com
+dig A example.com
+dig A www.example.com`;
+const curl = `curl -I http://example.com
+curl -I https://example.com`;
+---
+
+<Guide
+  title="Why is my website not working?"
+  description="A checklist to find why a website does not load: domain expiry, nameservers, DNS records, www, HTTPS certificate, redirects and search indexing."
+  heading="Why is my website <em>not working?</em>"
+  lede="Most “the site is down” problems sit in one of a few places. Check them in this order, because each one depends on the ones before it."
+  updated="2026-12-22"
+>
+  <p>
+    The short way: <a href="/doctor">enter your domain in Site Doctor</a>. It runs these checks on
+    public data, for free and without an account, and writes out the fix. The long way follows.
+  </p>
+
+  <h2>1. Is the domain still registered?</h2>
+  <p>
+    Look the domain up in the registry (WHOIS or RDAP) or in your registrar’s account. An expired
+    domain stops working however good the hosting is. Turn on auto-renewal.
+  </p>
+
+  <h2>2. Do the nameservers match?</h2>
+  <p>
+    The nameservers set at your registrar decide where DNS is managed. If you moved DNS to another
+    provider and did not change them, the records you edit are never read.
+  </p>
+
+  <h2>3. Do the DNS records point to your host?</h2>
+  <pre><code>{dig}</code></pre>
+  <p>
+    Compare the answers with what your host asks for. Recent changes can take a while to reach
+    everyone, because resolvers keep the old answer until it expires.
+  </p>
+
+  <h2>4. Does www work too?</h2>
+  <p>
+    <code>example.com</code> and <code>www.example.com</code> are two names. Both need a record, and
+    one should redirect to the other.
+  </p>
+
+  <h2>5. Does HTTPS answer?</h2>
+  <pre><code>{curl}</code></pre>
+  <p>
+    A certificate warning usually means the host has not issued a certificate for that exact name
+    yet, or a CAA record does not allow its certificate authority. The plain HTTP address should
+    redirect to HTTPS.
+  </p>
+
+  <h2>6. Is the host itself answering?</h2>
+  <p>
+    A 5xx status means the request arrived and the server failed. Check the host’s status page and
+    your last deploy. A 404 on the home page often means the wrong folder was published.
+  </p>
+
+  <h2>7. The site loads but search does not show it</h2>
+  <p>
+    Look for a <code>noindex</code> tag or header, and for a <code>Disallow: /</code> line in
+    <code>robots.txt</code>. New sites also need time to be found; Google Search Console shows
+    whether a page is indexed.
+  </p>
+</Guide>
