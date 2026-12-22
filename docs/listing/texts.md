@@ -24,6 +24,7 @@ Eolian is a cloud CMS with no admin panel. Connect it and ask Claude for a websi
 What you can do:
 
 - Publish static websites (HTML, CSS, JavaScript, images) with hosting included.
+- Bring a site you already have from a public GitHub or GitLab repository.
 - Keep menus, price lists and products as lists with typed fields, and add a blog with an RSS feed.
 - Keep a site in several languages and see what still needs translating.
 - Add contact forms; messages arrive by email and can be read by Claude.
