@@ -6,7 +6,9 @@ import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
 import PublishMode from '../../components/app/PublishMode.astro';
 import {
+  challengeRecord,
   CoreError,
+  dohTxt,
   needsApproval,
   readTar,
   DEFAULT_LIMITS,
@@ -16,7 +18,7 @@ import {
   writeLegalPages,
 } from '@eolian/core';
 import LegalSheet from '../../components/app/LegalSheet.astro';
-import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/cloudflare';
+import { checkDomain, releaseHostname, releaseHostnames, syncDomain } from '../../lib/cms/domains';
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest } from '../../lib/auth/flow';
@@ -87,31 +89,30 @@ if (Astro.request.method === 'POST') {
       if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
       const reserved = [
         cms.sitesDomain,
+        'eolian.fyi',
+        'eolian.app',
         new URL(origin).hostname,
         new URL(cms.dashOrigin).hostname,
         cms.saas.target,
       ].filter((d): d is string => !!d);
-      const d = await core.addDomain(site.id, String(form.get('hostname') ?? ''), { reserved });
-      try {
-        const st = await createHostname(cms.saas, d.hostname);
-        await core.updateDomain(d.hostname, st);
-      } catch (e) {
-        await core.removeDomain(site.id, d.hostname);
-        throw new CoreError('invalid', `Could not add the domain: ${(e as Error).message}`);
-      }
+      await core.addDomain(site.id, String(form.get('hostname') ?? ''), { reserved });
       return Astro.redirect(`${here}?domain=added`, 303);
     } else if (action === 'check-domain') {
-      const d = await core.getDomain(String(form.get('hostname') ?? ''));
-      if (cms.saas && d && d.siteId === site.id && d.providerId) {
-        await core.updateDomain(d.hostname, await checkHostname(cms.saas, d.providerId));
-      }
-      return Astro.redirect(`${here}?domain=checked`, 303);
+      if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
+      const hostname = String(form.get('hostname') ?? '');
+      const waiting = await checkDomain(
+        { core, saas: cms.saas, lookup: dohTxt() },
+        site.id,
+        hostname,
+      );
+      if (waiting) problem = waiting;
+      else return Astro.redirect(`${here}?domain=checked`, 303);
     } else if (action === 'remove-domain') {
-      const d = await core.getDomain(String(form.get('hostname') ?? ''));
-      if (cms.saas && d && d.siteId === site.id && d.providerId) {
-        await deleteHostname(cms.saas, d.providerId).catch(() => {});
+      const d = await core.getDomain(site.id, String(form.get('hostname') ?? ''));
+      if (d) {
+        await core.removeDomain(site.id, d.hostname);
+        if (cms.saas && d.providerId) await releaseHostname(core, cms.saas, d.providerId);
       }
-      if (d) await core.removeDomain(site.id, d.hostname);
       return Astro.redirect(`${here}?domain=removed`, 303);
     } else if (action === 'delete-site') {
       if (
@@ -124,7 +125,7 @@ if (Astro.request.method === 'POST') {
       const gone = await core.deleteSite(account.id, site.id);
       if (cms.saas) {
         for (const d of gone?.domains ?? []) {
-          if (d.providerId) await deleteHostname(cms.saas, d.providerId).catch(() => {});
+          if (d.providerId) await releaseHostname(core, cms.saas, d.providerId);
         }
       }
       return Astro.redirect('/dashboard?deleted=1', 303);
@@ -180,13 +181,9 @@ if (Astro.url.searchParams.get('legal')) {
 }
 
 if (cms.saas) {
+  await releaseHostnames(core, cms.saas);
   for (const d of await core.listDomains(site.id)) {
-    if (d.status === 'pending' && d.providerId) {
-      await core.updateDomain(
-        d.hostname,
-        await checkHostname(cms.saas, d.providerId).catch(() => ({})),
-      );
-    }
+    if (d.status === 'pending') await syncDomain(core, cms.saas, d);
   }
 }
 const domains = await core.listDomains(site.id);
@@ -329,7 +326,13 @@ const fmt = (ms: number) =>
         <button type="button" class="dock-card" data-sheet="domain">
           <span class="dock-title">Domain</span>
           <span class="dock-value">{domains[0]?.hostname ?? 'Eolian address'}</span>
-          <span class="dock-sub">{domains[0] ? domains[0].status : 'Add your own'}</span>
+          <span class="dock-sub">
+            {domains[0]
+              ? domains[0].verifiedAt === null && domains[0].status === 'pending'
+                ? 'unverified'
+                : domains[0].status
+              : 'Add your own'}
+          </span>
         </button>
         <button type="button" class="dock-card" data-sheet="agent">
           <span class="dock-title">Agent access</span>
@@ -472,8 +475,11 @@ const fmt = (ms: number) =>
       ) : (
         <>
           <p class="mt-4 max-w-[60ch] text-ink-soft">
-            Serve this site from your own domain. After adding it, create the DNS records shown
-            below at your DNS provider. The certificate is issued automatically and renews itself.
+            Serve this site from a domain you already own. Add it here, create the two DNS records
+            at your domain provider, then press Check. The certificate is issued automatically and
+            renews itself. A www address works everywhere; a bare domain (example.com) only if your
+            provider supports CNAME flattening or ALIAS records. Many providers add your domain to
+            the record name themselves; then enter only the part before it.
           </p>
           <ul class="mt-6 border-t border-rule">
             {domains.map((d) => (
@@ -484,7 +490,7 @@ const fmt = (ms: number) =>
                     <span
                       class={`tag ml-2 ${d.status === 'active' ? 'text-ok' : d.status === 'failed' ? 'text-bad' : ''}`}
                     >
-                      {d.status}
+                      {d.verifiedAt === null && d.status === 'pending' ? 'unverified' : d.status}
                     </span>
                   </p>
                   <form method="post" class="flex gap-2">
@@ -499,9 +505,14 @@ const fmt = (ms: number) =>
                     </button>
                   </form>
                 </div>
-                {d.status !== 'active' && d.dnsRecords.length > 0 && (
+                {d.status !== 'active' && (
                   <dl class="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[4rem_1fr]">
-                    {d.dnsRecords.map((r) => (
+                    {[
+                      challengeRecord(d.hostname, d.token),
+                      { type: 'CNAME', name: d.hostname, value: cms.saas!.target },
+                      // Anything else the certificate provider asks for.
+                      ...d.dnsRecords.filter((r) => r.type !== 'CNAME'),
+                    ].map((r) => (
                       <>
                         <dt class="font-mono text-xs text-ink-soft">{r.type}</dt>
                         <dd class="break-all font-mono text-xs">
@@ -511,7 +522,30 @@ const fmt = (ms: number) =>
                     ))}
                   </dl>
                 )}
+                {d.status !== 'active' && d.verifiedAt === null && (
+                  <p class="mt-2 text-xs text-ink-soft">
+                    Unverified domains are removed after 3 days.
+                  </p>
+                )}
+                {d.status === 'active' && (
+                  <p class="mt-2 text-xs text-ink-soft">
+                    Keep the TXT record <span class="break-all font-mono">_eolian-challenge</span>:
+                    if it is gone for 3 days, the domain is switched off.
+                  </p>
+                )}
+                {d.missingSince !== null && (
+                  <p class="mt-2 break-all text-sm text-bad">
+                    The TXT record is missing. Restore it:{' '}
+                    {challengeRecord(d.hostname, d.token).name} →{' '}
+                    {challengeRecord(d.hostname, d.token).value}
+                  </p>
+                )}
                 {d.error && <p class="mt-2 text-sm text-bad">{d.error}</p>}
+                <p class="mt-2 text-xs">
+                  <a class="underline" href={`${origin}/doctor?domain=${d.hostname}`}>
+                    Diagnose with Site Doctor
+                  </a>
+                </p>
               </li>
             ))}
             {domains.length === 0 && (
