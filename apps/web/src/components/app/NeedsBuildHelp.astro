@@ -1,0 +1,52 @@
+---
+import type { NeedsBuild } from '@eolian/core';
+
+/**
+ * Shown when someone uploads a project that still has to be built and cloud builds are not on:
+ * what to do now, instead of only saying what went wrong.
+ */
+interface Props {
+  build: NeedsBuild;
+  /** Agent endpoint of the account. */
+  mcp: string;
+  /** The site being updated; absent when a new one is wanted. */
+  siteName?: string;
+}
+
+const { build, mcp, siteName } = Astro.props;
+const target = siteName ? `my Eolian site "${siteName}"` : 'a new site on Eolian';
+const prompt = `Build this project and publish the built folder to ${target}. ${
+  build.setup ? `${build.setup} ` : ''
+}Use the Eolian upload_key tool (MCP server ${mcp}).`;
+---
+
+<div role="alert" class="space-y-4 border border-warn px-4 py-4 text-sm">
+  <p>
+    <strong>This is the source of a project, not the finished site.</strong> Eolian cannot build it
+    for you yet. Pick one way:
+  </p>
+
+  <div>
+    <h4 class="font-semibold">Ask your agent</h4>
+    <p class="mt-1 text-ink-soft">
+      Open the project in Claude Code or Cursor, connect it to Eolian and paste this.
+    </p>
+    <p class="hash mt-2 block break-words p-3">{prompt}</p>
+    <button type="button" class="btn mt-2" data-copy={prompt}>
+      Copy request
+    </button>
+  </div>
+
+  <div>
+    <h4 class="font-semibold">Or build it on your computer</h4>
+    {build.setup && <p class="mt-1">{build.setup}</p>}
+    <p class="mt-1 text-ink-soft">Run this in the project folder:</p>
+    <code class="hash mt-2 block break-all p-3">{build.command}</code>
+    <button type="button" class="btn mt-2" data-copy={build.command}>
+      Copy command
+    </button>
+    <p class="mt-2">
+      Then zip the <strong>{build.output}</strong> folder that appears and upload that zip here.
+    </p>
+  </div>
+</div>
