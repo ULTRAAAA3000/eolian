@@ -4,7 +4,8 @@ import { getAuthDeps, getCms } from '../../lib/cms/runtime';
 import Screen from '../../components/app/Screen.astro';
 import Sheet from '../../components/app/Sheet.astro';
 import Ask from '../../components/app/Ask.astro';
-import Icon from '../../components/app/Icon.astro';
+import TouchLink from '../../components/app/TouchLink.astro';
+import { isInstalled } from '../../lib/extensions/builtin';
 import { ago, homeData, sparkline } from '../../lib/cms/home';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
@@ -60,6 +61,7 @@ const suspended = await deps.core.suspendedSitesOf(account.id);
 const grants = await deps.core.listGrants(account.id);
 const { cards, events, needs } = await homeData(deps.core, account.id, sites);
 const [featured, ...others] = cards;
+const touch = await isInstalled(deps.core, account.id, 'touch');
 const agents = grants.map((g) => g.clientName);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';
@@ -228,17 +230,7 @@ const about = featured
                 </svg>
               </div>
               <div class="flex gap-2">
-                {editable && (
-                  <a
-                    href={`/dashboard/${featured.site.id}/editor?mode=design`}
-                    class="tool tool-touch"
-                  >
-                    <Icon name="touch" />
-                    <span>
-                      Design <em>Touch</em>
-                    </span>
-                  </a>
-                )}
+                {editable && <TouchLink siteId={featured.site.id} installed={touch} />}
                 <a href={`/dashboard/${featured.site.id}`} class="stage-publish">
                   Open
                 </a>
