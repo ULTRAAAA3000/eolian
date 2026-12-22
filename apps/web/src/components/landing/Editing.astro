@@ -1,57 +1,15 @@
 ---
+import AdminRoom from './AdminRoom.astro';
+import TimeMachine from './TimeMachine.astro';
+
 // How changing a site works: the mess it replaces, three moves, pointing, approving, history.
-const panel = [
-  'Dashboard',
-  'Plugins (14)',
-  'Update now!',
-  'Widgets',
-  'Permalinks',
-  'Theme options',
-  'Add new block',
-  'Media settings',
-  'SEO score: 41',
-  'Revisions',
-  'Appearance',
-  'Save draft',
-  'Screen options',
-  'Database error?',
-  'Header builder',
-  'Page attributes',
-];
 const ribbon = [0, 1, 2, 3, 4].map((k) => ({
   d: `M32 ${42 + k * 3}C170 ${-20 + k * 6} 250 ${140 - k * 4} 370 ${86 + k * 2}S600 ${70 + k * 5} 705 ${130 + k * 2}S900 ${190 - k * 6} 1000 ${110 + k * 5}`,
   opacity: (0.55 - k * 0.11).toFixed(2),
 }));
-const versions = [
-  ['first day', 'Hello, we bake bread.', 'One page, one photo.'],
-  ['last week', 'Now with prices.', 'Added a price list.'],
-  ['yesterday', 'Auch auf Deutsch.', 'Translated every page.'],
-  ['today', 'Open on Sunday.', 'New opening hours.'],
-];
 ---
 
-<div class="junk">
-  <div class="sec">
-    <h2>
-      Admin panels are rooms full of <em>buttons.</em>
-    </h2>
-    <div class="pile" data-pile>
-      <div class="grid" aria-hidden="true">
-        {panel.map((label, i) => (
-          <span class="bit" style={`transition-delay:${(i % 4) * 90 + Math.floor(i / 4) * 40}ms`}>
-            {label}
-          </span>
-        ))}
-      </div>
-      <p class="one">
-        “Close at 3 pm on Christmas Eve.”<b>DONE</b>
-      </p>
-    </div>
-    <button type="button" class="sweep" data-sweep>
-      Let the wind take it
-    </button>
-  </div>
-</div>
+<AdminRoom />
 
 <div class="sec" id="how">
   <h2 class="center">
@@ -156,32 +114,4 @@ const versions = [
   </div>
 </div>
 
-<div class="time" id="history">
-  <div class="sec center">
-    <h2>
-      Drag back <em>time.</em>
-    </h2>
-    <p class="sub">Every published change is kept, and any version can come back.</p>
-    <div class="snap">
-      {versions.map(([when, head, note], i) => {
-        const back = versions.length - 1 - i;
-        return (
-          <div
-            class="card"
-            data-version
-            style={`z-index:${i};opacity:${back > 2 ? 0 : 1};transform:translateY(${back * -16}px) scale(${1 - back * 0.05})`}
-          >
-            <span class="mono">{when}</span>
-            <h3>{head}</h3>
-            <p>{note}</p>
-          </div>
-        );
-      })}
-    </div>
-    <input class="range" type="range" min="0" max="3" step="1" value="3" aria-label="Version" />
-    <div class="ticks mono">
-      <span>first day</span>
-      <span>today</span>
-    </div>
-  </div>
-</div>
+<TimeMachine />
