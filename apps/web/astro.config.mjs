@@ -5,6 +5,9 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   site: 'https://eolian.app',
   output: 'static',
+  // Styles travel inside the page. As separate hashed files they can be missing for a moment
+  // while a deploy spreads (HTML from one version, files from another), and the page shows bare.
+  build: { inlineStylesheets: 'always' },
   // Workers AI (cloudflare.config.ts) exists only remotely; without this, builds and CI would
   // need a Cloudflare token just to open a proxy to it.
   adapter: cloudflare({ remoteBindings: false }),
