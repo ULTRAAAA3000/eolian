@@ -24,7 +24,7 @@ async function cafe() {
     const r = await core.serve(site.id, path, { baseUrl: BASE });
     return { ...r, text: r.body ? dec(r.body) : '' };
   };
-  const findings = async () => (await core.checkDraft(site.id)).filter((f) => f.code === 'C-014');
+  const findings = async () => (await core.checkDraft(site.id)).filter((f) => f.code === 'C-017');
   await write({
     'site.json': JSON.stringify({ name: 'Blue Door', lang: 'en', languages: ['de'] }),
     'index.html': page('en', 'Home', '<p>Good coffee</p><a href="menu.html">Menu</a>'),

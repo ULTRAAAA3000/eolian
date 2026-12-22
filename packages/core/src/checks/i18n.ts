@@ -5,7 +5,7 @@ const decoder = new TextDecoder();
 const list = (items: string[]) =>
   items.slice(0, 5).join(', ') + (items.length > 5 ? ` and ${items.length - 5} more` : '');
 
-/** C-014: the language versions of a site. Warnings only: a half-translated site still works. */
+/** C-017: the language versions of a site. Warnings only: a half-translated site still works. */
 export async function translationFindings(
   files: CheckFile[],
   resolve: (from: string, ref: string) => string | null,
@@ -16,7 +16,7 @@ export async function translationFindings(
   const languages = languagesOf(await read('site.json'));
   const out: Finding[] = [];
   const warn = (message: string, fix: string, path = 'site.json') =>
-    out.push({ code: 'C-014', level: 'warn', path, message, fix });
+    out.push({ code: 'C-017', level: 'warn', path, message, fix });
   if (languages.invalid.length) {
     warn(
       `Not usable in "languages": ${list(languages.invalid)}.`,

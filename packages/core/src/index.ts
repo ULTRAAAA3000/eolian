@@ -76,6 +76,9 @@ export type { CollectionDoc, CollectionInfo, Item, FileApi } from './collections
 export { FIELD_TYPES, type Field, type FieldType, type Schema } from './fields';
 export { isTemplatePath, type PagesConfig } from './pages-config';
 export { setupBlog, BLOG_SCHEMA } from './blog';
+export { DELAY_CHOICES, DEFAULT_DELAY, MAX_AT_ONCE } from './social';
+export type { AnnounceSettings, AnnounceStatus, Announcement, NewPost } from './social';
+export { summaryOf } from './dynamic';
 export { languageName, languagesOf } from './i18n';
 export type { LanguageStatus, TranslationStatus } from './i18n';
 export { readTar, writeTar } from './archive';
@@ -132,5 +135,15 @@ export {
   isPagePath,
 } from './pages';
 export type { PageInfo, Region, RegionEdit } from './pages';
+export {
+  writeLegalPages,
+  legalStatus,
+  detectFeatures,
+  readLegalFacts,
+  missingFacts,
+  LEGAL_FIELDS,
+  LEGAL_PATHS,
+} from './legal';
+export type { LegalFacts, LegalPath, LegalResult, LegalStatus, SiteFeatures } from './legal';
 export { isImagePath } from './media';
 export type { ImageInfo, SiteInfo } from './media';

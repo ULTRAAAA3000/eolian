@@ -12,6 +12,7 @@ import { setupBlog } from './blog';
 import { validatePath } from './paths';
 import { CoreError } from './errors';
 import { stampTranslations } from './i18n';
+import { LEGAL_FIELDS, writeLegalPages } from './legal';
 import type { Core } from './core';
 import type { Finding } from './checks';
 import type { Site } from './types';
@@ -120,7 +121,8 @@ export const AGENT_RULES = `Eolian site rules
 12. Contact forms: use form_snippet for the exact HTML. Submissions go to the owner's email and to forms_inbox; forms only work after the site is claimed.
 13. AI and search readiness is automatic: llms.txt, sitemap.xml, robots.txt, JSON-LD and a Markdown copy of each page (/page.md) are generated. Feed them: put "description" in site.json and, for a business, "business" {"type" (schema.org, e.g. "Restaurant"), "telephone", "email", "address", "openingHours", "sameAs"} with only facts the owner gave; "currency" for prices. Collections named faq, products, menu, services, posts or events get structured data on the page of the same name. "ai": {"training": false} or {"search": false} only if the owner asks to block AI bots. Keep page text in the HTML, not only rendered by scripts.
 14. No phishing: never ask for wallet recovery phrases or private keys, never imitate another company's sign-in or payment page. Unclaimed sites cannot have password or payment card fields. Publishing is blocked, and reported sites are taken down.
-15. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.`;
+15. Privacy, cookie and imprint pages: use legal_pages instead of writing legal text yourself.
+16. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.`;
 
 function summarizeFindings(fs: Finding[]): string {
   if (fs.length === 0) return 'All checks passed.';
@@ -770,7 +772,7 @@ const TOOLS: ToolDef[] = [
     name: 'collection_upsert',
     title: 'Add or change collection items',
     description:
-      'Add items or replace them by id in a collection of the draft (up to 50 per call). An item replaces the whole item with that id. "id" is optional and derived from title or name; "draft": true hides an item from visitors. If the collection has typed fields, wrong values are refused. Creates the collection if needed. Then draft_check and publish.',
+      'Add items or replace them by id in a collection of the draft (up to 50 per call). An item replaces the whole item with that id. "id" is optional and derived from title or name; "draft": true hides an item from visitors; a blog post with "announce": false is left out of automatic social posts. If the collection has typed fields, wrong values are refused. Creates the collection if needed. Then draft_check and publish.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -858,6 +860,64 @@ const TOOLS: ToolDef[] = [
           `Use this HTML (keep the hidden _gotcha field, it blocks bots). Fields are plain text; field names are up to you.${note}\n\n${html}`,
           { action, html },
         );
+      }),
+  },
+  {
+    name: 'legal_pages',
+    title: 'Draft the legal pages',
+    description:
+      'Write privacy, cookie and imprint pages (EU basics, English or Czech by the site language) into the draft, from the company facts and from what the pages do: forms, embeds, the cookie banner. Facts are saved in site.json under "legal"; pass only facts the owner gave, never guesses. The texts are fixed templates marked as drafts, not legal advice. Run it again after adding a form or an embed. Pages edited by hand are left alone unless overwrite is true. Nothing goes live until publish.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        ...Object.fromEntries(
+          LEGAL_FIELDS.map((f) => [f.key, { type: 'string', description: f.label }]),
+        ),
+        overwrite: {
+          type: 'boolean',
+          description: 'Replace legal pages that were edited by hand.',
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const facts = Object.fromEntries(
+          LEGAL_FIELDS.filter((f) => typeof args[f.key] === 'string').map((f) => [
+            f.key,
+            args[f.key] as string,
+          ]),
+        );
+        const r = await writeLegalPages(ctx.core, site, {
+          facts,
+          overwrite: args.overwrite === true,
+        });
+        const lines = [
+          r.written.length
+            ? `Written to the draft: ${r.written.join(', ')}.`
+            : 'No legal page changed.',
+          r.kept.length
+            ? `Left as they are because they were edited by hand: ${r.kept.join(', ')}.`
+            : '',
+          r.linked.length ? `Footer links added to: ${r.linked.join(', ')}.` : '',
+          r.missing.length
+            ? `Still missing (marked "[Add: ...]" on the pages): ${r.missing.map((m) => `${m.key} (${m.label})`).join(', ')}. Ask the owner.`
+            : '',
+          'These are drafts, not legal advice: tell the owner to read them before publishing. Pages without a <footer> have no link to them yet.',
+        ];
+        return text(lines.filter(Boolean).join('\n'), {
+          written: r.written,
+          kept: r.kept,
+          linked: r.linked,
+          missing: r.missing,
+          detected: {
+            forms: r.features.hasForms,
+            services: r.features.services.map((x) => x.name),
+            cookieBanner: r.features.cookieBanner,
+          },
+        });
       }),
   },
   {
