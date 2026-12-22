@@ -230,3 +230,6 @@ export { bannedPhraseIn } from './canon/banned';
 export * from './circle';
 export { HOME_SITE_ID, SIGNUP_SITE_ID } from './funnel';
 export type { FunnelReport, SiteSteps } from './funnel';
+
+export type { ImagesBinding } from './shrink';
+export { SHRINK_MAX_SIDE } from './shrink';

@@ -14,6 +14,7 @@ import {
   type Core,
   type R2BucketLike,
   type SqlDatabase,
+  type ImagesBinding,
 } from '@eolian/core';
 
 /** Bindings are declared in cloudflare.config.ts. Both are optional so deploys never break. */
@@ -22,6 +23,7 @@ interface CmsEnv {
   CMS_FILES?: R2BucketLike;
   /** Cloudflare Browser Run: before/after screenshots of drafts. */
   BROWSER?: BrowserBinding;
+  IMAGES?: ImagesBinding;
   /** Public origin used in links handed to agents. */
   SITE_URL?: string;
   /** Origin of the account area, e.g. https://dash.eolian.app. Unset: same as SITE_URL. */
@@ -105,6 +107,7 @@ export async function getCms(): Promise<CmsRuntime | null> {
   const core: Core = createCore({
     db: cachedDb(e.CMS_DB),
     blobs: cachedBlobs(r2BlobStore(e.CMS_FILES)),
+    images: e.IMAGES,
     // New blog posts go to the owner's social channels, if the owner switched that on.
     onPublished: (siteId) =>
       waitUntil(

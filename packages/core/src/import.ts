@@ -4,6 +4,7 @@ import { CoreError } from './errors';
 import { safeFile } from './files';
 import { validatePath, extensionOf } from './paths';
 import { inflate, isZip, readZip, type ArchiveEntry } from './zip';
+import { SHRINK_MAX_INPUT, isShrinkable } from './shrink';
 
 /**
  * Turns an uploaded project (zip, tar, tar.gz) into the files of a static site.
@@ -96,7 +97,7 @@ export async function readArchive(
   try {
     const bounds = {
       maxFiles: limits.maxFiles * 4,
-      maxFileBytes: limits.maxFileBytes,
+      maxFileBytes: Math.max(SHRINK_MAX_INPUT, limits.maxFileBytes),
       maxTotalBytes: limits.maxTotalBytes * 2,
     };
     // prepareSite judges the files itself, so that refusals are reported for zip and tar alike.
@@ -264,10 +265,14 @@ export async function prepareSite(
       skip(path, invalid);
       continue;
     }
-    if (e.size > limits.maxFileBytes)
+    // A heavy photo is made lighter as it is stored; the limit on the result applies there.
+    const cap = isShrinkable(path)
+      ? Math.max(SHRINK_MAX_INPUT, limits.maxFileBytes)
+      : limits.maxFileBytes;
+    if (e.size > cap)
       throw new CoreError(
         'limit',
-        `${path} is larger than ${limits.maxFileBytes / 1024 / 1024} MB, the limit for one file.`,
+        `${path} is larger than ${cap / 1024 / 1024} MB, the limit for one file.`,
       );
     total += e.size;
     chosen.push({ path, entry: e });

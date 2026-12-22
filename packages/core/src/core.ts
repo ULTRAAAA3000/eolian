@@ -55,6 +55,7 @@ import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
+import { SHRINK_MAX_INPUT, isShrinkable, shrinkPicture } from './shrink';
 import { candidates, validatePath, contentTypeOf } from './paths';
 import { analyzeAbuse } from './checks/abuse';
 import type { PreparedSite } from './import';
@@ -476,6 +477,44 @@ export function createCore(
     }
   }
 
+  /** Replaces heavy photos in `contents` by lighter ones, two at a time. */
+  async function shrinkPictures(
+    siteId: string,
+    contents: Map<string, { bytes: Uint8Array; hash: string }>,
+  ): Promise<void> {
+    const images = deps.images;
+    if (!images) return;
+    const pictures = [...contents].filter(([path]) => isShrinkable(path));
+    const one = async ([path, sent]: (typeof pictures)[number]) => {
+      // The same photo gives the same stored file, so uploading a site again changes nothing
+      // and no picture is encoded twice over.
+      const known = await db
+        .prepare(`SELECT stored_hash FROM picture_copies WHERE site_id = ?1 AND source_hash = ?2`)
+        .bind(siteId, sent.hash)
+        .first<{ stored_hash: string }>();
+      if (known) {
+        if (known.stored_hash === sent.hash) return;
+        const stored = await blobs.get(blobKey(siteId, known.stored_hash));
+        if (stored) {
+          contents.set(path, { bytes: stored, hash: known.stored_hash });
+          return;
+        }
+      }
+      const smaller = await shrinkPicture(images, path, sent.bytes);
+      if (!smaller) return;
+      const bytes = safeFile(path, smaller);
+      const hash = await sha256Hex(bytes);
+      contents.set(path, { bytes, hash });
+      const remember = db.prepare(
+        `INSERT OR REPLACE INTO picture_copies (site_id, source_hash, stored_hash) VALUES (?1, ?2, ?3)`,
+      );
+      // The second row keeps the result from being encoded again when it comes back.
+      await db.batch([remember.bind(siteId, sent.hash, hash), remember.bind(siteId, hash, hash)]);
+    };
+    for (let i = 0; i < pictures.length; i += 2)
+      await Promise.all(pictures.slice(i, i + 2).map(one));
+  }
+
   async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
     if (!Array.isArray(ops) || ops.length === 0)
       throw new CoreError('invalid', 'No changes given.');
@@ -510,12 +549,20 @@ export function createCore(
     const contents = new Map<string, { bytes: Uint8Array; hash: string }>();
     for (const op of ops) {
       if (!('content' in op)) continue;
-      tooBig(op.path, op.content.byteLength, hardCap(op.path));
+      // A heavy photo may arrive: its size as stored is what has to fit.
+      const shrinks = !!deps.images && isShrinkable(op.path);
+      tooBig(
+        op.path,
+        op.content.byteLength,
+        shrinks ? Math.max(SHRINK_MAX_INPUT, hardCap(op.path)) : hardCap(op.path),
+      );
       const bytes = safeFile(op.path, op.content);
       contents.set(op.path, { bytes, hash: await sha256Hex(bytes) });
     }
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
+    await shrinkPictures(siteId, contents);
+    for (const [path, c] of contents) tooBig(path, c.bytes.byteLength, hardCap(path));
 
     // Only contents the site does not hold yet count: writing the same file again is free.
     const hashes = [...new Set([...contents.values()].map((c) => c.hash))];

@@ -32,6 +32,8 @@ export const MAX_COPY_BYTES = 40 * 1024 * 1024;
 const MAX_CSS_BYTES = 1024 * 1024;
 const MAX_IMPORT_DEPTH = 3;
 const ASSETS_PER_STEP = 6;
+/** A step holds all its downloads at once, so less than what Images would accept. */
+const HEAVY_PICTURE_BYTES = 8 * 1024 * 1024;
 const MAX_TRIES = 3;
 const MAX_FORM_NAMES = 30;
 const ASSET_DIR = 'moved-assets';
@@ -302,7 +304,15 @@ async function assetStep(job: Job, deps: EngineDeps): Promise<void> {
   const got = await Promise.all(
     batch.map(({ a }) =>
       deps
-        .download(new URL(a.url), a.kind === 'css' ? MAX_CSS_BYTES : DEFAULT_LIMITS.maxFileBytes)
+        .download(
+          new URL(a.url),
+          a.kind === 'css'
+            ? MAX_CSS_BYTES
+            : a.kind === 'image'
+              ? // Made lighter as it is stored (shrink.ts), where the limit on the result applies.
+                HEAVY_PICTURE_BYTES
+              : DEFAULT_LIMITS.maxFileBytes,
+        )
         .catch((e: unknown) => (e instanceof CoreError ? e.message : 'could not be downloaded')),
     ),
   );

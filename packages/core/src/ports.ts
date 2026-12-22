@@ -1,3 +1,4 @@
+import type { ImagesBinding } from './shrink';
 /**
  * Storage ports. The core never touches D1 or R2 directly: it talks to these thin interfaces,
  * so the same code runs on Cloudflare (D1 + R2), in tests (node:sqlite + memory) and, later,
@@ -38,6 +39,8 @@ export interface CoreDeps {
   runtime?: Runtime;
   /** Told after a publish has gone live (not after a rollback). Must not block or throw. */
   onPublished?: (siteId: string) => void;
+  /** Cloudflare Images: heavy photos are stored lighter (shrink.ts). Absent: stored as sent. */
+  images?: ImagesBinding;
 }
 
 export const systemRuntime: Runtime = {
