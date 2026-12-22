@@ -24,6 +24,11 @@ export default defineConfig({
       CMS_FILES: bindings.r2({ name: 'eolian-cms-files' }),
       // Booking reminders (docs/SETUP.md 4.10).
       EMAIL: bindings.sendEmail(),
+      // Backups (docs/operations.md). Bound only when the build variable names a bucket, so a
+      // deploy never depends on a bucket that was not created.
+      ...(process.env.EOLIAN_BACKUP_BUCKET
+        ? { CMS_BACKUP: bindings.r2({ name: process.env.EOLIAN_BACKUP_BUCKET }) }
+        : {}),
     },
     triggers: [
       triggers.scheduled({ schedule: '* * * * *' }),

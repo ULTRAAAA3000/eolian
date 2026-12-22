@@ -54,6 +54,7 @@ import { analyzeAbuse } from './checks/abuse';
 import type { PreparedSite } from './import';
 import { transliterate } from './translit';
 import { createSocial } from './social';
+import { createServing, etagMatches } from './serving';
 import { systemRuntime, type CoreDeps, type Runtime, type SqlStatement } from './ports';
 import type { Author, Commit, DraftOp, DraftStatus, FileEntry, Site } from './types';
 
@@ -61,6 +62,8 @@ const MAX_OPS_PER_WRITE = 100;
 /** Commit messages of uploads start with this (apps/web/src/lib/import). */
 export const IMPORT_PREFIX = 'Imported ';
 const ANONYMOUS_TTL_MS = 48 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const MAX_MESSAGE = 200;
 const MAX_BRIEF = 20_000;
 
@@ -181,7 +184,7 @@ export function createCore(
     const anonymous = !input.accountId;
     // A random suffix keeps slugs unique without a lookup loop and makes them unguessable.
     const slug = `${slugify(name)}-${rt.id('x').slice(-6)}`;
-    const { sites: maxSites } = await platformLimits.current();
+    const { sites: maxSites, unclaimedSitesPerHour } = await platformLimits.current();
     let inserted: { meta?: { changes?: number } };
     try {
       // The count is part of the insert, so parallel calls cannot pass the account's site limit.
@@ -189,7 +192,10 @@ export function createCore(
         .prepare(
           `INSERT INTO sites (id, account_id, slug, name, status, created_at, expires_at)
            SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
-           WHERE ?2 IS NULL OR (SELECT COUNT(*) FROM sites WHERE account_id = ?2) < ?8`,
+           WHERE CASE WHEN ?2 IS NULL
+             THEN (SELECT COUNT(*) FROM sites
+                   WHERE status = 'anonymous' AND expires_at IS NOT NULL AND expires_at > ?9) < ?10
+             ELSE (SELECT COUNT(*) FROM sites WHERE account_id = ?2) < ?8 END`,
         )
         .bind(
           id,
@@ -200,12 +206,22 @@ export function createCore(
           now,
           anonymous ? now + ANONYMOUS_TTL_MS : null,
           maxSites,
+          // Unclaimed sites made in the last hour are the ones that expire this late.
+          now + ANONYMOUS_TTL_MS - HOUR_MS,
+          unclaimedSitesPerHour,
         )
         .run();
     } catch {
       throw new CoreError('conflict', 'Could not allocate a site address, try again.');
     }
-    if (inserted.meta?.changes === 0) throw new CoreError('limit', siteLimitMessage(maxSites));
+    if (inserted.meta?.changes === 0) {
+      throw new CoreError(
+        'limit',
+        anonymous
+          ? 'Too many new sites are being made without an account right now. Sign in, or try again in an hour.'
+          : siteLimitMessage(maxSites),
+      );
+    }
     return getSite(id);
   }
 
@@ -713,6 +729,24 @@ export function createCore(
     return { site, d, findings };
   }
 
+  /**
+   * Every version keeps its own list of files, so a script publishing in a loop would fill the
+   * database that all sites share. The count is of the last 24 hours.
+   */
+  async function assertPublishRoom(siteId: string): Promise<void> {
+    const { publishesPerSitePerDay: max } = await platformLimits.current();
+    const row = await db
+      .prepare(`SELECT COUNT(*) AS n FROM commits WHERE site_id = ? AND created_at > ?`)
+      .bind(siteId, rt.now() - DAY_MS)
+      .first<{ n: number }>();
+    if ((row?.n ?? 0) >= max) {
+      throw new CoreError(
+        'limit',
+        `This site got ${max} new versions in a day, which is the most. Try again later.`,
+      );
+    }
+  }
+
   /** Ask the owner to publish the draft. It must pass the checks first. */
   async function requestPublish(siteId: string, input: { message: string }) {
     const message = validMessage(input.message);
@@ -749,6 +783,7 @@ export function createCore(
     const message = validMessage(input.message);
     const byOwner = input.author === 'user' || input.approvedRev !== undefined;
     const { site, d, findings } = await preflight(siteId, byOwner);
+    await assertPublishRoom(siteId);
     if (input.approvedRev !== undefined) {
       if (d.rev !== input.approvedRev)
         throw new CoreError(
@@ -789,7 +824,8 @@ export function createCore(
         .prepare(`DELETE FROM drafts WHERE site_id = ?2 AND ${ok.replace('?', '?1')}`)
         .bind(id, siteId),
     ]);
-    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+    // D1 also counts what triggers changed, so one new version can be more than one change.
+    if ((results[0]?.meta?.changes ?? 0) < 1) {
       throw new CoreError(
         'conflict',
         'The site or its draft changed while publishing. Nothing was published; try again.',
@@ -867,6 +903,8 @@ export function createCore(
         );
       }
     }
+    // The automatic rollback after a failed live check must always be able to run.
+    if (input.author !== 'system') await assertPublishRoom(siteId);
     const message = validMessage(input.message ?? `Restored version ${target.seq}`);
     const id = rt.id('c');
     const now = rt.now();
@@ -891,7 +929,7 @@ export function createCore(
         )
         .bind(id, siteId),
     ]);
-    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+    if ((results[0]?.meta?.changes ?? 0) < 1) {
       throw new CoreError(
         'conflict',
         'The live version changed while restoring. Nothing was changed; try again.',
@@ -1068,7 +1106,8 @@ export function createCore(
       body: () => Promise<Uint8Array>,
     ) => {
       const all = { ...base, ...headers, etag, ...caching };
-      if (opts.ifNoneMatch === etag) return { status: 304 as const, headers: all, body: null };
+      if (etagMatches(opts.ifNoneMatch, etag))
+        return { status: 304 as const, headers: all, body: null };
       return { status: 200 as const, headers: all, body: await body() };
     };
     const encode = (text: string) => new TextEncoder().encode(text);
@@ -1461,6 +1500,7 @@ export function createCore(
       return facts;
     },
     ...createDomains(db, rt),
+    ...createServing(db),
     transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),
     ...createSocial(db, rt, { listFiles, readFile }),

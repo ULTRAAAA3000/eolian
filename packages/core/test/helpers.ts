@@ -11,12 +11,17 @@ import type { ToolContext } from '../src/tools';
 export function sqliteD1(): SqlDatabase {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
+  const total = () =>
+    Number((sqlite.prepare('SELECT total_changes() AS n').get() as { n: number }).n);
   const stmt = (sql: string, params: unknown[] = []): SqlStatement => ({
     bind: (...values) => stmt(sql, values),
     first: async <T>() => (sqlite.prepare(sql).get(...(params as never[])) as T) ?? null,
-    run: async () => ({
-      meta: { changes: Number(sqlite.prepare(sql).run(...(params as never[])).changes) },
-    }),
+    run: async () => {
+      // Like D1, which counts what triggers changed too. The count of run() leaves them out.
+      const before = total();
+      sqlite.prepare(sql).run(...(params as never[]));
+      return { meta: { changes: total() - before } };
+    },
     all: async <T>() => ({ results: sqlite.prepare(sql).all(...(params as never[])) as T[] }),
   });
   return {

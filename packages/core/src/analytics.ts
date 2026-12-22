@@ -16,6 +16,8 @@ const MAX_PATH = 200;
 const MAX_SOURCE = 100;
 /** New source names one isolate accepts per site and day; referrers are visitor-controlled. */
 const MAX_NEW_SOURCES = 200;
+/** The same for page addresses: a single-page app answers 200 at any address. */
+const MAX_NEW_PATHS = 500;
 
 /** Crawlers of AI assistants and AI search. Their visits are reported apart from people. */
 const AI_AGENTS =
@@ -125,6 +127,7 @@ export function leadStatement(db: SqlDatabase, siteId: string, form: string, now
 export function createAnalytics(db: SqlDatabase, rt: Runtime) {
   const salts = new Map<string, string>();
   const newSources = new Map<string, Set<string>>();
+  const newPaths = new Map<string, Set<string>>();
 
   async function saltOf(day: string): Promise<string> {
     const cached = salts.get(day);
@@ -142,25 +145,44 @@ export function createAnalytics(db: SqlDatabase, rt: Runtime) {
     return row!.salt;
   }
 
-  function capSource(siteId: string, day: string, source: string): string {
-    if (!source) return source;
+  /**
+   * Both values come from the visitor and each new one is a new row in the shared database, so
+   * past the cap they are counted together. The memory is per isolate: it bounds growth, it is
+   * not an exact quota.
+   */
+  function capped(
+    memory: Map<string, Set<string>>,
+    max: number,
+    other: string,
+    siteId: string,
+    day: string,
+    value: string,
+  ): string {
+    if (!value) return value;
     const key = `${siteId}|${day}`;
-    let seen = newSources.get(key);
+    let seen = memory.get(key);
     if (!seen) {
-      if (newSources.size > 500) newSources.clear();
-      newSources.set(key, (seen = new Set()));
+      if (memory.size > 500) memory.clear();
+      memory.set(key, (seen = new Set()));
     }
-    if (seen.has(source)) return source;
-    if (seen.size >= MAX_NEW_SOURCES) return 'other';
-    seen.add(source);
-    return source;
+    if (seen.has(value)) return value;
+    if (seen.size >= max) return other;
+    seen.add(value);
+    return value;
   }
 
   /** Counts a served page. Robots are left out, except AI crawlers, which are counted apart. */
   async function recordPageView(v: PageView): Promise<'person' | 'ai' | 'skipped'> {
     const ua = v.userAgent ?? '';
     const day = dayOf(rt.now());
-    const path = v.path.slice(0, MAX_PATH);
+    const path = capped(
+      newPaths,
+      MAX_NEW_PATHS,
+      '(other)',
+      v.siteId,
+      day,
+      v.path.slice(0, MAX_PATH),
+    );
     const ai = AI_AGENTS.exec(ua)?.[1];
     if (ai) {
       await db
@@ -176,7 +198,10 @@ export function createAnalytics(db: SqlDatabase, rt: Runtime) {
       32,
     );
     const from = sourceOf(v.referrer, v.search, v.host);
-    const source = from === null ? 'internal' : capSource(v.siteId, day, from);
+    const source =
+      from === null
+        ? 'internal'
+        : capped(newSources, MAX_NEW_SOURCES, 'other', v.siteId, day, from);
     const country = /^[A-Z]{2}$/.test(v.country ?? '') && v.country !== 'XX' ? v.country! : '';
     // One transaction: the visitor is new only if the hash is not there yet.
     await db.batch([
