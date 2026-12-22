@@ -1,0 +1,47 @@
+---
+import type { VaneChannel } from '../../lib/extensions/vane/client';
+import { networkLabel } from '../../lib/extensions/vane/format';
+
+interface Props {
+  channels: VaneChannel[];
+  name: string;
+  checked: string[];
+}
+const { channels, name, checked } = Astro.props;
+---
+
+<label class="block">
+  <span class="field-label">Name</span>
+  <input
+    name="name"
+    required
+    maxlength="40"
+    autocomplete="off"
+    placeholder="For example, My shop"
+    value={name}
+    class="mt-1.5"
+  />
+</label>
+<fieldset class="mt-4">
+  <legend class="field-label">Channels in this group</legend>
+  <div class="mt-1.5 grid gap-2 sm:grid-cols-2">
+    {channels.map((c) => (
+      <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border border-line px-3 transition-colors has-[:checked]:border-[#00a6ff] has-[:checked]:bg-[color-mix(in_srgb,#00a6ff_8%,transparent)]">
+        <input
+          type="checkbox"
+          name="channel"
+          value={c.id}
+          checked={checked.includes(c.id)}
+          class="size-4 accent-[#0071b3]"
+        />
+        <span class="min-w-0">
+          <span class="block truncate font-medium">{c.name}</span>
+          <span class="sub block">
+            {networkLabel(c.platform)}
+            {!c.isActive && ' · off in Vane'}
+          </span>
+        </span>
+      </label>
+    ))}
+  </div>
+</fieldset>

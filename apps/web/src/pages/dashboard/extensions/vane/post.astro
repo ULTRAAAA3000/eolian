@@ -1,10 +1,22 @@
 ---
 import Note from '../../../../components/app/Note.astro';
+import GroupSwitcher from '../../../../components/vane/GroupSwitcher.astro';
 import VaneShell from '../../../../components/vane/VaneShell.astro';
 import { isSameOrigin } from '../../../../lib/auth/cookies';
 import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
-import { groupPosts, networkLabel, toScheduledAt } from '../../../../lib/extensions/vane/format';
-import type { VaneChannel, VaneMe, VanePost } from '../../../../lib/extensions/vane/client';
+import {
+  groupParam,
+  groupPosts,
+  inGroup,
+  networkLabel,
+  toScheduledAt,
+} from '../../../../lib/extensions/vane/format';
+import type {
+  VaneChannel,
+  VaneGroup,
+  VaneMe,
+  VanePost,
+} from '../../../../lib/extensions/vane/client';
 
 export const prerender = false;
 
@@ -12,6 +24,10 @@ const ctx = await vaneContext(Astro.request);
 if (!ctx) return new Response('Not found', { status: 404 });
 if (ctx.kind === 'redirect') return Astro.redirect(ctx.to);
 const { client, account } = ctx;
+const asked = groupParam(Astro.url);
+// Keeps the chosen group after a redirect.
+const withGroup = (query: string) =>
+  `/dashboard/extensions/vane/post?${query}${asked ? `&group=${asked}` : ''}`;
 
 let error: string | null = null;
 let reconnect = false;
@@ -34,7 +50,7 @@ if (Astro.request.method === 'POST') {
         .filter(Boolean)
         .slice(0, 20);
       for (const id of ids) await client.cancelPost(id);
-      return Astro.redirect('/dashboard/extensions/vane/post?cancelled=1', 303);
+      return Astro.redirect(withGroup('cancelled=1'), 303);
     }
     if (action === 'create') {
       values.content = String(form.get('content') ?? '').trim();
@@ -52,10 +68,7 @@ if (Astro.request.method === 'POST') {
           scheduledAt: at,
           mediaUrl: values.mediaUrl || undefined,
         });
-        return Astro.redirect(
-          `/dashboard/extensions/vane/post?scheduled=${r.test ? 'test' : '1'}`,
-          303,
-        );
+        return Astro.redirect(withGroup(`scheduled=${r.test ? 'test' : '1'}`), 303);
       }
     }
   } catch (e) {
@@ -67,18 +80,26 @@ let me: VaneMe | null = null;
 let channels: VaneChannel[] = [];
 let upcoming: VanePost[] = [];
 let history: VanePost[] = [];
+let groups: VaneGroup[] | null = null;
 try {
-  [me, channels, upcoming, history] = await Promise.all([
+  [me, channels, upcoming, history, groups] = await Promise.all([
     client.me(),
     client.channels(),
     client.posts('upcoming'),
     client.posts('history'),
+    // Groups are a convenience: posting works without them.
+    client.groups().catch(() => null),
   ]);
 } catch (e) {
   fail(e);
 }
 
 const active = channels.filter((c) => c.isActive);
+const group = groups?.find((g) => g.id === asked);
+// Choosing a group ticks its channels; after a failed submit the person's own ticks win.
+if (group && Astro.request.method === 'GET') {
+  for (const id of group.channelIds) values.channels.add(id);
+}
 const q = Astro.url.searchParams;
 const notice =
   q.get('scheduled') === 'test'
@@ -90,8 +111,12 @@ const notice =
         : q.get('cancelled')
           ? 'Post cancelled.'
           : null;
-const upcomingGroups = groupPosts(upcoming);
-const historyGroups = groupPosts(history).slice(0, 15);
+const shown = (list: VanePost[]) => {
+  const cards = groupPosts(list);
+  return group ? cards.filter((p) => inGroup(p, group)) : cards;
+};
+const upcomingCards = shown(upcoming);
+const historyCards = shown(history).slice(0, 15);
 const input = 'mt-1.5';
 ---
 
@@ -109,6 +134,8 @@ const input = 'mt-1.5';
         nothing is sent. Add the API Add-on in Vane and connect again to post for real.
       </Note>
     )}
+
+    {groups && <GroupSwitcher groups={groups} active={group?.id} />}
 
     <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section class="card p-5 md:p-6">
@@ -160,6 +187,9 @@ const input = 'mt-1.5';
             </label>
             <fieldset class="mt-5">
               <legend class="field-label">Channels</legend>
+              {groups && groups.length > 0 && (
+                <p class="sub mt-1">Choose a group above to tick all of its channels.</p>
+              )}
               <div class="mt-1.5 grid gap-2 sm:grid-cols-2">
                 {active.map((c) => (
                   <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border border-line px-3 transition-colors has-[:checked]:border-[#00a6ff] has-[:checked]:bg-[color-mix(in_srgb,#00a6ff_8%,transparent)]">
@@ -219,14 +249,16 @@ const input = 'mt-1.5';
         <section class="card overflow-hidden">
           <h2 class="display px-5 py-4">
             Coming up
-            {upcomingGroups.length > 0 && <span class="chip ml-2">{upcomingGroups.length}</span>}
+            {upcomingCards.length > 0 && <span class="chip ml-2">{upcomingCards.length}</span>}
           </h2>
-          {upcomingGroups.length === 0 ? (
+          {upcomingCards.length === 0 ? (
             <p class="item text-ink-soft">
-              Nothing scheduled. Posts you schedule wait here until they go out.
+              {group
+                ? `Nothing scheduled for ${group.name}.`
+                : 'Nothing scheduled. Posts you schedule wait here until they go out.'}
             </p>
           ) : (
-            upcomingGroups.map((g) => (
+            upcomingCards.map((g) => (
               <div class="item">
                 <p class="sub">
                   <time datetime={new Date(g.scheduledAt * 1000).toISOString()} data-local>
@@ -254,12 +286,14 @@ const input = 'mt-1.5';
 
         <section class="card overflow-hidden">
           <h2 class="display px-5 py-4">Recent</h2>
-          {historyGroups.length === 0 ? (
+          {historyCards.length === 0 ? (
             <p class="item text-ink-soft">
-              No posts yet. Sent posts and their results show up here.
+              {group
+                ? `No recent posts for ${group.name}.`
+                : 'No posts yet. Sent posts and their results show up here.'}
             </p>
           ) : (
-            historyGroups.map((g) => (
+            historyCards.map((g) => (
               <div class="item">
                 <p class="sub">
                   <time datetime={new Date(g.scheduledAt * 1000).toISOString()} data-local>

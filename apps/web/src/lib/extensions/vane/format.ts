@@ -19,6 +19,7 @@ export interface PostGroup {
   scheduledAt: number;
   channels: {
     postId: string;
+    channelId: string;
     name: string;
     platform: string;
     status: VanePost['status'];
@@ -44,6 +45,7 @@ export function groupPosts(posts: VanePost[]): PostGroup[] {
     }
     g.channels.push({
       postId: p.id,
+      channelId: p.channelId,
       name: p.channelName,
       platform: p.platform,
       status: p.status,
@@ -94,3 +96,17 @@ export const compact = (n: number | null | undefined) =>
       : n >= 1000
         ? `${(n / 1000).toFixed(1)}k`
         : String(n);
+
+/** The ?group= of an address, when it looks like an id; anything else means "all channels". */
+export function groupParam(url: URL): string | undefined {
+  const g = url.searchParams.get('group') ?? '';
+  return /^[\w-]{1,64}$/.test(g) ? g : undefined;
+}
+
+/** True when the post goes (or went) to at least one channel of the group. */
+export function inGroup(
+  post: { channels: { channelId: string }[] },
+  group: { channelIds: string[] },
+): boolean {
+  return post.channels.some((c) => group.channelIds.includes(c.channelId));
+}

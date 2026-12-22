@@ -4,7 +4,9 @@ import {
   barHeights,
   change,
   compact,
+  groupParam,
   groupPosts,
+  inGroup,
   toScheduledAt,
 } from '../src/lib/extensions/vane/format';
 import { vane } from '../src/lib/extensions/defs/vane';
@@ -232,5 +234,59 @@ describe('VaneClient in Workers', () => {
       return new Response(JSON.stringify({ ok: true, channels: [] }));
     } as unknown as typeof fetch;
     await expect(new VaneClient(KEY, strict).channels()).resolves.toEqual([]);
+  });
+});
+
+describe('channel groups', () => {
+  const group = { id: 'g1', name: 'Shop', channelIds: ['c1'] };
+
+  it('lists, creates, changes and deletes through the v1 API', async () => {
+    const r = recorder(
+      reply({ ok: true, groups: [group] }),
+      reply({ ok: true, group }),
+      reply({ ok: true, group }),
+      reply({ ok: true }),
+    );
+    const c = new VaneClient(KEY, r.f);
+    expect(await c.groups()).toEqual([group]);
+    await c.saveGroup({ name: 'Shop', channelIds: ['c1'] });
+    await c.saveGroup({ id: 'g1', name: 'Shop', channelIds: ['c1'] });
+    await c.deleteGroup('g1');
+    expect(r.calls.map((x) => `${x.init.method} ${x.url.split('/api/v1')[1]}`)).toEqual([
+      'GET /groups',
+      'POST /groups',
+      'PUT /groups/g1',
+      'DELETE /groups/g1',
+    ]);
+    expect(JSON.parse(r.calls[2]!.init.body as string)).toEqual({
+      name: 'Shop',
+      channelIds: ['c1'],
+    });
+  });
+
+  it('says "no groups here" for a Vane that does not have them yet, but not for real errors', async () => {
+    const page = new Response('<!doctype html>', { status: 200 });
+    expect(await new VaneClient(KEY, recorder(page).f).groups()).toBeNull();
+    const revoked = recorder(reply({ ok: false, error: 'No.', code: 'invalid_api_key' }, 401));
+    await expect(new VaneClient(KEY, revoked.f).groups()).rejects.toBeInstanceOf(VaneApiError);
+  });
+
+  it('asks for the numbers and replies of one group', async () => {
+    const r = recorder(reply({ ok: true }), reply({ ok: true }));
+    const c = new VaneClient(KEY, r.f);
+    await c.analytics(7, 'g1');
+    await c.inbox('done', 'g1');
+    expect(r.calls.map((x) => x.url)).toEqual([
+      'https://vaneapp.dev/api/v1/analytics?days=7&group=g1',
+      'https://vaneapp.dev/api/v1/inbox?status=done&group=g1',
+    ]);
+  });
+
+  it('matches posts to a group and accepts only id-like group values', () => {
+    expect(inGroup({ channels: [{ channelId: 'c2' }, { channelId: 'c1' }] }, group)).toBe(true);
+    expect(inGroup({ channels: [{ channelId: 'c2' }] }, group)).toBe(false);
+    expect(groupParam(new URL('https://x/?group=ab-12'))).toBe('ab-12');
+    expect(groupParam(new URL('https://x/?group=a%26b'))).toBeUndefined();
+    expect(groupParam(new URL('https://x/'))).toBeUndefined();
   });
 });
