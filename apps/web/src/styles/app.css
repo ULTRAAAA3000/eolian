@@ -708,27 +708,298 @@ body:has(> .app) {
   transform-origin: 0 0;
 }
 
-/* Sites as pictures of themselves. */
-.app .site-grid {
+/* Home: what waits, the site worked on last, the others, and a place to ask. */
+.app .home {
+  max-width: 77.5rem;
+  margin-inline: auto;
+  padding: 1.25rem 1rem 2.5rem;
+}
+.app .home > * + * {
+  margin-top: 1rem;
+}
+.app .home-grid {
   display: grid;
-  gap: 1.25rem;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
 }
-.app .tile {
-  display: block;
-  overflow: hidden;
+@media (min-width: 1000px) {
+  .app .home-grid {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
 }
-.app .tile .tile-screen {
-  display: block;
-  aspect-ratio: 16 / 10;
-  border-bottom: 1px solid var(--color-rule);
-}
-.app .tile .tile-empty {
+.app .home-main,
+.app .home-side {
   display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.app .home-side {
+  gap: 1.25rem;
+}
+.app .home-hello {
+  font-size: clamp(1.75rem, 3vw, 2.125rem);
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+.app .home-hello em,
+.app .lately-title,
+.app .ask-card h2 em,
+.app .shelf-new em {
+  font-family: 'Instrument Serif', serif;
+  font-style: italic;
+  font-weight: 400;
+}
+.app .home-hello em {
+  color: #0071b3;
+  font-size: 1.18em;
+}
+.app .needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.app .needs a {
+  display: flex;
+  max-width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.375rem 0 1rem;
+  border-radius: 3rem;
+  background: var(--color-card);
+  box-shadow: 0 0 0 1px var(--color-rule);
+  font-size: 0.875rem;
+}
+.app .needs li {
+  min-width: 0;
+}
+.app .needs b {
+  padding: 0.375rem 0.8125rem;
+  border-radius: 2rem;
+  background: var(--color-ink);
+  color: var(--color-card);
+  font-size: 0.78125rem;
+  font-weight: 500;
+}
+.app .pip {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-ok);
+}
+.app .pip.messages,
+.app .pip.message {
+  background: #0071b3;
+}
+.app .pip.approval,
+.app .pip.waiting,
+.app .pip.draft {
+  background: #d98a1f;
+}
+.app .lead,
+.app .shelf a {
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--color-card);
+  box-shadow:
+    0 0 0 1px var(--color-rule),
+    0 22px 44px -32px rgb(16 40 80 / 0.45);
+}
+.app .lead-view {
+  display: block;
+  height: clamp(12rem, 32vh, 24rem);
+  isolation: isolate;
+}
+.app .lead-view > * {
+  display: flex;
+  height: 100%;
+}
+.app .home .tile-empty {
   align-items: center;
   justify-content: center;
   background: var(--color-paper-deep);
   color: var(--color-ink-soft);
+}
+.app .lead-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: 0.875rem 1rem 0.875rem 1.25rem;
+}
+.app .visits {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.app .visits strong {
+  display: block;
+  font-family: 'Instrument Serif', serif;
+  font-size: 2rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1;
+}
+.app .visits span {
+  font-size: 0.6875rem;
+  color: var(--color-ink-soft);
+}
+.app .visits polygon {
+  fill: rgb(0 166 255 / 0.12);
+}
+.app .visits polyline {
+  fill: none;
+  stroke: #0071b3;
+  stroke-width: 1.5;
+}
+.app .shelf {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+}
+.app .shelf a,
+.app .shelf-new {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  border-radius: 18px;
+}
+.app .shelf a > :first-child {
+  display: flex;
+  aspect-ratio: 16 / 9;
+  font-size: 0.75rem;
+}
+.app .shelf-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.125rem 0.5rem;
+  padding: 0.625rem 0.875rem;
+}
+.app .shelf-name small {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--color-ink-soft);
+}
+.app .shelf-new {
+  width: 100%;
+  min-height: 8rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed rgb(0 113 179 / 0.45);
+  background: rgb(0 166 255 / 0.05);
+  color: var(--color-link);
+  cursor: pointer;
+}
+.app .shelf-new b {
+  font-size: 1.75rem;
+  font-weight: 300;
+  line-height: 1;
+}
+.app .shelf-new em {
+  font-size: 1.375rem;
+}
+.app .shelf-new small {
+  color: var(--color-ink-soft);
+}
+.app .ask-card {
+  padding: 1.25rem;
+  border-radius: 22px;
+  background: #0d1426;
+  color: #fff;
+}
+.app .ask-card h2 {
+  margin: 0.5rem 0 0.875rem;
+  font-size: 1.4375rem;
+  letter-spacing: -0.02em;
+}
+.app .ask-card h2 em {
+  color: #7fcbff;
+  font-size: 1.2em;
+}
+.app .ask-card .ask {
+  order: 0;
+  background: none;
+  border-radius: 0;
+  width: 100%;
+  flex: none;
+  flex-wrap: wrap;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.app .ask-card .ask input:not([type='hidden']) {
+  padding: 0 1rem;
+  border-radius: 3rem;
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+.app .ask-card .ask-copy {
+  color: #9fb0cc;
+}
+.app .ask-card .ask-send {
+  background: #fff;
+  color: #10141f;
+}
+.app .ask-card .ask-note {
+  position: static;
+  width: 100%;
+  padding: 0.5rem 0 0;
+  background: none;
+  box-shadow: none;
+  color: #9fb0cc;
+  white-space: normal;
+  transform: none;
+}
+.app .ask-card .linkbtn {
+  color: #7fcbff;
+}
+.app .ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.875rem;
+}
+.app .ideas button {
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border-radius: 2rem;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+  color: #dbe4f5;
+  font-size: 0.78125rem;
+  cursor: pointer;
+}
+.app .lately-title {
+  padding-bottom: 0.25rem;
+  color: #0071b3;
+  font-size: 1.5rem;
+}
+.app .lately a {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.5625rem 0;
+  border-top: 1px solid var(--color-rule);
+}
+.app .lately .pip {
+  margin-top: 0.4375rem;
+}
+.app .lately strong {
+  display: block;
+  overflow: hidden;
+  font-size: 0.84375rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app .lately small {
+  color: var(--color-ink-soft);
+  font-size: 0.71875rem;
 }
 
 .app .start {
