@@ -14,9 +14,13 @@ export function sqliteD1(): SqlDatabase {
   const stmt = (sql: string, params: unknown[] = []): SqlStatement => ({
     bind: (...values) => stmt(sql, values),
     first: async <T>() => (sqlite.prepare(sql).get(...(params as never[])) as T) ?? null,
-    run: async () => ({
-      meta: { changes: Number(sqlite.prepare(sql).run(...(params as never[])).changes) },
-    }),
+    // Counted as D1 counts: rows changed by triggers are in `changes` too.
+    run: async () => {
+      const total = () => Number(sqlite.prepare('SELECT total_changes() AS n').get()!.n);
+      const before = total();
+      sqlite.prepare(sql).run(...(params as never[]));
+      return { meta: { changes: total() - before } };
+    },
     all: async <T>() => ({ results: sqlite.prepare(sql).all(...(params as never[])) as T[] }),
   });
   return {

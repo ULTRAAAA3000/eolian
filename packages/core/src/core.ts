@@ -789,7 +789,8 @@ export function createCore(
         .prepare(`DELETE FROM drafts WHERE site_id = ?2 AND ${ok.replace('?', '?1')}`)
         .bind(id, siteId),
     ]);
-    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+    // D1 counts rows changed by triggers too (funnel, schema.ts), so "it happened" is not "exactly 1".
+    if ((results[0]?.meta?.changes ?? 0) < 1) {
       throw new CoreError(
         'conflict',
         'The site or its draft changed while publishing. Nothing was published; try again.',
@@ -891,7 +892,8 @@ export function createCore(
         )
         .bind(id, siteId),
     ]);
-    if ((results[0]?.meta?.changes ?? 0) !== 1) {
+    // D1 counts rows changed by triggers too (funnel, schema.ts), so "it happened" is not "exactly 1".
+    if ((results[0]?.meta?.changes ?? 0) < 1) {
       throw new CoreError(
         'conflict',
         'The live version changed while restoring. Nothing was changed; try again.',
