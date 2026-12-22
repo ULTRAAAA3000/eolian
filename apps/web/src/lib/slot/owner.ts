@@ -9,6 +9,7 @@ import {
   type Site,
   type SlotConfig,
 } from '@eolian/core';
+import { pickLang, siteLang } from './lang';
 import { bookUrl, mailVisitor, type NotifyDeps } from './notify';
 
 export const WIDGET_PATH = '/slot/widget.js';
@@ -49,6 +50,23 @@ export function configFromForm(form: FormData): unknown {
             name: text(form, `service-${i}-name`),
             minutes: text(form, `service-${i}-minutes`),
             price: text(form, `service-${i}-price`),
+            capacity: text(form, `service-${i}-capacity`),
+            maxPeople: text(form, `service-${i}-maxPeople`),
+            order: form.has(`service-${i}-order`),
+          }
+        : null,
+    ),
+    currency: text(form, 'currency'),
+    items: rows(SLOT_LIMITS.items, (i) =>
+      text(form, `item-${i}-name`)
+        ? {
+            id: text(form, `item-${i}-id`),
+            name: text(form, `item-${i}-name`),
+            price: text(form, `item-${i}-price`),
+            description: text(form, `item-${i}-description`),
+            allergens: text(form, `item-${i}-allergens`),
+            photo: text(form, `item-${i}-photo`),
+            soldOut: form.has(`item-${i}-soldOut`),
           }
         : null,
     ),
@@ -70,6 +88,8 @@ export const STARTER: SlotConfig = {
   timezone: 'Europe/Prague',
   services: [],
   staff: [],
+  items: [],
+  currency: 'CZK',
   step: 15,
   buffer: 0,
   notice: 120,
@@ -97,6 +117,22 @@ export async function switchBooking(
   }
 }
 
+/** [heading, link] for a page that takes bookings, and for one that only takes orders. */
+const BLOCK_WORDS = {
+  en: [
+    ['Book a visit', 'Book online'],
+    ['Order ahead', 'Order online'],
+  ],
+  cs: [
+    ['Rezervace', 'Rezervovat online'],
+    ['Objednávka předem', 'Objednat online'],
+  ],
+  ru: [
+    ['Запись', 'Записаться онлайн'],
+    ['Предзаказ', 'Заказать онлайн'],
+  ],
+} as const;
+
 /** Puts the booking block at the end of a page, above its footer, as a draft. */
 export async function addBlock(
   core: Core,
@@ -108,7 +144,11 @@ export async function addBlock(
   const html = new TextDecoder().decode(await core.readFile(site.id, path, 'draft'));
   if (html.includes('data-eolian-booking'))
     throw new CoreError('conflict', 'That page already has the booking block.');
-  const block = `${bookingSnippet(site.slug, bookUrl({ origin }, site.slug))}\n`;
+  // The heading and the no-script link are part of the site, so they follow its language.
+  const config = (await core.getSlot(site.id))?.config;
+  const orders = !!config?.services.length && config.services.every((s) => s.order);
+  const [title, link] = BLOCK_WORDS[pickLang(await siteLang(core, site.id))][orders ? 1 : 0];
+  const block = `${bookingSnippet(site.slug, bookUrl({ origin }, site.slug), title, link)}\n`;
   const at = [/<footer[\s>]/gi, /<\/main>/gi, /<\/body>/gi]
     .map((re) => [...html.matchAll(re)].at(-1)?.index)
     .find((i) => i !== undefined);

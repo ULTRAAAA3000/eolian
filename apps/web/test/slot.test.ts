@@ -306,6 +306,127 @@ describe('public booking API', () => {
   });
 });
 
+describe('pre-orders and capacity', () => {
+  const SHOP = {
+    timezone: 'Europe/Prague',
+    currency: 'CZK',
+    services: [
+      { name: 'Pick up', minutes: 15, order: true, capacity: 2 },
+      { name: 'Table', minutes: 60, capacity: 6, maxPeople: 4 },
+    ],
+    items: [
+      { name: 'Margherita', price: 189.5, description: 'Tomato, mozzarella' },
+      { name: 'Tiramisu', price: 120, soldOut: true },
+    ],
+    staff: [{ name: 'Kitchen', hours: ALL }],
+    step: 60,
+    notice: 0,
+  };
+  const shop = async () => {
+    const w = await world();
+    await w.core.saveSlotConfig(w.site.id, SHOP);
+    const config = async (q = '') => (await (await call(w, q)).json()) as Answer;
+    const free = async (service: string, units = 1) => {
+      const res = await call(w, `times?service=${service}&units=${units}`);
+      const days = ((await res.json()) as Answer).days as Record<string, number[]>;
+      return Object.values(days).flat();
+    };
+    return { w, config, free };
+  };
+  const order = (start: number, email: string, extra: object = {}) =>
+    booking(start, email, {
+      service: 'pick-up',
+      order: [{ id: 'margherita', qty: 2, price: 0 }],
+      lang: 'cs-CZ',
+      ...extra,
+    });
+
+  it('prices an order from the settings and writes it in the visitor language', async () => {
+    const { w, config, free } = await shop();
+    expect((await config('?lang=cs')).lang).toBe('cs');
+    const [start] = await free('pick-up');
+    expect((await call(w, 'book', order(start!, 'ann@example.com'))).status).toBe(200);
+    const mail = w.sent[0]!;
+    expect(mail.subject).toContain('Potvrďte objednávku');
+    expect(mail.text).toContain('2× Margherita');
+    expect(mail.text.replace(/\s/g, ' ')).toContain('379 Kč');
+    expect(mail.text).toContain('/book/manage?l=cs#t=');
+    const done = await manage(w, { token: tokenOf(mail), action: 'confirm' });
+    expect(done.body.booking.order).toEqual(['2× Margherita']);
+    // The owner reads the site's language, here English.
+    expect(w.sent[1]!.subject).toContain('New order');
+    const [row] = await w.core.listBookings(w.site.id);
+    expect(row).toMatchObject({ total: 37900, currency: 'CZK', lang: 'cs' });
+  });
+
+  it('refuses sold out, unknown, empty and oversized orders, in words the visitor reads', async () => {
+    const { w, free } = await shop();
+    const [start] = await free('pick-up');
+    let n = 0;
+    for (const list of [
+      [{ id: 'tiramisu', qty: 1 }],
+      [{ id: 'nope', qty: 1 }],
+      [],
+      [{ id: 'margherita', qty: 21 }],
+      [{ id: 'margherita', qty: -1 }],
+    ]) {
+      const res = await call(
+        w,
+        'book',
+        order(start!, `x${++n}@example.com`, { order: list }),
+        `2.2.2.${n}`,
+      );
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(((await res.json()) as Answer).message).toMatch(/[ěíáž]/);
+    }
+    expect(w.sent).toHaveLength(0);
+  });
+
+  it('fills a time up to its capacity and no further', async () => {
+    const { w, free } = await shop();
+    const [start] = await free('table');
+    const table = (email: string, units: number, ip: string) =>
+      call(w, 'book', booking(start!, email, { service: 'table', units }), ip);
+    expect((await table('a@example.com', 4, '3.0.0.1')).status).toBe(200);
+    expect((await table('b@example.com', 3, '3.0.0.2')).status).toBe(409);
+    expect((await table('c@example.com', 5, '3.0.0.3')).status).toBe(400);
+    expect(await free('table', 3)).not.toContain(start);
+    expect(await free('table', 2)).toContain(start);
+    expect((await table('d@example.com', 2, '3.0.0.4')).status).toBe(200);
+    // Full, and the same people cannot serve another kind of booking meanwhile.
+    expect(await free('table')).not.toContain(start);
+    expect(await free('pick-up')).not.toContain(start);
+  });
+
+  it('counts the fullest moment, not everything that overlaps', async () => {
+    const { w, free } = await shop();
+    await w.core.saveSlotConfig(w.site.id, { ...SHOP, step: 30 });
+    const times = await free('table');
+    const at = times[0]!;
+    const half = 30 * 60_000;
+    const table = (start: number, units: number, n: number) =>
+      call(
+        w,
+        'book',
+        booking(start, `t${n}@example.com`, { service: 'table', units }),
+        `4.0.0.${n}`,
+      );
+    // Two tables that never sit at the same time, then one across both: 4 + 2 = 6.
+    expect((await table(at, 4, 1)).status).toBe(200);
+    expect((await table(at + 2 * half, 4, 2)).status).toBe(200);
+    expect((await table(at + half, 2, 3)).status).toBe(200);
+    expect((await table(at + half, 1, 4)).status).toBe(409);
+  });
+
+  it('shows items to visitors but not how much is left', async () => {
+    const { config } = await shop();
+    const c = await config();
+    expect(c.items.map((i: { name: string }) => i.name)).toEqual(['Margherita', 'Tiramisu']);
+    expect(c.services[0].capacity).toBeUndefined();
+    expect(c.staff[0].hours).toBeUndefined();
+  });
+});
+
 describe('mail providers', () => {
   const email = () => ({ send: vi.fn(async () => ({ messageId: 'm1' })) });
   const failing = (code: string) =>

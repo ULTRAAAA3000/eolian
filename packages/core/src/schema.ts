@@ -669,6 +669,18 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       ) WITHOUT ROWID`,
     ],
   },
+  {
+    // Pre-orders and capacity: only added columns, so bookings made before stay as they are.
+    id: 27,
+    name: 'slot_orders',
+    statements: [
+      `ALTER TABLE slot_bookings ADD COLUMN units INTEGER NOT NULL DEFAULT 1`,
+      `ALTER TABLE slot_bookings ADD COLUMN items TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE slot_bookings ADD COLUMN total INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE slot_bookings ADD COLUMN currency TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE slot_bookings ADD COLUMN lang TEXT NOT NULL DEFAULT ''`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

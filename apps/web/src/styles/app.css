@@ -1919,6 +1919,38 @@ body:has(> .app) {
   gap: 0.5rem;
   margin-top: 0.5rem;
 }
+.app .slot-more {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+.app .slot-more summary {
+  cursor: pointer;
+  color: var(--color-ink-soft);
+}
+.app .slot-more label {
+  display: block;
+  margin-top: 0.5rem;
+  max-width: 20rem;
+}
+.app .slot-check,
+.app .slot-more .slot-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: none;
+  font-size: 0.875rem;
+}
+.app .slot-check input {
+  width: auto;
+}
+.app .slot-item {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.875rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--color-rule);
+}
 .app .slot-person {
   margin-top: 0.5rem;
   padding: 0.75rem 0.875rem;

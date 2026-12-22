@@ -95,14 +95,24 @@ export type Weekday = (typeof WEEKDAYS)[number];
 export const weekdayOf = (date: string): Weekday =>
   WEEKDAYS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]!;
 
+/** Money given in hundredths, written the way the language does it. */
+export function formatMoney(hundredths: number, currency: string, lang = 'en'): string {
+  return new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: hundredths % 100 ? 2 : 0,
+  }).format(hundredths / 100);
+}
+
 /** "Tuesday, 3 March 2027 at 14:30 (Europe/Prague)" */
-export function formatWhen(ms: number, timeZone: string): string {
-  const day = new Intl.DateTimeFormat('en-GB', {
+export function formatWhen(ms: number, timeZone: string, lang = 'en'): string {
+  const day = new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : lang, {
     timeZone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   }).format(ms);
-  return `${day} at ${localTime(ms, timeZone)} (${timeZone.replace(/_/g, ' ')})`;
+  const at = lang === 'en' ? ' at ' : ', ';
+  return `${day}${at}${localTime(ms, timeZone)} (${timeZone.replace(/_/g, ' ')})`;
 }

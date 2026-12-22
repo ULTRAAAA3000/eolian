@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMigrations, callTool, createCore, MemoryBlobStore } from '../src';
-import { unlinked, validateSlotConfig } from '../src/booking/config';
+import { unlinked, validateSlotConfig, withKnownIds } from '../src/booking/config';
 import { HOLD_MS, SLOT_CAPS } from '../src/booking/store';
 import { addDays, dayClock, localTime, zonedToUtc } from '../src/booking/time';
 import { enc, PAGE, sqliteD1, toolCtx } from './helpers';
@@ -309,5 +309,52 @@ describe('agent tools', () => {
     await w.core.setHeadScript(w.site.id, 'slot', 'https://eolian.app/slot/widget.js');
     const page = new TextDecoder().decode((await w.core.serve(w.site.id, '/')).body!);
     expect(page).toContain('src="https://eolian.app/slot/widget.js" data-eolian-ext="slot" defer>');
+  });
+});
+
+describe('pre-order settings', () => {
+  const BAKERY = {
+    ...CONFIG,
+    services: [{ name: 'Pick up', minutes: 15, order: true, capacity: 5 }],
+    items: [{ name: 'Bread', price: '89,50' }],
+  };
+
+  it('keeps prices and sizes when saved again or described again by name', () => {
+    const first = validateSlotConfig(BAKERY);
+    expect(first.items[0]).toMatchObject({ id: 'bread', price: 89.5, soldOut: false });
+    expect(first.currency).toBe('CZK');
+    expect(validateSlotConfig(first)).toEqual(first);
+    const again = validateSlotConfig(
+      withKnownIds({ services: [{ name: 'Pick up', minutes: 20 }] }, first),
+    );
+    expect(again.services[0]).toMatchObject({ order: true, capacity: 5, minutes: 20 });
+  });
+
+  it('refuses bad prices, outside pictures and an order service without items', () => {
+    for (const item of [
+      { name: 'A', price: -1 },
+      { name: 'A', price: 'free' },
+      { name: 'A', price: 1, photo: 'https://evil.example/x.png' },
+      { name: 'A', price: 1, photo: '../x.png' },
+    ]) {
+      expect(() => validateSlotConfig({ ...BAKERY, items: [item] })).toThrow();
+    }
+    expect(() => validateSlotConfig({ ...BAKERY, items: [] })).toThrow(/item/);
+  });
+
+  it('reads settings saved before pre-orders existed', async () => {
+    const w = await world();
+    const { items, currency, ...old } = w.slot;
+    await w.db
+      .prepare(`UPDATE slot_sites SET config = ? WHERE site_id = ?`)
+      .bind(
+        JSON.stringify({ ...old, services: [{ id: 'haircut', name: 'Haircut', minutes: 45 }] }),
+        w.site.id,
+      )
+      .run();
+    const read = (await w.core.getSlot(w.site.id))!.config;
+    expect(read.services[0]).toMatchObject({ capacity: 1, maxPeople: 1, order: false });
+    expect([read.items, read.currency]).toEqual([[], currency]);
+    expect(items).toEqual([]);
   });
 });

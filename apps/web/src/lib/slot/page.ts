@@ -1,3 +1,5 @@
+import type { Lang } from './lang';
+
 /**
  * The pages under /book: a visitor of some business lands here, so there is no Eolian chrome,
  * no analytics and no third-party script (the manage link's token must be seen by our widget
@@ -9,16 +11,20 @@ const CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'unsafe-inline'",
+  // Pictures of items come from the site's own address.
+  "img-src 'self' https:",
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
 
-export function bookPage(title: string, block: string, status = 200): Response {
+const BY = { en: 'Booking by', cs: 'Rezervace běží na', ru: 'Запись работает на' };
+
+export function bookPage(title: string, block: string, status = 200, lang: Lang = 'en'): Response {
   return new Response(
     `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -38,7 +44,7 @@ a{color:inherit}
 <main>
 <h1>${esc(title)}</h1>
 ${block}
-<footer>Booking by <a href="/">Eolian</a></footer>
+<footer>${BY[lang]} <a href="/">Eolian</a></footer>
 </main>
 <script src="/slot/widget.js" defer></script>
 </body>

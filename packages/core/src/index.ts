@@ -119,15 +119,24 @@ export {
   type SlotService,
   type SlotStaff,
   unlinked,
+  type SlotItem,
 } from './booking/config';
 export { HOLD_MS, KEEP_MS, SLOT_CAPS } from './booking/store';
-export type { Booking, BookingStatus, TimeOff, SlotSite, FreeTime } from './booking/store';
+export type {
+  OrderLine,
+  Booking,
+  BookingStatus,
+  TimeOff,
+  SlotSite,
+  FreeTime,
+} from './booking/store';
 export {
   WEEKDAYS,
   zonedToUtc,
   localDate,
   localTime,
   formatWhen,
+  formatMoney,
   addDays,
   type Weekday,
 } from './booking/time';

@@ -37,6 +37,28 @@ A built-in extension: installed per account, set up and switched on per site.
 | Booking emails a day, all sites      | `SLOT_DAILY_EMAILS`, default 300; one site gets at most 3/4             |
 | Personal data                        | deleted 90 days after the visit; unconfirmed requests after about a day |
 
+## What can be booked
+
+Three fields on a service cover the cases; there are no modes to pick.
+
+| Business                 | Setup                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| Appointments             | a service with a length; a person per calendar                                        |
+| Pre-orders               | a service with `order: true`, `items` with prices, `capacity` = orders per start time |
+| Tables, rentals, classes | `capacity` = places at once, `maxPeople` = most one booking takes                     |
+
+- Capacity is counted at the fullest moment, inside the same conditional write that takes the time.
+  Another service of the same person blocks the time.
+- Prices and totals are counted by the server from the settings; the booking keeps a copy, so a
+  later price change does not alter it. Payment is on the spot; there is no online payment.
+- One order: at most 20 of an item and 100 pieces. Pictures of items are files of the site itself.
+
+## Languages
+
+English, Czech and Russian (`apps/web/src/lib/slot/lang.ts`, `emails.ts`, `widget.js`). The widget
+follows the page's `lang`, emails follow what the visitor saw, and owner emails follow the site's
+`site.json` language. The dashboard is English.
+
 ## Email
 
 A booking costs up to four emails (confirm, booked, owner copy, reminder). The owner gets a copy of
@@ -62,6 +84,6 @@ the binding everything goes through Resend, with a default budget of 80 a day.
 
 ## Not done yet
 
-The widget and the emails are in English only. Emails do not say how to reach the business (a reply
-goes to Eolian). Calendar subscription feed, booking by a visitor's AI agent, prepayment, a WAF rate-limit rule on
+Stock counts per day, delivery and a kitchen screen. Emails do not say how to reach the business (a
+reply goes to Eolian). Calendar subscription feed, booking by a visitor's AI agent, prepayment, a WAF rate-limit rule on
 `/api/slot/*`.

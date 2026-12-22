@@ -5,10 +5,15 @@ export const slot: ExtensionDef = {
   name: 'Eolian Slot',
   category: 'Bookings',
   accent: '#e8633f',
-  tagline: 'Let people book a visit right on your site.',
+  tagline: 'Bookings, pre-orders and reservations on your site.',
   description:
-    'Say who works when and what can be booked. Visitors pick a time on your page without an account, confirm by email, and can move or cancel from that email. You see the days ahead, close time off and get told about every booking.',
-  features: ['Booking block on your site', 'No double bookings', 'Email confirmation', 'Reminders'],
+    'Appointments, pre-orders to pick up, tables and places: tell your agent what you do and it sets this up. Visitors need no account, confirm by email, and can move or cancel from that email. They pay you on the spot. In English, Czech and Russian.',
+  features: [
+    'Appointments and tables',
+    'Pre-orders with prices',
+    'Email confirmation',
+    'Reminders',
+  ],
   provider: { name: 'Eolian', url: 'https://eolian.app' },
   status: 'builtin',
   home: '/dashboard/extensions/slot',

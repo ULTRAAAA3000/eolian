@@ -13,6 +13,24 @@ export interface SlotService {
   minutes: number;
   /** Free text shown next to the service, e.g. "450 CZK". No payment is taken. */
   price: string;
+  /** How much fits at once with one person: tables, seats, orders per time. 1 is a normal visit. */
+  capacity: number;
+  /** How many of those one booking may take (guests, places). 1: the visitor is not asked. */
+  maxPeople: number;
+  /** A pre-order: the visitor picks items and then the time. */
+  order: boolean;
+}
+
+export interface SlotItem {
+  id: string;
+  name: string;
+  /** In `currency`, at most two decimals. Paid on the spot. */
+  price: number;
+  description: string;
+  allergens: string;
+  /** A picture among the site's own files, e.g. "images/pizza.jpg"; empty for none. */
+  photo: string;
+  soldOut: boolean;
 }
 
 export interface SlotStaff {
@@ -28,6 +46,10 @@ export interface SlotConfig {
   timezone: string;
   services: SlotService[];
   staff: SlotStaff[];
+  /** What can be pre-ordered, for services with `order`. */
+  items: SlotItem[];
+  /** ISO code of the items' prices. */
+  currency: string;
   /** Start times are offered every so many minutes. */
   step: number;
   /** Free minutes kept after each visit. */
@@ -40,7 +62,53 @@ export interface SlotConfig {
   cancelHours: number;
 }
 
-export const SLOT_LIMITS = { services: 30, staff: 10, intervals: 4 } as const;
+export const SLOT_LIMITS = {
+  services: 30,
+  staff: 10,
+  intervals: 4,
+  items: 60,
+  capacity: 500,
+  maxPeople: 50,
+} as const;
+
+/** Settings saved before pre-orders and capacity existed lack these fields. */
+export function withDefaults(c: SlotConfig): SlotConfig {
+  return {
+    ...c,
+    items: c.items ?? [],
+    currency: c.currency ?? (c.timezone === 'Europe/Prague' ? 'CZK' : 'EUR'),
+    services: c.services.map((s) => ({
+      ...s,
+      capacity: s.capacity ?? 1,
+      maxPeople: s.maxPeople ?? 1,
+      order: s.order ?? false,
+    })),
+  };
+}
+
+function money(value: unknown, what: string): number {
+  const raw = typeof value === 'number' ? String(value) : String(value ?? '').trim();
+  const s = raw.replace(',', '.');
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(s))
+    throw new CoreError('invalid', `${what} must be a number such as 149 or 149.50.`);
+  return Number(s);
+}
+
+function picture(value: unknown, what: string): string {
+  const s = String(value ?? '')
+    .trim()
+    .replace(/^\/+/, '');
+  if (!s) return '';
+  const ok =
+    s.length <= 200 &&
+    /^[A-Za-z0-9_\-./]+\.(jpe?g|png|webp|avif|gif)$/i.test(s) &&
+    !s.split('/').some((part) => part === '' || part.startsWith('.'));
+  if (!ok)
+    throw new CoreError('invalid', `${what}: give a picture of the site, like images/a.jpg.`);
+  return s;
+}
+
+const yes = (v: unknown) => v === true || v === 'true' || v === 'on' || v === 1;
 
 /**
  * Mail clients turn anything shaped like a domain into a link, whatever its ending. A lower-case
@@ -148,6 +216,14 @@ function ids(raw: unknown, name: string, used: Set<string>): string {
 const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
+function sizes(s: Record<string, unknown>, name: string) {
+  const capacity = whole(s.capacity, `Capacity of "${name}"`, 1, SLOT_LIMITS.capacity, 1);
+  const maxPeople = whole(s.maxPeople, `Most people for "${name}"`, 1, SLOT_LIMITS.maxPeople, 1);
+  if (maxPeople > capacity)
+    throw new CoreError('invalid', `"${name}": one booking cannot take more than the capacity.`);
+  return { capacity, maxPeople };
+}
+
 export function validateSlotConfig(input: unknown): SlotConfig {
   const c = record(input);
   const timezone = String(c.timezone ?? '').trim();
@@ -170,8 +246,35 @@ export function validateSlotConfig(input: unknown): SlotConfig {
       name,
       minutes: whole(s.minutes, `Length of "${name}" in minutes`, 5, 480, 30),
       price: plainLabel(s.price, 'Price', 30, true),
+      ...sizes(s, name),
+      order: yes(s.order),
     };
   });
+
+  const rawItems = Array.isArray(c.items) ? c.items : [];
+  if (rawItems.length > SLOT_LIMITS.items)
+    throw new CoreError('invalid', `At most ${SLOT_LIMITS.items} items.`);
+  const usedItem = new Set<string>();
+  const items = rawItems.map((v): SlotItem => {
+    const it = record(v);
+    const name = plainLabel(it.name, 'Item name', 60);
+    return {
+      id: ids(it.id, name, usedItem),
+      name,
+      price: money(it.price, `Price of "${name}"`),
+      description: plainLabel(it.description, `Description of "${name}"`, 200, true),
+      allergens: plainLabel(it.allergens, `Allergens of "${name}"`, 100, true),
+      photo: picture(it.photo, `Photo of "${name}"`),
+      soldOut: yes(it.soldOut),
+    };
+  });
+  if (services.some((s) => s.order) && !items.length)
+    throw new CoreError('invalid', 'Add at least one item that can be ordered.');
+  const currency = String(c.currency || (timezone === 'Europe/Prague' ? 'CZK' : 'EUR'))
+    .trim()
+    .toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency))
+    throw new CoreError('invalid', 'Write the currency as a code such as CZK or EUR.');
 
   const usedStaff = new Set<string>();
   const staff = rawStaff.map((v): SlotStaff => {
@@ -200,6 +303,8 @@ export function validateSlotConfig(input: unknown): SlotConfig {
     timezone,
     services,
     staff,
+    items,
+    currency,
     step: whole(c.step, 'Time step', 5, 120, 15),
     buffer: whole(c.buffer, 'Break after a visit', 0, 120, 0),
     notice: whole(c.notice, 'Minimum notice in minutes', 0, 14 * 1440, 120),
@@ -215,7 +320,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
 export function withKnownIds(input: unknown, current: SlotConfig | null): unknown {
   if (!current) return input;
   const c = record(input);
-  const keep = (list: unknown, known: { id: string; name: string }[]) =>
+  const keep = (list: unknown, known: { id: string; name: string }[], fill = false) =>
     Array.isArray(list)
       ? list.map((v) => {
           const item = record(v);
@@ -223,13 +328,16 @@ export function withKnownIds(input: unknown, current: SlotConfig | null): unknow
             .trim()
             .toLowerCase();
           const hit = known.find((k) => k.name.toLowerCase() === name);
-          return hit ? { ...item, id: hit.id } : item;
+          return hit ? { ...(fill ? hit : {}), ...item, id: hit.id } : item;
         })
       : list;
   return {
     ...current,
     ...c,
-    services: c.services === undefined ? current.services : keep(c.services, current.services),
+    // A service described again without its sizes keeps them.
+    services:
+      c.services === undefined ? current.services : keep(c.services, current.services, true),
+    items: c.items === undefined ? current.items : keep(c.items, current.items, true),
     staff: c.staff === undefined ? current.staff : keep(c.staff, current.staff),
   };
 }
@@ -240,7 +348,29 @@ export function describeSlotConfig(c: SlotConfig): string {
   return [
     `Time zone: ${c.timezone}`,
     'Services:',
-    ...c.services.map((s) => `- ${s.name}, ${s.minutes} min${s.price ? `, ${s.price}` : ''}`),
+    ...c.services.map((s) =>
+      [
+        `- ${s.name}, ${s.minutes} min`,
+        s.price,
+        s.order ? 'pre-order of items' : '',
+        s.capacity > 1 ? `${s.capacity} at once` : '',
+        s.maxPeople > 1 ? `up to ${s.maxPeople} per booking` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    ),
+    ...(c.items.length ? [`Items (prices in ${c.currency}):`] : []),
+    ...c.items.map((i) =>
+      [
+        `- ${i.name}, ${i.price}`,
+        i.description,
+        i.allergens ? `allergens: ${i.allergens}` : '',
+        i.photo ? `photo ${i.photo}` : '',
+        i.soldOut ? 'SOLD OUT' : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
+    ),
     'People:',
     ...c.staff.map((p) => {
       const days = WEEKDAYS.filter((d) => p.hours[d]).map((d) => `${d} ${hoursText(p.hours[d])}`);
@@ -263,9 +393,14 @@ const attr = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};
  * The block on a page. The widget script is added by the platform when the page is served; the
  * link inside is what a visitor without scripts gets.
  */
-export function bookingSnippet(siteSlug: string, bookingUrl: string): string {
+export function bookingSnippet(
+  siteSlug: string,
+  bookingUrl: string,
+  title = 'Book a visit',
+  link = 'Book online',
+): string {
   return `<section style="max-width:40rem;margin:3rem auto;padding:0 1.25rem">
-  <h2>Book a visit</h2>
-  <div data-eolian-booking="${attr(siteSlug)}"><a href="${attr(bookingUrl)}">Book online</a></div>
+  <h2>${attr(title)}</h2>
+  <div data-eolian-booking="${attr(siteSlug)}"><a href="${attr(bookingUrl)}">${attr(link)}</a></div>
 </section>`;
 }
