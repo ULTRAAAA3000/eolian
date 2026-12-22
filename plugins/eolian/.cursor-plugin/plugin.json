@@ -1,0 +1,12 @@
+{
+  "name": "eolian",
+  "displayName": "Eolian",
+  "version": "1.0.0",
+  "description": "Build, publish and update a real website by asking. Drafts, publish checks, your approval, hosting, version history and a free domain checker.",
+  "author": { "name": "Eolian" },
+  "homepage": "https://eolian.app",
+  "repository": "https://github.com/ultraaaa3000/eolian",
+  "license": "MIT",
+  "logo": "assets/logo.png",
+  "keywords": ["website", "cms", "hosting", "publishing", "dns"]
+}
