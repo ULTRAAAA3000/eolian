@@ -16,13 +16,14 @@ const connected = new Map(
   (await rt.core.listExtensionConnections(account.id)).map((c) => [c.extensionId, c]),
 );
 const linked = EXTENSIONS.filter((e) => connected.has(e.id)).length;
+const canInstall = !!rt.vault;
 ---
 
 <Dash
   title="Extensions"
   eyebrow={account.email}
   heading="Extensions"
-  intro="Connect your other tools to Eolian."
+  intro="Install a tool and it gets its own tab in your dashboard."
   signedIn
   tab="extensions"
 >
@@ -32,48 +33,96 @@ const linked = EXTENSIONS.filter((e) => connected.has(e.id)).length;
       <dd>{EXTENSIONS.length}</dd>
     </div>
     <div class="stat">
-      <dt>Connected</dt>
+      <dt>Installed</dt>
       <dd>{linked}</dd>
     </div>
   </dl>
   <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
-    {!rt.vault && (
+    {!canInstall && (
       <Note tone="warn">
-        Connecting is switched off on this server until EXTENSIONS_SECRET is set.
+        Installing is switched off on this server until EXTENSIONS_SECRET is set.
       </Note>
     )}
-    <ul class="grid gap-5 md:grid-cols-2">
+    <ul class="grid gap-6 md:grid-cols-2">
       {EXTENSIONS.map((e) => {
         const c = connected.get(e.id);
         const soon = e.status === 'soon';
         return (
           <li>
-            <a href={`/dashboard/extensions/${e.id}`} class="card ext-card">
-              <span class="flex items-start justify-between gap-3">
-                <span class="flex min-w-0 items-center gap-3">
-                  <ExtLogo id={e.id} name={e.name} size="lg" />
-                  <span class="min-w-0">
-                    <span class="display block text-xl">{e.name}</span>
-                  </span>
-                </span>
-                <span class:list={['chip shrink-0', c && 'ok']}>
-                  <span class="dot" aria-hidden="true" />
-                  {c ? 'Live' : soon ? 'Coming soon' : 'Not connected'}
-                </span>
-              </span>
-              <span class="text-ink-soft">{e.tagline}</span>
-              <span class="flex flex-wrap gap-1.5">
-                {e.features.slice(0, 3).map((f) => (
-                  <span class="chip">{f}</span>
-                ))}
-              </span>
-              <span class="linkbtn mt-auto">
-                {c ? 'Open' : soon ? 'Details' : 'Set up'} <span aria-hidden="true">→</span>
-              </span>
-            </a>
+            <article class="card install-card" style={`--accent:${e.accent}`}>
+              <div class="install-banner">
+                <ExtLogo id={e.id} name={e.name} size="xl" />
+                <span class="chip install-cat">{e.category}</span>
+              </div>
+              <div class="install-body">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <h2 class="display !text-xl">{e.name}</h2>
+                    <p class="sub">by {e.provider.name}</p>
+                  </div>
+                  {c && (
+                    <span class="chip ok shrink-0">
+                      <span class="dot" aria-hidden="true" />
+                      Installed
+                    </span>
+                  )}
+                </div>
+                <p class="mt-3 text-ink-soft">{e.tagline}</p>
+                <ul class="mt-4 space-y-1.5">
+                  {e.features.map((f) => (
+                    <li class="flex items-start gap-2 text-sm">
+                      <svg
+                        class="mt-0.5 shrink-0 text-ok"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+                <div class="install-actions">
+                  {c ? (
+                    <>
+                      <a href={e.home ?? `/dashboard/extensions/${e.id}`} class="btn btn-solid">
+                        Open {e.name} <span class="arrow">→</span>
+                      </a>
+                      <a href={`/dashboard/extensions/${e.id}`} class="linkbtn">
+                        Settings
+                      </a>
+                    </>
+                  ) : soon ? (
+                    <span class="chip">Coming soon</span>
+                  ) : (
+                    <>
+                      <form method="post" action={`/dashboard/extensions/${e.id}/connect`}>
+                        <button type="submit" class="btn btn-blue" disabled={!canInstall}>
+                          Install
+                        </button>
+                      </form>
+                      <a href={`/dashboard/extensions/${e.id}`} class="linkbtn">
+                        Details
+                      </a>
+                    </>
+                  )}
+                </div>
+              </div>
+            </article>
           </li>
         );
       })}
     </ul>
+    <p class="sub">
+      More extensions are on the way. Each one is built by the Eolian team and connects to your
+      account only after you press Install and allow it.
+    </p>
   </section>
 </Dash>

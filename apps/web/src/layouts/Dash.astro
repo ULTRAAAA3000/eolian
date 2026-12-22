@@ -3,6 +3,7 @@ import Base from './Base.astro';
 import Logo from '../components/app/Logo.astro';
 import ThemeToggle from '../components/app/ThemeToggle.astro';
 import ExtLogo from '../components/app/ExtLogo.astro';
+import { installedTabs } from '../lib/extensions/installed';
 
 interface Props {
   title: string;
@@ -11,7 +12,7 @@ interface Props {
   /** Show the account controls (signed-in pages). */
   signedIn?: boolean;
   /** Which dashboard tab is open (shown only when signed in). */
-  tab?: 'sites' | 'extensions';
+  tab?: string;
   /** Line under the heading. */
   intro?: string;
   /** Extension whose logo sits before the heading. */
@@ -20,8 +21,10 @@ interface Props {
   bare?: boolean;
 }
 const { title, eyebrow, heading, signedIn, tab, intro, ext, bare } = Astro.props;
+const installed = signedIn ? await installedTabs(Astro.request) : [];
 const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
+  ...installed.map((e) => ({ id: e.id, label: e.name, href: e.href })),
   { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
 ];
 ---

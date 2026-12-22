@@ -85,9 +85,11 @@ const notice =
     ? 'Test mode: the post was checked, but nothing was saved or sent.'
     : q.get('scheduled')
       ? 'Post scheduled.'
-      : q.get('cancelled')
-        ? 'Post cancelled.'
-        : null;
+      : q.get('installed')
+        ? 'Vane is installed. Connect a channel in Vane, then write your first post here.'
+        : q.get('cancelled')
+          ? 'Post cancelled.'
+          : null;
 const upcomingGroups = groupPosts(upcoming);
 const historyGroups = groupPosts(history).slice(0, 15);
 const input = 'mt-1.5';

@@ -19,7 +19,7 @@ const tabs = [
         { id: 'cookies', label: 'Cookies', href: `${base}/cookies` },
       ]
     : []),
-  { id: 'connection', label: 'Connection', href: '/dashboard/extensions/gladnod' },
+  { id: 'connection', label: 'Settings', href: '/dashboard/extensions/gladnod' },
 ];
 ---
 
@@ -29,7 +29,7 @@ const tabs = [
   heading="Gladnod"
   intro={site ? `Cookie banner for ${site.name}` : 'Cookie banners for your sites.'}
   signedIn
-  tab="extensions"
+  tab="gladnod"
   ext={{ id: 'gladnod', name: 'Gladnod' }}
 >
   <nav slot="subnav" aria-label="Gladnod" class="subbar">
