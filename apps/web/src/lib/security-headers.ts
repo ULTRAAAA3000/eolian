@@ -17,6 +17,7 @@ const OPEN = [
   '/oauth/register',
   '/api/doctor',
   '/api/slot',
+  '/api/quote',
   '/.well-known/',
 ];
 

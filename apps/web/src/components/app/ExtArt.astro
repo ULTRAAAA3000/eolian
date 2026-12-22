@@ -46,6 +46,17 @@ const { id, name } = Astro.props;
         <small>Tuesday 11:15 · confirmed</small>
       </span>
     </Fragment>
+  ) : id === 'quote' ? (
+    <Fragment>
+      <span class="art-note">
+        Painting a flat, 62 m²
+        <small>Estimate 11,000 – 14,900 Kč</small>
+      </span>
+      <span class="art-note">
+        Quote 1004
+        <small>Opened · accepted today</small>
+      </span>
+    </Fragment>
   ) : id === 'circle' ? (
     <Fragment>
       <span class="art-note">

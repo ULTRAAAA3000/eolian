@@ -167,6 +167,7 @@ describe('serve worker', () => {
       'purge_bookings',
       'purge_circle',
       'purge_expired_sites',
+      'purge_quotes',
       'purge_transplants',
       'recheck_domains',
     ]);
@@ -272,5 +273,16 @@ describe('sites domain setting', () => {
     const plain = await get(`${site.slug}.eolian.fyi`, 'http');
     expect(plain.status).toBe(301);
     expect(plain.headers.get('location')).toBe(`https://${site.slug}.eolian.fyi/`);
+  });
+});
+
+describe('security: the bare sites domain', () => {
+  it('leads to Eolian instead of an empty address', async () => {
+    const { env } = await world();
+    for (const host of ['sites.test', 'www.sites.test']) {
+      const res = await handleFetch(new Request(`http://${host}/anything`), env);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://eolian.app/');
+    }
   });
 });

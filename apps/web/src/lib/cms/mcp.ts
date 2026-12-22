@@ -347,6 +347,14 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
         claim: claimUrl,
         // Form posts go to the main origin (pages/f/[site]/[form].ts), whatever domain serves the site.
         form: (s, form) => `${deps.origin}/f/${s.slug}/${encodeURIComponent(form)}`,
+        quote: (s) => {
+          const base = `${deps.dashOrigin ?? deps.origin}/dashboard/extensions/quote/${s.id}`;
+          return {
+            page: `${deps.origin}/quote/${s.slug}`,
+            inbox: base,
+            settings: `${base}/settings`,
+          };
+        },
         circle: (s) => `${deps.dashOrigin ?? deps.origin}/dashboard/extensions/circle/${s.id}`,
         booking: (s) => ({
           page: `${deps.origin}/book/${s.slug}`,

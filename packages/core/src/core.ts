@@ -15,6 +15,7 @@ import { isCurrent, type CanonDoc } from './canon/doc';
 import { factLines, withBusinessFacts } from './canon/public';
 import { factChanges } from './canon/edit';
 import { createBooking } from './booking/store';
+import { createQuote } from './quote/store';
 import { circleFindings } from './circle/checks';
 import { allowed, areaFor, PUBLIC_VIEWER, type CircleArea, type Viewer } from './circle/config';
 import { askedPaths, closedAmong, privateHeaders, visibleCollection } from './circle/serve';
@@ -54,6 +55,7 @@ import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { validatePath, contentTypeOf } from './paths';
+import { analyzeAbuse } from './checks/abuse';
 import type { PreparedSite } from './import';
 import { transliterate } from './translit';
 import { createSocial } from './social';
@@ -1025,7 +1027,47 @@ export function createCore(
           .join('|'),
     );
 
+  /**
+   * A draft preview is a public address that no publish check has looked at yet, so a page that
+   * could not be published is not shown there either. Claimed sites keep their sign-in forms.
+   */
+  async function refusedInPreview(
+    siteId: string,
+    contentType: string,
+    body: Uint8Array,
+  ): Promise<boolean> {
+    if (!/^(?:text\/html|image\/svg)/i.test(contentType)) return false;
+    const site = await getSite(siteId);
+    const { blockers } = await analyzeAbuse(
+      [{ path: 'page.html', size: body.length, bytes: async () => body }],
+      { anonymous: !site.accountId },
+    );
+    return blockers.length > 0;
+  }
+
   async function serve(
+    siteId: string,
+    requestPath: string,
+    opts: Parameters<typeof serveFile>[2] = {},
+  ): ReturnType<typeof serveFile> {
+    const res = await serveFile(siteId, requestPath, opts);
+    if (
+      opts.ref !== 'draft' ||
+      !res.body ||
+      !(await refusedInPreview(siteId, res.headers['content-type'] ?? '', res.body))
+    ) {
+      return res;
+    }
+    return {
+      status: 404,
+      headers: { ...res.headers, 'content-type': 'text/plain; charset=utf-8' },
+      body: new TextEncoder().encode(
+        'This page cannot be previewed: it did not pass the safety checks. Run draft_check to see why.',
+      ),
+    };
+  }
+
+  async function serveFile(
     siteId: string,
     requestPath: string,
     opts: {
@@ -1474,6 +1516,7 @@ export function createCore(
     ...createForms(db, rt, plans),
     ...createAnalytics(db, rt),
     ...createBooking(db, rt, canon.getCanon),
+    ...createQuote(db, rt, blobs, canon.getCanon),
     ...canon,
     /**
      * What the owner's edit of a page means for the facts: a bound place they retyped is a new

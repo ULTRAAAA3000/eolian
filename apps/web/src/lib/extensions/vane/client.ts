@@ -10,6 +10,13 @@ export interface VaneChannel {
   isActive: boolean;
 }
 
+/** A named set of channels, the same one Vane's Inbox and Analytics switch between. */
+export interface VaneGroup {
+  id: string;
+  name: string;
+  channelIds: string[];
+}
+
 export interface VanePost {
   id: string;
   groupId: string;
@@ -80,6 +87,8 @@ export interface VaneInboxItem {
   /** Unix seconds. */
   createdAt: number;
 }
+
+const groupQuery = (group?: string) => (group ? `&group=${encodeURIComponent(group)}` : '');
 
 export class VaneApiError extends ExtensionError {
   constructor(
@@ -167,14 +176,40 @@ export class VaneClient {
     await this.call('DELETE', `/posts/${encodeURIComponent(id)}`);
   }
 
-  async analytics(days: number): Promise<VaneAnalytics> {
-    return this.call<VaneAnalytics>('GET', `/analytics?days=${days}`);
+  /** null when this Vane does not have groups in its API yet (an unknown path answers 200/404/405 without JSON). */
+  async groups(): Promise<VaneGroup[] | null> {
+    try {
+      const d = await this.call<{ groups?: VaneGroup[] }>('GET', '/groups');
+      return Array.isArray(d.groups) ? d.groups : null;
+    } catch (e) {
+      if (e instanceof VaneApiError && !e.code && [200, 404, 405].includes(e.status)) return null;
+      throw e;
+    }
+  }
+
+  /** Creates a group, or with an id replaces its name and channels. */
+  async saveGroup(input: { id?: string; name: string; channelIds: string[] }): Promise<void> {
+    const { id, ...body } = input;
+    await this.call(
+      id ? 'PUT' : 'POST',
+      id ? `/groups/${encodeURIComponent(id)}` : '/groups',
+      body,
+    );
+  }
+
+  async deleteGroup(id: string): Promise<void> {
+    await this.call('DELETE', `/groups/${encodeURIComponent(id)}`);
+  }
+
+  async analytics(days: number, group?: string): Promise<VaneAnalytics> {
+    return this.call<VaneAnalytics>('GET', `/analytics?days=${days}${groupQuery(group)}`);
   }
 
   async inbox(
     status: 'open' | 'done',
+    group?: string,
   ): Promise<{ items: VaneInboxItem[]; counts: { open: number; done: number } }> {
-    return this.call('GET', `/inbox?status=${status}`);
+    return this.call('GET', `/inbox?status=${status}${groupQuery(group)}`);
   }
 
   async inboxReply(id: string, text: string): Promise<{ url: string | null; test: boolean }> {

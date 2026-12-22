@@ -682,6 +682,9 @@ body:has(> .app) {
 .app .ext-art-transplant {
   background: #e2f6f1;
 }
+.app .ext-art-quote {
+  background: #e6f4ea;
+}
 .app .ext-art-vane {
   background: #eeecff;
 }
@@ -1781,6 +1784,87 @@ body:has(> .app) {
   .app .slot-actions {
     grid-column: 2;
     flex-direction: row;
+  }
+}
+
+/* Quote: the request list, price settings and the quote editor. */
+.app .q-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  padding: 0.875rem 0;
+  overflow-wrap: anywhere;
+}
+.app .q-list li + li {
+  border-top: 1px solid var(--color-rule);
+}
+.app .q-sum {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.app .q-job {
+  margin-top: 0.75rem;
+  padding: 0.875rem;
+  border: 1px solid var(--color-rule);
+  border-radius: 14px;
+}
+.app .q-job summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.app .q-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, 45%), 1fr));
+  gap: 0.625rem;
+  margin-top: 0.625rem;
+}
+.app .q-grid .wide {
+  grid-column: 1 / -1;
+}
+.app .q-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.625rem;
+  font-size: 0.875rem;
+}
+.app .q-check input {
+  width: auto;
+}
+.app .q-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+.app .q-line {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.app .q-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.app .q-photos img {
+  width: 7rem;
+  height: 7rem;
+  border-radius: 12px;
+  object-fit: cover;
+}
+@media (max-width: 30rem) {
+  .app .q-line {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-bottom: 0.625rem;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .app .q-line input[name$='-label'] {
+    grid-column: 1 / -1;
   }
 }
 

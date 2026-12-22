@@ -34,6 +34,19 @@ fine" hides a flag until a new kind of signal appears. The scan never removes an
   reversible with **Restore site**. Every action is in the audit log.
 - Closed reports, and the reporter's email with them, are deleted after 180 days.
 
+## Around publishing
+
+- A **draft preview** is a public address too. A page that could not be published is not shown
+  there either (claimed sites keep their sign-in forms).
+- The **form endpoint** refuses, and does not store, fields named like passwords, card security
+  codes or recovery phrases, and anything that is a payment card number.
+- The checks read fields that are password fields in all but name (`name="password"`,
+  `autocomplete="current-password"`, CSS masking) and brand names written with look-alike letters,
+  entities or invisible characters.
+- `eolian.fyi` itself leads to the main site, and `/s/<slug>/` on `eolian.app` never shows user
+  pages, also when `SITES_DOMAIN` is missing.
+- DNS and mail settings that stop spoofing are in [SETUP.md](SETUP.md), section 4.11.
+
 ## Limits
 
 The checks read files, not the rendered page: a page that builds its form with obscure script can

@@ -7,7 +7,7 @@ import { getCms, getExtensionRuntime } from '../../../../lib/cms/runtime';
 import { retryAnnouncement } from '../../../../lib/extensions/vane/announce';
 import { vaneContext, vaneProblem } from '../../../../lib/extensions/vane/context';
 import { networkLabel } from '../../../../lib/extensions/vane/format';
-import type { VaneChannel, VaneMe } from '../../../../lib/extensions/vane/client';
+import type { VaneChannel, VaneGroup, VaneMe } from '../../../../lib/extensions/vane/client';
 
 export const prerender = false;
 
@@ -52,8 +52,13 @@ if (Astro.request.method === 'POST') {
 
 let me: VaneMe | null = null;
 let channels: VaneChannel[] = [];
+let groups: VaneGroup[] | null = null;
 try {
-  [me, channels] = await Promise.all([client.me(), client.channels()]);
+  [me, channels, groups] = await Promise.all([
+    client.me(),
+    client.channels(),
+    client.groups().catch(() => null),
+  ]);
 } catch (e) {
   const p = vaneProblem(e);
   error = p.message;
@@ -146,6 +151,15 @@ const state = (a: Announcement) =>
           ) : (
             <fieldset class="mt-3">
               <legend class="field-label">Channels</legend>
+              {groups && groups.length > 0 && (
+                <div class="seg mt-1.5 max-w-full flex-wrap" data-picks hidden>
+                  {groups.map((g) => (
+                    <button type="button" data-pick={g.channelIds.join(',')}>
+                      {g.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div class="mt-1.5 grid gap-2 sm:grid-cols-2">
                 {active.map((c) => (
                   <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border border-line px-3 transition-colors has-[:checked]:border-[#00a6ff] has-[:checked]:bg-[color-mix(in_srgb,#00a6ff_8%,transparent)]">
@@ -211,3 +225,19 @@ const state = (a: Announcement) =>
     ))}
   </section>
 </VaneShell>
+
+<script>
+  // A group button ticks exactly its channels in that site's form; Save keeps them.
+  document.querySelectorAll<HTMLElement>('[data-picks]').forEach((row) => {
+    row.hidden = false;
+    row.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const ids = (button.dataset.pick ?? '').split(',');
+        row
+          .closest('form')
+          ?.querySelectorAll<HTMLInputElement>('input[name="channel"]')
+          .forEach((box) => (box.checked = ids.includes(box.value)));
+      });
+    });
+  });
+</script>

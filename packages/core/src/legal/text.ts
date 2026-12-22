@@ -23,6 +23,9 @@ export interface LegalText {
     booking: string;
     bookingText: string;
     bookingMail: string;
+    quote: string;
+    quoteText: string;
+    quoteMail: string;
     members: string;
     membersText: string;
     membersMail: string;
@@ -89,6 +92,11 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'When you book a visit we receive your name, email address, and the phone number and note if you add them (and what you ordered, for a pre-order), and use them to arrange the visit and to send you the confirmation and a reminder. Legal basis: the contract for the visit or steps you asked for before it (art. 6(1)(b)). Booking details are deleted 90 days after the visit, unconfirmed requests within about a day.',
       recipients: 'Who receives the data',
       bookingMail: 'Cloudflare and, as a backup, Resend, which deliver the booking emails.',
+      quote: 'Price requests',
+      quoteText:
+        'When you ask for a price we receive your name, email address, what you type (and your phone number if you add it) and any photos you attach, and use them to prepare and discuss our offer. Legal basis: steps you asked for before a contract (art. 6(1)(b)). Unconfirmed requests are deleted within about a day, requests that led nowhere after 180 days, accepted work after a year without changes.',
+      quoteMail:
+        'Cloudflare and, as a backup, Resend, which deliver the emails about your request.',
       members: 'Members area',
       membersText:
         'For the closed part of this site we keep your email address, your name if given, your groups, until when you have access, when you last signed in and any files meant for you, to let you in and to tell you about new material. Signing in sets one cookie that is needed for it and lasts up to 30 days. Legal basis: the agreement about your access (art. 6(1)(b)); for access requests, your consent. You can delete your data on your member page at any time; unanswered requests are deleted after 90 days.',
@@ -165,6 +173,10 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'Když si rezervujete návštěvu, dostaneme vaše jméno, e-mailovou adresu a případně telefon a poznámku (u objednávky i objednané položky) a použijeme je k domluvě návštěvy a k zaslání potvrzení a připomínky. Právní základ: smlouva o návštěvě nebo kroky před jejím uzavřením na vaši žádost (čl. 6 odst. 1 písm. b). Údaje o rezervaci mažeme 90 dní po návštěvě, nepotvrzené žádosti přibližně do jednoho dne.',
       recipients: 'Kdo údaje dostává',
       bookingMail: 'Cloudflare a záložně Resend, které doručují e-maily o rezervaci.',
+      quote: 'Poptávky ceny',
+      quoteText:
+        'Když se ptáte na cenu, dostaneme vaše jméno, e-mail, to, co napíšete (a telefon, pokud ho uvedete), a přiložené fotografie a použijeme je k přípravě a projednání nabídky. Právní základ: opatření před uzavřením smlouvy na vaši žádost (čl. 6 odst. 1 písm. b). Nepotvrzené poptávky mažeme zhruba do jednoho dne, poptávky bez výsledku po 180 dnech, přijaté zakázky po roce beze změn.',
+      quoteMail: 'Cloudflare a záložně Resend, které doručují e-maily o vaší poptávce.',
       members: 'Členská část',
       membersText:
         'Pro uzavřenou část webu uchováváme vaši e-mailovou adresu, případně jméno, vaše skupiny, do kdy máte přístup, kdy jste se naposledy přihlásili a soubory určené pro vás, abychom vás pustili dovnitř a upozornili na novinky. Přihlášení nastaví jeden nezbytný soubor cookie na nejvýše 30 dní. Právní základ: dohoda o vašem přístupu (čl. 6 odst. 1 písm. b); u žádostí o přístup váš souhlas. Své údaje můžete kdykoli smazat na stránce člena; nevyřízené žádosti mažeme po 90 dnech.',
