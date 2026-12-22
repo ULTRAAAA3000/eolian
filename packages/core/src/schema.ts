@@ -652,6 +652,23 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX slot_timeoff_end ON slot_timeoff (end_at)`,
     ],
   },
+  {
+    id: 26,
+    name: 'upload_limits',
+    statements: [
+      `CREATE TABLE platform_limits (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE usage_daily (
+        owner TEXT NOT NULL,
+        day TEXT NOT NULL,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (owner, day)
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

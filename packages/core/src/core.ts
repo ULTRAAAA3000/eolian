@@ -34,9 +34,10 @@ import { createExtensions } from './extensions';
 import { createHeadScripts, injectHeadScripts } from './head-scripts';
 import { createOAuth } from './oauth';
 import { createPages } from './pages';
-import { createMedia } from './media';
+import { createMedia, isImagePath } from './media';
 import { safeFile } from './files';
-import { BETA_LIMITS, createPlans, siteLimitMessage, type AccountLimits } from './plans';
+import { BETA_LIMITS, createLimits, type AccountLimits } from './limits';
+import { createPlans, siteLimitMessage } from './plans';
 import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
@@ -118,14 +119,30 @@ const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',
 export function createCore(
   deps: CoreDeps,
   limits: Limits = DEFAULT_LIMITS,
-  accountLimits: AccountLimits = BETA_LIMITS,
+  accountLimits: Partial<AccountLimits> = {},
 ) {
   const { db, blobs } = deps;
   const rt: Runtime = deps.runtime ?? systemRuntime;
 
   const headScripts = createHeadScripts(db, rt);
   const approvals = createApprovals(db, rt);
-  const plans = createPlans(db, rt, accountLimits);
+  const platformLimits = createLimits(db, rt, {
+    ...BETA_LIMITS,
+    pictureBytes: limits.maxFileBytes,
+    siteBytes: limits.maxTotalBytes,
+    ...accountLimits,
+  });
+  const plans = createPlans(db, rt, platformLimits);
+
+  /** The per-site limits as set right now, for the publish checks and imports. */
+  async function siteLimits(): Promise<Limits> {
+    const now = await platformLimits.current();
+    return {
+      ...limits,
+      maxPictureBytes: Math.max(now.pictureBytes, limits.maxFileBytes),
+      maxTotalBytes: now.siteBytes,
+    };
+  }
 
   async function getSite(siteId: string): Promise<Site> {
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
@@ -147,6 +164,7 @@ export function createCore(
     const anonymous = !input.accountId;
     // A random suffix keeps slugs unique without a lookup loop and makes them unguessable.
     const slug = `${slugify(name)}-${rt.id('x').slice(-6)}`;
+    const { sites: maxSites } = await platformLimits.current();
     let inserted: { meta?: { changes?: number } };
     try {
       // The count is part of the insert, so parallel calls cannot pass the account's site limit.
@@ -164,14 +182,13 @@ export function createCore(
           anonymous ? 'anonymous' : 'claimed',
           now,
           anonymous ? now + ANONYMOUS_TTL_MS : null,
-          accountLimits.sites,
+          maxSites,
         )
         .run();
     } catch {
       throw new CoreError('conflict', 'Could not allocate a site address, try again.');
     }
-    if (inserted.meta?.changes === 0)
-      throw new CoreError('limit', siteLimitMessage(accountLimits.sites));
+    if (inserted.meta?.changes === 0) throw new CoreError('limit', siteLimitMessage(maxSites));
     return getSite(id);
   }
 
@@ -367,7 +384,12 @@ export function createCore(
    * discarded contents waiting for cleanup) are capped at three times the site size limit. Without
    * this, one token could fill the bucket with endless draft writes (docs/security-audit.md, F-02).
    */
-  async function assertDraftRoom(siteId: string, ops: DraftOp[]): Promise<void> {
+  async function assertDraftRoom(
+    siteId: string,
+    ops: DraftOp[],
+    incoming: number,
+    siteBytes: number,
+  ): Promise<void> {
     const paths = ops.map((o) => o.path);
     const total = await db
       .prepare(`SELECT COUNT(*) AS n FROM draft_files WHERE site_id = ?`)
@@ -379,7 +401,6 @@ export function createCore(
         'The draft changes too many files. Publish or discard it before adding more.',
       );
     }
-    const incoming = ops.reduce((n, o) => n + ('content' in o ? o.content.byteLength : 0), 0);
     const stored = await db
       .prepare(
         `SELECT COALESCE(SUM(b.size), 0) AS n FROM blobs b
@@ -389,13 +410,28 @@ export function createCore(
       )
       .bind(siteId)
       .first<{ n: number }>();
-    if ((stored?.n ?? 0) + incoming > limits.maxTotalBytes * 3) {
+    if ((stored?.n ?? 0) + incoming > siteBytes * 3) {
       throw new CoreError(
         'limit',
         'Too much unpublished content is stored for this site. Publish or discard the draft and try again later.',
       );
     }
-    await plans.assertStorageRoom(siteId, incoming);
+  }
+
+  /** A site has room for so many pictures; replacing one of them always works. */
+  async function assertPictureCount(siteId: string, ops: DraftOp[], max: number): Promise<void> {
+    if (!ops.some((o) => 'content' in o && isImagePath(o.path))) return;
+    const have = new Set((await listFiles(siteId, 'draft')).map((f) => f.path));
+    const added = ops.filter((o) => 'content' in o && isImagePath(o.path) && !have.has(o.path));
+    if (!added.length) return;
+    const removed = ops.filter((o) => 'delete' in o && isImagePath(o.path) && have.has(o.path));
+    const count = [...have].filter(isImagePath).length - removed.length + added.length;
+    if (count > max) {
+      throw new CoreError(
+        'limit',
+        `A site can have ${max} pictures. Remove some you no longer use before adding more.`,
+      );
+    }
   }
 
   async function writeDraft(siteId: string, ops: DraftOp[]): Promise<{ rev: number }> {
@@ -413,22 +449,56 @@ export function createCore(
       if (bad) throw new CoreError('invalid', `${op.path}: ${bad}`);
       if (seen.has(op.path)) throw new CoreError('invalid', `${op.path}: listed twice.`);
       seen.add(op.path);
-      if ('content' in op && op.content.byteLength > limits.maxFileBytes) {
+    }
+    const now = rt.now();
+    const max = await platformLimits.current();
+    const tooBig = (path: string, size: number, cap: number) => {
+      if (size > cap) {
         throw new CoreError(
           'limit',
-          `${op.path}: ${op.content.byteLength} bytes exceeds the ${limits.maxFileBytes} byte file limit.`,
+          isImagePath(path)
+            ? `${path}: pictures can be up to ${+(cap / 1024 / 1024).toFixed(1)} MB.`
+            : `${path}: ${size} bytes exceeds the ${cap} byte file limit.`,
         );
       }
-    }
+    };
+    const hardCap = (path: string) =>
+      isImagePath(path) ? Math.max(max.pictureBytes, limits.maxFileBytes) : limits.maxFileBytes;
     // Judge every file before anything is stored (files.ts).
-    const contents = new Map<string, Uint8Array>();
+    const contents = new Map<string, { bytes: Uint8Array; hash: string }>();
     for (const op of ops) {
-      if ('content' in op) contents.set(op.path, safeFile(op.path, op.content));
+      if (!('content' in op)) continue;
+      tooBig(op.path, op.content.byteLength, hardCap(op.path));
+      const bytes = safeFile(op.path, op.content);
+      contents.set(op.path, { bytes, hash: await sha256Hex(bytes) });
     }
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
-    const now = rt.now();
-    await assertDraftRoom(siteId, ops);
+
+    // Only contents the site does not hold yet count: writing the same file again is free.
+    const hashes = [...new Set([...contents.values()].map((c) => c.hash))];
+    const held = new Set<string>();
+    for (let i = 0; i < hashes.length; i += 90) {
+      const part = hashes.slice(i, i + 90);
+      const rows = await db
+        .prepare(
+          `SELECT hash FROM blobs WHERE site_id = ? AND hash IN (${placeholders(part.length)})`,
+        )
+        .bind(siteId, ...part)
+        .all<{ hash: string }>();
+      for (const r of rows.results) held.add(r.hash);
+    }
+    const fresh = new Map<string, number>();
+    for (const [path, c] of contents) {
+      if (held.has(c.hash)) continue;
+      // A lowered picture limit applies to new pictures, not to ones already on the site.
+      if (isImagePath(path)) tooBig(path, c.bytes.byteLength, max.pictureBytes);
+      fresh.set(c.hash, c.bytes.byteLength);
+    }
+    const incoming = [...fresh.values()].reduce((n, size) => n + size, 0);
+    await assertPictureCount(siteId, ops, max.picturesPerSite);
+    await assertDraftRoom(siteId, ops, incoming, max.siteBytes);
+    await plans.assertUploadRoom(siteId, incoming, max);
 
     // 1. Contents first (idempotent, content-addressed): a crash leaves harmless orphans.
     const prepared: { path: string; hash: string | null; size: number }[] = [];
@@ -437,8 +507,7 @@ export function createCore(
         prepared.push({ path: op.path, hash: null, size: 0 });
         continue;
       }
-      const content = contents.get(op.path)!;
-      const hash = await sha256Hex(content);
+      const { bytes: content, hash } = contents.get(op.path)!;
       await blobs.put(blobKey(siteId, hash), content);
       prepared.push({ path: op.path, hash, size: content.byteLength });
     }
@@ -544,7 +613,7 @@ export function createCore(
     const entries = await listFiles(siteId, 'draft');
     return runChecks(
       await checkFilesOf(siteId, entries),
-      limits,
+      await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
     );
@@ -602,7 +671,7 @@ export function createCore(
     if (entries.length === 0) throw new CoreError('invalid', 'The site would be empty.');
     const findings = await runChecks(
       await checkFilesOf(siteId, entries),
-      limits,
+      await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
     );
@@ -1228,7 +1297,12 @@ export function createCore(
     }
   }
 
-  const accounts = createAccounts(db, rt, getSite, accountLimits.sites);
+  const accounts = createAccounts(
+    db,
+    rt,
+    getSite,
+    async () => (await platformLimits.current()).sites,
+  );
   const passwords = createPasswords(db, rt, accounts);
 
   return {
@@ -1262,6 +1336,8 @@ export function createCore(
       deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
     plans,
+    limits: platformLimits,
+    siteLimits,
     getSite,
     getSiteBySlug,
     setBrief,

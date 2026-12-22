@@ -35,7 +35,16 @@ async function write<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+const wrappers = new WeakMap<SqlDatabase, SqlDatabase>();
+
+/** The same wrapper for the same database: core remembers some figures per database object. */
 export function cachedDb(db: SqlDatabase): SqlDatabase {
+  let out = wrappers.get(db);
+  if (!out) wrappers.set(db, (out = wrap(db)));
+  return out;
+}
+
+function wrap(db: SqlDatabase): SqlDatabase {
   const raw = new WeakMap<SqlStatement, SqlStatement>();
   // `key` is null when the values cannot be told apart as text (bytes), so nothing is shared.
   const wrap = (st: SqlStatement, sql: string, key: string | null): SqlStatement => {

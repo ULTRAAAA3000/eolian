@@ -1,6 +1,7 @@
 import { CoreError } from './errors';
 import { sha256Hex } from './hash';
-import { BETA_LIMITS, siteLimitMessage } from './plans';
+import { BETA_LIMITS } from './limits';
+import { siteLimitMessage } from './plans';
 import type { Runtime, SqlDatabase } from './ports';
 import type { Site } from './types';
 
@@ -59,7 +60,7 @@ export function createAccounts(
   db: SqlDatabase,
   rt: Runtime,
   siteById: (id: string) => Promise<Site>,
-  maxSites: number = BETA_LIMITS.sites,
+  siteLimit: () => Promise<number> = async () => BETA_LIMITS.sites,
 ) {
   async function upsertAccount(input: {
     googleSub: string;
@@ -177,6 +178,7 @@ export function createAccounts(
   async function claimSite(code: string, accountId: string): Promise<Site> {
     const hash = await hashOf(code);
     const now = rt.now();
+    const maxSites = await siteLimit();
     const [r] = await db.batch([
       db
         .prepare(

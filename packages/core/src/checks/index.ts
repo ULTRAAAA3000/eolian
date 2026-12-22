@@ -35,6 +35,8 @@ export interface CheckFile {
 export interface Limits {
   maxFiles: number;
   maxFileBytes: number;
+  /** Pictures may be allowed to be larger than other files. */
+  maxPictureBytes?: number;
   maxTotalBytes: number;
 }
 
@@ -329,12 +331,15 @@ export async function runChecks(
 
   for (const f of files) {
     const ext = extensionOf(f.path);
-    if (f.size > limits.maxFileBytes) {
+    const cap = IMAGE_EXT.has(ext)
+      ? (limits.maxPictureBytes ?? limits.maxFileBytes)
+      : limits.maxFileBytes;
+    if (f.size > cap) {
       out.push({
         code: 'C-010',
         level: 'block',
         path: f.path,
-        message: `File is ${f.size} bytes; the per-file limit is ${limits.maxFileBytes}.`,
+        message: `File is ${f.size} bytes; the per-file limit is ${cap}.`,
         fix: 'Compress or remove it.',
       });
       continue;

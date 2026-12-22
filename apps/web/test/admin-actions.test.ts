@@ -150,3 +150,32 @@ describe('admin actions', () => {
     );
   });
 });
+
+describe('admin limits', () => {
+  it('saves new limits, refuses nonsense and writes the change to the audit log', async () => {
+    const { core, deps, ctx } = await world();
+    const values = {
+      action: 'limits.save',
+      id: 'limits',
+      pictureBytes: '2',
+      picturesPerSite: '100',
+      siteBytes: '50',
+      storageBytes: '0,5',
+      unclaimedSiteBytes: '100',
+      uploadBytesPerDay: '300',
+      platformStorageBytes: '50',
+      sites: '3',
+      formMessagesPerMonth: '500',
+    };
+    const bad = await runAdminAction(deps, ctx, fd({ ...values, sites: '2.5' }));
+    expect(bad.ok).toBe(false);
+    expect((await core.limits.current()).sites).toBe(5);
+    expect((await runAdminAction(deps, ctx, fd(values))).ok).toBe(true);
+    expect(await core.limits.current()).toMatchObject({
+      pictureBytes: 2 * 1024 * 1024,
+      storageBytes: 512 * 1024 * 1024,
+      sites: 3,
+    });
+    expect((await core.admin.listAudit()).map((e) => e.action)).toEqual(['limits.save']);
+  });
+});

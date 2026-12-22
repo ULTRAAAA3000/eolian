@@ -1,6 +1,5 @@
 import {
   CoreError,
-  DEFAULT_LIMITS,
   IMPORT_PREFIX,
   MAX_UPLOAD_BYTES,
   NeedsBuildError,
@@ -112,11 +111,13 @@ export async function importWebsite(input: ImportInput): Promise<Imported> {
   const { core } = input;
   const upload = await load(input);
   const { label } = upload;
+  const limits = await core.siteLimits();
   let prepared: PreparedSite;
   try {
     prepared = await prepareSite(await readArchive(upload.data), {
       subdir: upload.subdir,
       stripExternalScripts: input.stripExternalScripts,
+      limits,
     });
   } catch (e) {
     if (!(e instanceof NeedsBuildError)) throw e;
@@ -135,7 +136,7 @@ export async function importWebsite(input: ImportInput): Promise<Imported> {
         size: f.content.length,
         bytes: async () => f.content,
       })),
-      DEFAULT_LIMITS,
+      limits,
       { anonymous: !input.accountId },
     );
     if (hasBlockers(findings)) {

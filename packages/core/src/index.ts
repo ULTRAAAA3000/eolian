@@ -1,6 +1,7 @@
 export { createCore, IMPORT_PREFIX, type Core } from './core';
-export { BETA_LIMITS, PRO_WISHES } from './plans';
-export type { AccountLimits, AccountUsage, ProInterest, ProInterestRow } from './plans';
+export { PRO_WISHES } from './plans';
+export type { AccountUsage, ProInterest, ProInterestRow } from './plans';
+export { BETA_LIMITS, LIMIT_FIELDS, type AccountLimits, type LimitField } from './limits';
 export { CoreError, type CoreErrorCode } from './errors';
 export { applyMigrations, MIGRATIONS } from './schema';
 export { r2BlobStore, MemoryBlobStore, type R2BucketLike } from './adapters';
