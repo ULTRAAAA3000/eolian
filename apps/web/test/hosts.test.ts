@@ -7,6 +7,7 @@ import {
   redirectForHost,
   withPublicDashLinks,
 } from '../src/lib/hosts';
+import { countedPath } from '../src/lib/visits/paths';
 
 const cfg = { main: 'https://eolian.app', dash: 'https://dash.eolian.app' };
 const go = (u: string, c = cfg) => redirectForHost(new URL(u), c);
@@ -130,5 +131,18 @@ describe('host split', () => {
     expect(cleanOrigin('https://user:pw@x.com')).toBeUndefined();
     expect(cleanOrigin('nonsense')).toBeUndefined();
     expect(cleanOrigin(undefined)).toBeUndefined();
+  });
+});
+
+describe('visit counter', () => {
+  it('is served on both origins, so each page calls its own', () => {
+    expect(go('https://eolian.app/api/visit')).toBeNull();
+    expect(go('https://dash.eolian.app/api/visit')).toBeNull();
+  });
+
+  it('counts public pages and the sign-up page only', () => {
+    expect(['/', '/pricing/', '/signup'].map(countedPath)).toEqual(['/', '/pricing', '/signup']);
+    for (const p of ['/dashboard/site_1', '/admin', '/signin', '/claim', '/nope'])
+      expect(countedPath(p), p).toBeNull();
   });
 });

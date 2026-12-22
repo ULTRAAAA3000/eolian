@@ -1,0 +1,37 @@
+---
+/** Steps of a funnel as bars. Each one is measured against the step before it. */
+interface Props {
+  label: string;
+  note?: string;
+  steps: { label: string; n: number; of?: number; hint?: string }[];
+}
+const { label, note, steps } = Astro.props;
+const max = Math.max(1, ...steps.map((s) => s.n));
+const share = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : null);
+---
+
+<figure class="card p-5">
+  <figcaption class="eyebrow">{label}</figcaption>
+  {note && <p class="mt-1 text-sm text-ink-soft">{note}</p>}
+  <ol class="mt-4 space-y-3">
+    {steps.map((s, i) => {
+      const before = s.of ?? (i > 0 ? steps[i - 1]!.n : undefined);
+      const pct = before === undefined ? null : share(s.n, before);
+      return (
+        <li>
+          <p class="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span>{s.label}</span>
+            <span class="font-mono">
+              {s.n}
+              {pct && <span class="text-ink-soft"> · {pct}</span>}
+            </span>
+          </p>
+          <div class="mt-1 h-2 bg-rule/50" aria-hidden="true">
+            <div class="h-full bg-brand" style={`width:${(s.n / max) * 100}%`} />
+          </div>
+          {s.hint && <p class="mt-1 font-mono text-xs text-ink-soft">{s.hint}</p>}
+        </li>
+      );
+    })}
+  </ol>
+</figure>

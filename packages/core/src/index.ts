@@ -196,3 +196,5 @@ export { withFacts } from './booking/config';
 export { etagMatches, type ServingState } from './serving';
 export { readCursor, writeCursor } from './cursors';
 export { copyBlobs, dumpDatabase, dumpIsLate, expireBackups, type BackupDeps } from './backup';
+export { HOME_SITE_ID, SIGNUP_SITE_ID } from './funnel';
+export type { FunnelReport, SiteSteps } from './funnel';
