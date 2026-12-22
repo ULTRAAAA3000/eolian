@@ -1,5 +1,6 @@
 import { CoreError } from './errors';
 import { sha256Hex } from './hash';
+import { BETA_LIMITS, siteLimitMessage } from './plans';
 import type { Runtime, SqlDatabase } from './ports';
 import type { Site } from './types';
 
@@ -58,6 +59,7 @@ export function createAccounts(
   db: SqlDatabase,
   rt: Runtime,
   siteById: (id: string) => Promise<Site>,
+  maxSites: number = BETA_LIMITS.sites,
 ) {
   async function upsertAccount(input: {
     googleSub: string;
@@ -180,9 +182,10 @@ export function createAccounts(
         .prepare(
           `UPDATE sites SET account_id = ?1, status = 'claimed', expires_at = NULL
            WHERE status = 'anonymous' AND id = (
-             SELECT site_id FROM claim_codes WHERE code_hash = ?2 AND used_at IS NULL AND expires_at > ?3)`,
+             SELECT site_id FROM claim_codes WHERE code_hash = ?2 AND used_at IS NULL AND expires_at > ?3)
+             AND (SELECT COUNT(*) FROM sites WHERE account_id = ?1) < ?4`,
         )
-        .bind(accountId, hash, now),
+        .bind(accountId, hash, now, maxSites),
       db
         .prepare(
           `UPDATE claim_codes SET used_at = ?2
@@ -192,6 +195,13 @@ export function createAccounts(
         .bind(hash, now, accountId),
     ]);
     if ((r?.meta?.changes ?? 0) !== 1) {
+      // A good code that did not claim means the account is full; say that instead.
+      const owned = await db
+        .prepare(`SELECT COUNT(*) AS n FROM sites WHERE account_id = ?`)
+        .bind(accountId)
+        .first<{ n: number }>();
+      if ((owned?.n ?? 0) >= maxSites && (await peekClaimCode(code)))
+        throw new CoreError('limit', siteLimitMessage(maxSites));
       throw new CoreError('conflict', 'This claim link is invalid, expired or already used.');
     }
     const row = await db

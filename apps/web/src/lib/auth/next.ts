@@ -1,3 +1,5 @@
+import { CoreError } from '@eolian/core';
+
 /**
  * Where to go after signing in. Only our own pages are allowed (no open redirect): the agent
  * consent page with its query, and pages of the dashboard.
@@ -31,6 +33,10 @@ export function alreadySignedIn(params: URLSearchParams): string {
   if (claim) return `/claim${query({ c: claim })}`;
   return safeNext(params.get('next')) ?? '/dashboard';
 }
+
+/** `?claim=` value on the dashboard after a claim that did not work. */
+export const claimError = (e: unknown): 'limit' | 'failed' =>
+  e instanceof CoreError && e.code === 'limit' ? 'limit' : 'failed';
 
 /** Claim code from a pasted claim link, or from the bare code. */
 export function claimCodeFrom(input: string): string | null {

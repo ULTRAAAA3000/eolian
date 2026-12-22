@@ -30,6 +30,7 @@ const waiting = await deps.core.sitesAwaitingApproval(account.id);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
+const siteLimit = Astro.url.searchParams.get('claim') === 'limit';
 const address = (slug: string) =>
   cms?.sitesDomain ? `https://${slug}.${cms.sitesDomain}/` : `${deps.origin}/s/${slug}/`;
 const activity = (
@@ -85,6 +86,16 @@ const fmt = (ms: number) =>
       <p role="alert" class="border border-warn px-4 py-3 text-warn">
         That claim link did not work: it was already used, the site was deleted, or the link is
         incomplete. Ask your agent for a new one.
+      </p>
+    )}
+
+    {siteLimit && (
+      <p role="alert" class="border border-warn px-4 py-3 text-warn">
+        The site was not added: the free beta allows a limited number of sites per account and yours
+        is full. Delete one, then open the claim link again.{' '}
+        <a href="/dashboard/account/pro" class="underline underline-offset-4">
+          Plan and usage
+        </a>
       </p>
     )}
 

@@ -270,6 +270,8 @@ export async function deleteAccountData(
       )
       .bind(accountId),
     deps.db.prepare(`DELETE FROM password_credentials WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM usage_monthly WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM pro_interest WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
   ]);
   return { sites: sites.length, domains };

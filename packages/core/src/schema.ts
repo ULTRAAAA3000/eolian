@@ -385,7 +385,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // Ids are what applyMigrations tracks. 15 is taken by the import work, 16 by analytics.
+    // Ids are what applyMigrations tracks. 15 belongs to a branch that was open at the same time.
     id: 14,
     name: 'publish_approval',
     statements: [
@@ -404,6 +404,25 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         created_at INTEGER NOT NULL,
         decided_at INTEGER,
         notified_at INTEGER
+      )`,
+    ],
+  },
+  {
+    id: 16,
+    name: 'beta_usage',
+    statements: [
+      `CREATE TABLE usage_monthly (
+        account_id TEXT NOT NULL,
+        month TEXT NOT NULL,
+        forms INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (account_id, month)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE pro_interest (
+        account_id TEXT PRIMARY KEY,
+        wishes TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
       )`,
     ],
   },

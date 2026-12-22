@@ -1,0 +1,43 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { fmtBytes, fmtTime } from '../../lib/admin/format';
+import { PRO_WISHES } from '@eolian/core';
+
+export const prerender = false;
+
+const { deps, ctx } = Astro.locals.admin!;
+const { total, rows } = await deps.core.plans.listProInterest();
+const label = (id: string) => PRO_WISHES.find((w) => w.id === id)?.label ?? id;
+const tally = PRO_WISHES.map((w) => ({
+  label: w.label,
+  n: rows.filter((r) => r.wishes.includes(w.id)).length,
+})).filter((t) => t.n > 0);
+---
+
+<Admin title="Pro interest" active="pro" csrf={ctx.csrf}>
+  <h1 class="display">Pro interest.</h1>
+  <p class="mt-3 max-w-[60ch] text-sm text-ink-soft">
+    {total} {total === 1 ? 'account' : 'accounts'} asked for Pro, earliest first.
+    {tally.length > 0 && ` ${tally.map((t) => `${t.label}: ${t.n}`).join(', ')}.`}
+  </p>
+
+  <ul class="mt-6 max-w-3xl space-y-3">
+    {rows.length === 0 && <li class="text-ink-soft">Nothing here.</li>}
+    {rows.map((r) => (
+      <li class="border border-rule p-4">
+        <p class="flex flex-wrap justify-between gap-2 text-sm">
+          <a class="break-all underline underline-offset-4" href={`/admin/users/${r.accountId}`}>
+            {r.email}
+          </a>
+          <span class="font-mono text-xs text-ink-soft">{fmtTime(r.createdAt)}</span>
+        </p>
+        <p class="mt-2 font-mono text-xs text-ink-soft">
+          {r.usage.sites} sites, {fmtBytes(r.usage.storageBytes)}, {r.usage.formMessages} form
+          messages and {r.usage.publishes} publishes in {r.usage.month}
+        </p>
+        {r.wishes.length > 0 && <p class="mt-2 text-sm">{r.wishes.map(label).join(', ')}</p>}
+        {r.note && <p class="mt-2 whitespace-pre-wrap break-words text-sm">{r.note}</p>}
+      </li>
+    ))}
+  </ul>
+</Admin>
