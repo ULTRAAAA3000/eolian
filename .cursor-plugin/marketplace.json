@@ -1,0 +1,5 @@
+{
+  "name": "eolian",
+  "owner": { "name": "Eolian" },
+  "plugins": [{ "name": "eolian", "source": "plugins/eolian" }]
+}

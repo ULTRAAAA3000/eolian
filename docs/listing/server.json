@@ -5,5 +5,9 @@
   "description": "Build, publish and roll back websites by asking. Includes a free domain checker.",
   "version": "1.0.0",
   "websiteUrl": "https://eolian.app",
+  "repository": { "url": "https://github.com/ultraaaa3000/eolian", "source": "github" },
+  "icons": [
+    { "src": "https://eolian.app/logo-mark.svg", "mimeType": "image/svg+xml", "sizes": ["any"] }
+  ],
   "remotes": [{ "type": "streamable-http", "url": "https://eolian.app/mcp" }]
 }

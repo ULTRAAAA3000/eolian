@@ -9,7 +9,7 @@
 | Documentation   | https://eolian.app/docs                                                 |
 | Privacy policy  | https://eolian.app/privacy                                              |
 | Terms           | https://eolian.app/terms                                                |
-| Support contact | hello@eolian.app (see README: it does not receive mail yet)             |
+| Support contact | hello@eolian.app (send a test message first, see README)                |
 | Company         | Eolian, Czech Republic (put the legal entity name once it exists)       |
 | Icon            | `openai-plugin/assets/logo.png` (1024 px square), dark: `logo-dark.png` |
 
