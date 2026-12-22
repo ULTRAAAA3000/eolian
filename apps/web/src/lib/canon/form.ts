@@ -28,6 +28,13 @@ export function factFromForm(form: FormData, doc: CanonDoc): Record<string, unkn
     currency: text(form, 'currency'),
     hours: Object.fromEntries(WEEKDAYS.map((d) => [d, text(form, `hours-${d}`)])),
     until: text(form, 'until'),
+    ...(current?.i18n
+      ? {
+          i18n: Object.fromEntries(
+            Object.keys(current.i18n).map((lang) => [lang, text(form, `i18n-${lang}`)]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -82,7 +89,7 @@ export async function canonAction(
   }
   if (action === 'remove-rule') {
     await core.removeRule(siteId, text(form, 'id'));
-    return 'removed';
+    return 'rule-removed';
   }
   if (action === 'zone') {
     await core.setCanonTimezone(siteId, text(form, 'timezone'));

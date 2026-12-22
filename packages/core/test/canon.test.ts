@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { applyMigrations, callTool, collectFacts, fillFacts, type CanonDoc } from '../src';
+import {
+  applyMigrations,
+  callTool,
+  collectFacts,
+  fillFacts,
+  scanLive,
+  visibleWords,
+  weakens,
+  type CanonDoc,
+} from '../src';
 import { PAGE, dec, enc, setup, toolCtx } from './helpers';
 
 async function owned() {
@@ -366,5 +375,276 @@ describe('moving a site here and leaving', () => {
         0,
       );
     expect(await applyMigrations(db)).toEqual([]);
+  });
+});
+
+describe('ways around the rules', () => {
+  const blockedBy = async (
+    env: Awaited<ReturnType<typeof owned>>,
+    code: string,
+    path?: string,
+  ): Promise<boolean> =>
+    (await env.core.checkDraft(env.site.id)).some(
+      (f) => f.code === code && f.level === 'block' && (!path || f.path === path),
+    );
+
+  it('reads a banned word wherever a visitor or a search result would', async () => {
+    const env = await owned();
+    await env.core.setRule(env.site.id, { kind: 'ban', phrases: ['free', "don't pay"] });
+    for (const body of [
+      '<p>fr&shy;ee</p>',
+      '<p>fr&#101e</p>',
+      '<p>fr\u2063ee</p>',
+      '<p>Don’t pay</p>',
+      '<iframe srcdoc="&lt;p&gt;Free&lt;/p&gt;"></iframe>',
+      '<div><template shadowrootmode="open"><p>Free</p></template></div>',
+      '<script type="application/ld+json">{"@type":"Offer","description":"Free"}</script>',
+      '<input value="Free">',
+    ]) {
+      await env.write('index.html', PAGE('Home', body));
+      expect(await blockedBy(env, 'C-018'), body).toBe(true);
+    }
+    for (const body of ['<p>freedom</p>', '<template><p>Free</p></template>', '<!-- free -->']) {
+      await env.write('index.html', PAGE('Home', body));
+      expect(await blockedBy(env, 'C-018'), body).toBe(false);
+    }
+    for (const [path, text] of [
+      ['badge.svg', '<svg xmlns="http://www.w3.org/2000/svg"><text>Free</text></svg>'],
+      ['feed.xml', '<rss><title><![CDATA[Free]]></title></rss>'],
+      ['collections/menu.json', JSON.stringify({ items: [{ id: 'a', text: 'Cut\nfree' }] })],
+    ]) {
+      await env.write(path!, text!);
+      expect(await blockedBy(env, 'C-018', path), path).toBe(true);
+      await env.core.writeDraft(env.site.id, [{ path: path!, delete: true }]);
+    }
+    // Ids and file names are not words on a page.
+    await env.write(
+      'collections/menu.json',
+      JSON.stringify({ items: [{ id: 'free-cut', title: 'Cut', image: 'images/free.jpg' }] }),
+    );
+    expect(await blockedBy(env, 'C-018')).toBe(false);
+  });
+
+  it('does not take a hidden, empty or renamed place for a required one', async () => {
+    const env = await owned();
+    await env.core.setFact(env.site.id, phone);
+    await env.core.setRule(env.site.id, { kind: 'require', fact: 'phone', pages: ['index.html'] });
+    for (const body of [
+      '<template><b data-fact="phone">+420 123 456 789</b></template>',
+      '<a data-fact="phone" href="/contact.html">Call us</a>',
+      '<br data-fact="phone">',
+      '<!-- <a href="tel:+420123456789">x</a> -->',
+    ]) {
+      await env.write('index.html', PAGE('Home', body));
+      expect(await blockedBy(env, 'C-019'), body).toBe(true);
+    }
+    for (const body of [
+      '<a data-fact="phone" href="tel:1">Call us</a>',
+      '<p>Tel. 123 456 789</p>',
+      '<p data-fact="phone">+420 123 456 789</p>',
+    ]) {
+      await env.write('index.html', PAGE('Home', body));
+      expect(await blockedBy(env, 'C-019'), body).toBe(false);
+    }
+    await env.core.writeDraft(env.site.id, [
+      { path: 'index.html', delete: true },
+      { path: 'home.html', content: enc(PAGE('Home', '<p data-fact="phone">1</p>')) },
+    ]);
+    expect(await blockedBy(env, 'C-019', 'index.html')).toBe(true);
+  });
+
+  it('wants a required phrase on the page, not in its description', async () => {
+    const env = await owned();
+    await env.core.setRule(env.site.id, { kind: 'require', text: 'Licence 123' });
+    await env.write('google123.html', 'google-site-verification: google123.html');
+    await env.write('index.html', PAGE('Home', '<img src="#" alt="Licence 123">'));
+    expect(await blockedBy(env, 'C-019', 'index.html')).toBe(true);
+    await env.write('index.html', PAGE('Home', '<p>Licence&nbsp;<b>123</b></p>'));
+    expect(await blockedBy(env, 'C-019')).toBe(false);
+  });
+
+  it('refuses rules that would check nothing or something else', async () => {
+    const { core, site } = await owned();
+    await expect(
+      core.proposeCanon(site.id, { rules: [{ kind: 'require', fact: 'phone' }] }),
+    ).rejects.toThrow(/no fact/);
+    await expect(
+      core.proposeCanon(site.id, { rules: [{ kind: 'require', text: 'x y', pages: ['menu'] }] }),
+    ).rejects.toThrow(/menu\.html/);
+    // The owner ticks the rule and not the fact it needs.
+    await core.proposeCanon(site.id, {
+      facts: [phone],
+      rules: [{ kind: 'require', fact: 'phone' }],
+    });
+    const { rev } = (await core.getCanon(site.id))!;
+    await expect(core.resolveCanonProposal(site.id, ['rule:r1'], rev)).rejects.toThrow(/together/);
+    await core.resolveCanonProposal(site.id, ['rule:r1', 'fact:phone'], rev);
+    await expect(core.removeFact(site.id, 'phone')).rejects.toThrow(/Remove the rule first/);
+  });
+
+  it('counts every removal and every reworded note as loosening', () => {
+    const note = { id: 'r1', kind: 'note' as const, words: 'Formal tone' };
+    expect(weakens(note, null)).toBe(true);
+    expect(weakens(note, { ...note, words: 'Any tone' })).toBe(true);
+    expect(weakens(undefined, note)).toBe(false);
+  });
+
+  it('holds banned words in the booking settings, in any shape', async () => {
+    const { core, site } = await owned();
+    await core.setRule(site.id, { kind: 'ban', phrases: ['cheap, fast'] });
+    const r = await callTool(toolCtx(core, site.id), 'booking_setup', {
+      services: [{ name: 'Cheap, fast cut' }],
+      staff: [{ name: 'Jan', hours: { mon: '09:00-10:00' } }],
+    });
+    expect(r.isError).toBe(true);
+    expect(await core.getSlot(site.id)).toBeNull();
+  });
+
+  it('reads accented entities', () => {
+    expect(visibleWords('<p>Zav&rcaron;eno &Eacute;</p>').trim()).toBe('Zavřeno É');
+  });
+});
+
+describe('facts that go live without a publish', () => {
+  it('never say what a rule forbids, whoever writes them', async () => {
+    const { core, site, write } = await owned();
+    const terms = { id: 'terms', type: 'text', label: 'Terms', value: 'Pay on the spot' };
+    await core.setFact(site.id, terms);
+    await core.setRule(site.id, { kind: 'ban', phrases: ['free'] });
+    await expect(core.setFact(site.id, { ...terms, value: 'Free!' })).rejects.toThrow(/forbids/);
+    await expect(
+      core.setFact(site.id, { ...terms, i18n: { de: 'Free Eintritt' } }),
+    ).rejects.toThrow(/forbids/);
+    await expect(
+      core.proposeCanon(site.id, { facts: [{ ...terms, value: 'Free!' }] }),
+    ).rejects.toThrow(/forbids/);
+    await expect(core.setRule(site.id, { kind: 'ban', phrases: ['spot'] })).rejects.toThrow(
+      /forbids/,
+    );
+    // Refused in the editor before the draft changes.
+    await write('index.html', PAGE('Home', '<p data-fact="terms">Pay on the spot</p>'));
+    const region = (await core.editablePage(site.id, 'index.html')).regions.find(
+      (r) => r.tag === 'p',
+    )!;
+    await expect(
+      core.factChangesOf(site.id, 'index.html', [{ id: region.id, html: 'Free' }]),
+    ).rejects.toThrow(/forbids/);
+  });
+
+  it('are read by the abuse scan', async () => {
+    const env = await owned();
+    const { core, site, write, publish, db, blobs } = env;
+    await core.setFact(site.id, { id: 'ask', type: 'text', label: 'Ask', value: 'Write to us' });
+    await write(
+      'index.html',
+      PAGE('Home', '<p data-fact="ask">Write to us</p><textarea></textarea>'),
+    );
+    await publish();
+    expect((await scanLive({ db, blobs })).flagged).toBe(0);
+    await core.setFact(site.id, {
+      id: 'ask',
+      type: 'text',
+      label: 'Ask',
+      value: 'Enter your recovery phrase',
+    });
+    expect((await scanLive({ db, blobs })).flagged).toBe(1);
+    await write('other.html', PAGE('Other'));
+    await expect(publish()).rejects.toMatchObject({ code: 'blocked' });
+  });
+
+  it('do not bring back an older price or an ended offer when removed', async () => {
+    const { core, site, write, publish, get } = await owned();
+    await core.setFact(site.id, price);
+    await core.setFact(site.id, {
+      id: 'offer',
+      type: 'text',
+      label: 'Offer',
+      value: '-20%',
+      until: '2026-12-31',
+    });
+    await write(
+      'index.html',
+      PAGE(
+        'Home',
+        '<b data-fact="price.haircut">450 Kč</b><div data-fact-show="offer">Spring sale</div>',
+      ),
+    );
+    await publish();
+    await core.setFact(site.id, { ...price, value: '500' });
+    expect((await get()).text).not.toContain('Spring sale');
+    await core.removeFact(site.id, 'price.haircut');
+    await core.removeFact(site.id, 'offer');
+    expect((await get()).text).toContain('500 Kč');
+    expect((await get()).text).not.toContain('Spring sale');
+    // What is written there from now on counts.
+    await write('index.html', PAGE('Home', '<b data-fact="price.haircut">520 Kč</b>'));
+    await publish();
+    expect((await get()).text).toContain('520 Kč');
+    // Named again, it is an ordinary fact.
+    await core.setFact(site.id, { ...price, value: '530' });
+    expect((await get()).text).toContain('530 Kč');
+    expect((await core.getCanon(site.id))!.doc.removed!.map((r) => r.fact.id)).toEqual(['offer']);
+  });
+
+  it('keep the words around a phone or an email', () => {
+    const facts = [
+      { ...phone, type: 'phone' as const },
+      { id: 'email', type: 'email' as const, label: 'E', value: 'new@b.cz' },
+    ];
+    const fill = (html: string) => fillFacts(html, doc(facts), { now: 0 });
+    expect(fill('<p data-fact="phone">Tel.: +420 111 222 333 (9-17)</p>')).toBe(
+      '<p data-fact="phone">Tel.: +420 123 456 789 (9-17)</p>',
+    );
+    expect(fill('<p data-fact="email">Email: old@b.cz, any time</p>')).toBe(
+      '<p data-fact="email">Email: new@b.cz, any time</p>',
+    );
+  });
+
+  it('tell two numbers apart that share an ending', async () => {
+    const { core, site, write } = await owned();
+    await core.setFact(site.id, { ...phone, value: '+1 212 555 1234' });
+    await write('index.html', PAGE('Home', '<p data-fact="phone">+1 312 555 1234</p>'));
+    expect((await core.checkDraft(site.id)).some((f) => f.code === 'C-020')).toBe(true);
+  });
+
+  it('are never guessed from an edit on the page', async () => {
+    const { core, site, write } = await owned();
+    await core.setFact(site.id, price);
+    await core.setFact(site.id, phone);
+    await write(
+      'index.html',
+      PAGE(
+        'Home',
+        '<p data-fact="price.haircut">450 Kč</p><a data-fact="phone" href="tel:1">Call us</a>',
+      ),
+    );
+    const { regions } = await core.editablePage(site.id, 'index.html');
+    const edit = (tag: string, html: string) =>
+      core.factChangesOf(site.id, 'index.html', [
+        { id: regions.find((r) => r.tag === tag)!.id, html },
+      ]);
+    await expect(edit('p', '2 x 450 Kč')).rejects.toThrow(/one number in CZK/);
+    await expect(edit('p', '20 €')).rejects.toThrow(/one number in CZK/);
+    await expect(edit('p', '450 €')).rejects.toThrow(/one number in CZK/);
+    expect(await edit('p', 'od 450 Kč')).toEqual([]);
+    expect((await edit('p', '460 Kč')).map((f) => f.value)).toEqual(['460']);
+    expect(await edit('a', 'Ring us')).toEqual([]);
+  });
+
+  it('let the owner publish a page an agent wrote with another value', async () => {
+    const { core, site, write, publish, get } = await owned();
+    await core.setFact(site.id, price);
+    await write('index.html', PAGE('Home', '<b data-fact="price.haircut">999 Kč</b>'));
+    await expect(publish()).rejects.toMatchObject({ code: 'blocked' });
+    await core.publish(site.id, { message: 'v', author: 'user' });
+    expect((await get()).text).toContain('450 Kč');
+  });
+
+  it('pages are served before the migration has run', async () => {
+    const { db, write, publish, get } = await owned();
+    await write('index.html', PAGE('Home', '<b data-fact="phone">1</b>'));
+    await publish();
+    await db.prepare('DROP TABLE canon_sites').run();
+    expect((await get()).status).toBe(200);
   });
 });

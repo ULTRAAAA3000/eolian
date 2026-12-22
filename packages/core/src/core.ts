@@ -624,7 +624,11 @@ export function createCore(
   }
 
   /** Run the publish checks against the draft (or live when there is no draft). */
-  async function checkDraft(siteId: string): Promise<Finding[]> {
+  async function checkDraft(
+    siteId: string,
+    /** `owner`: judged as the owner's own publish. */
+    opts: { owner?: boolean } = {},
+  ): Promise<Finding[]> {
     const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
     return runChecks(
@@ -632,8 +636,13 @@ export function createCore(
       await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
-      await canon.canonView(siteId),
+      await canonFor(siteId, opts.owner),
     );
+  }
+
+  async function canonFor(siteId: string, owner = false) {
+    const view = await canon.canonView(siteId);
+    return view && { ...view, owner };
   }
 
   const complianceContext = async (siteId: string) => ({
@@ -673,7 +682,7 @@ export function createCore(
   }
 
   /** Everything that must hold before the draft can go live. */
-  async function preflight(siteId: string) {
+  async function preflight(siteId: string, owner = false) {
     const site = await getSite(siteId);
     if (site.status === 'suspended') throw new CoreError('blocked', 'This site is suspended.');
     const d = await draftRow(siteId);
@@ -691,7 +700,7 @@ export function createCore(
       await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
-      await canon.canonView(siteId),
+      await canonFor(siteId, owner),
     );
     if (hasBlockers(findings)) {
       throw new CoreError(
@@ -737,7 +746,8 @@ export function createCore(
     input: { message: string; author?: Author; approvedRev?: number },
   ): Promise<{ commit: Commit; warnings: Finding[] }> {
     const message = validMessage(input.message);
-    const { site, d, findings } = await preflight(siteId);
+    const byOwner = input.author === 'user' || input.approvedRev !== undefined;
+    const { site, d, findings } = await preflight(siteId, byOwner);
     if (input.approvedRev !== undefined) {
       if (d.rev !== input.approvedRev)
         throw new CoreError(
@@ -1071,13 +1081,14 @@ export function createCore(
     const generated = !hit && opts.baseUrl && GENERATED_FILES.find((f) => f === first);
     // Facts change what a page says without a publish, so they are part of its cache tag too.
     const known =
-      generated || (hit && contentTypeOf(hit.path).startsWith('text/html')) || found.has('404.html')
+      generated || (hit ? contentTypeOf(hit.path).startsWith('text/html') : found.has('404.html'))
         ? await canon.getCanon(siteId)
         : null;
     const now = rt.now();
-    const facts = known && known.doc.facts.length ? { doc: known.doc, now } : null;
+    const facts =
+      known && (known.doc.facts.length || known.doc.removed) ? { doc: known.doc, now } : null;
     const stamp = facts
-      ? `-c${known!.rev}.${facts.doc.facts.filter((f) => !isCurrent(f, facts.doc.timezone, now)).length}`
+      ? `-c${known!.rev}.${[...facts.doc.facts, ...(facts.doc.removed ?? []).map((r) => r.fact)].filter((f) => !isCurrent(f, facts.doc.timezone, now)).length}`
       : '';
     const site = () => getSite(siteId);
     if (hit || generated) {
@@ -1403,7 +1414,10 @@ export function createCore(
       const known = await canon.getCanon(siteId);
       if (!known?.doc.facts.length) return [];
       const html = new TextDecoder().decode(await readFile(siteId, path, 'draft'));
-      return factChanges(html, edits, known.doc, rt.now());
+      const facts = factChanges(html, edits, known.doc, rt.now());
+      // Refused before the draft is touched, not after.
+      if (facts.length) await canon.checkFacts(siteId, facts);
+      return facts;
     },
     ...createDomains(db, rt),
     transplant: createTransplants(db, rt, blobs),

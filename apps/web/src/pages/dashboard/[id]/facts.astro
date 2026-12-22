@@ -65,6 +65,8 @@ const waitingFacts = Object.entries(proposed?.facts ?? {}).map(([id, next]) => (
   id,
   next,
   was: doc.facts.find((f) => f.id === id),
+  /** Its date already passed: confirming takes it off the site. */
+  over: next !== null && !isCurrent(next, proposed?.timezone ?? doc.timezone, now),
 }));
 const waitingRules = Object.entries(proposed?.rules ?? {}).map(([id, next]) => {
   const was = doc.rules.find((r) => r.id === id);
@@ -88,7 +90,8 @@ const NOTICES: Record<string, string> = {
   confirmed: 'Confirmed. Your site shows it now.',
   discarded: 'Discarded. Nothing changed.',
   saved: 'Saved. Your site shows it now.',
-  removed: 'Removed.',
+  removed: 'Removed. Pages keep what they said last until they are changed.',
+  'rule-removed': 'Rule removed.',
   rule: 'Rule added. It is checked at every publish.',
 };
 const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''];
@@ -138,16 +141,26 @@ const when = (ms: number) =>
         </p>
         <input type="hidden" name="seen" value={canon!.rev} />
         <ul class="border-t border-rule">
-          {waitingFacts.map(({ id, next, was }) => (
+          {waitingFacts.map(({ id, next, was, over }) => (
             <li class="border-b border-rule">
               <label class="flex gap-3 py-3">
-                <input type="checkbox" name="accept" value={`fact:${id}`} checked={!!next} />
+                <input
+                  type="checkbox"
+                  name="accept"
+                  value={`fact:${id}`}
+                  checked={!!next && !over}
+                />
                 <span class="min-w-0 break-words">
                   <strong class="font-semibold">{(next ?? was)!.label}</strong>{' '}
                   {next ? (
                     <span>{shownValue(next)}</span>
                   ) : (
                     <span class="text-bad">remove this fact</span>
+                  )}
+                  {over && (
+                    <span class="block text-sm text-bad">
+                      The date has passed: confirming takes this off your site.
+                    </span>
                   )}
                   {was && next && (
                     <span class="block text-sm text-ink-soft">Now: {shownValue(was)}</span>
@@ -166,6 +179,11 @@ const when = (ms: number) =>
                   <span class="block text-sm text-ink-soft">
                     {next ? describeRule(next, doc.facts) : 'It will no longer be checked.'}
                   </span>
+                  {looser && next && was && (
+                    <span class="block text-sm text-ink-soft">
+                      Now: {was.words}. {describeRule(was, doc.facts)}
+                    </span>
+                  )}
                   {looser && (
                     <span class="block text-sm text-bad">
                       This loosens your rules. Tick it only if you want that.

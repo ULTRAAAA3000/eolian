@@ -1,4 +1,4 @@
-import { isCurrent, isFactId, type CanonDoc, type Fact } from '../canon/doc';
+import { factText, isCurrent, isFactId, type CanonDoc, type Fact } from '../canon/doc';
 import { CoreError } from '../errors';
 import { transliterate } from '../translit';
 import { isTimeZone, WEEKDAYS, type Weekday } from './time';
@@ -403,19 +403,21 @@ export function clashingStaff(c: SlotConfig): string[] {
 }
 
 /**
- * The settings as they apply today: a linked price or opening hours come from the fact. A fact
- * that is gone, over, or in another currency leaves what was saved.
+ * The settings as they apply today: a linked price or opening hours come from the fact, a
+ * removed one from its last value. A fact that is over, or in another currency, leaves what was
+ * saved.
  */
 export function withFacts(c: SlotConfig, doc: CanonDoc, now: number): SlotConfig {
+  const known = [...doc.facts, ...(doc.removed ?? []).map((r) => r.fact)];
   const fact = (id: string | undefined, type: Fact['type']) =>
     id
-      ? doc.facts.find((f) => f.id === id && f.type === type && isCurrent(f, doc.timezone, now))
+      ? known.find((f) => f.id === id && f.type === type && isCurrent(f, doc.timezone, now))
       : undefined;
   return {
     ...c,
     services: c.services.map((s) => {
       const f = fact(s.priceFact, 'price');
-      return f ? { ...s, price: `${f.value} ${f.currency}` } : s;
+      return f ? { ...s, price: factText(f) } : s;
     }),
     items: c.items.map((i) => {
       const f = fact(i.priceFact, 'price');

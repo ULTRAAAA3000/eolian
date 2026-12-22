@@ -3,7 +3,18 @@ import { CoreError } from '../errors';
 import { parseHtml } from '../html';
 import { applyRegionEdits, type RegionEdit } from '../pages';
 import { parseAmount, parseFact, type CanonDoc, type Fact } from './doc';
-import { bindings, elementText, fillFacts, NUMBER, pageLang, textIn } from './render';
+import {
+  bindings,
+  elementText,
+  fillFacts,
+  fitsCurrency,
+  NUMBER,
+  pageLang,
+  textIn,
+  valueIn,
+} from './render';
+
+const numbers = (s: string) => s.match(new RegExp(NUMBER, 'g'))?.length ?? 0;
 
 const words = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -28,12 +39,23 @@ export function factChanges(html: string, edits: RegionEdit[], doc: CanonDoc, no
     }
     let next: Fact;
     if (fact.type === 'price') {
-      const n = NUMBER.exec(now_.text)?.[0];
+      const n = valueIn(fact, now_.text);
       const amount = n ? parseAmount(n) : null;
       if (amount === null) throw new CoreError('invalid', `${fact.label} needs a number.`);
       // Only the wording around the number changed.
-      if (amount === Number(fact.value)) return;
+      if (amount === Number(fact.value) && fitsCurrency(now_.text, fact.currency!)) return;
+      // The new price is live at once, so nothing about it may be a guess.
+      if (numbers(now_.text) !== numbers(was.text) || !fitsCurrency(now_.text, fact.currency!))
+        throw new CoreError(
+          'invalid',
+          `${fact.label} is one number in ${fact.currency}. To change more than the number, use the Facts card.`,
+        );
       next = parseFact({ ...fact, value: String(amount) });
+    } else if (fact.type === 'phone' || fact.type === 'email') {
+      const value = valueIn(fact, now_.text);
+      // "Call us" became "Ring us": the words of a link, not the number.
+      if (!value || value === valueIn(fact, was.text)) return;
+      next = parseFact({ ...fact, value });
     } else if (fact.i18n && textIn(fact, lang) !== fact.value) {
       const key = fact.i18n[lang] !== undefined ? lang : lang.slice(0, 2);
       next = parseFact({ ...fact, i18n: { ...fact.i18n, [key]: now_.text } });

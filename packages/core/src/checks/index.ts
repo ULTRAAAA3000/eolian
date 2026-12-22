@@ -5,12 +5,14 @@ import {
   validateCollection,
   type CollectionDoc,
 } from '../collections';
-import { canonFindings, type CanonView } from '../canon/checks';
+import { canonFindings, jsonWords, visibleWords, type CanonView } from '../canon/checks';
+import { withFilledPages } from '../canon/render';
 import { dynamicSite } from '../dynamic';
 import { complianceFindings } from '../legal/checks';
 import { isTemplatePath } from '../pages-config';
 import { parseTemplate, TemplateError } from '../template';
 import { publicItems } from '../collections';
+import { decodeEntities } from '../html';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
 import { translationFindings } from './i18n';
@@ -414,7 +416,10 @@ export async function runChecks(
   if (canon) out.push(...(await canonOf(files, built.pages, canon)));
 
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
-  const { blockers } = await analyzeAbuse(files, abuse);
+  const { blockers } = await analyzeAbuse(
+    canon ? withFilledPages(files, canon.doc, canon.now) : files,
+    abuse,
+  );
   for (const b of blockers) {
     const claimFirst = b.code === 'password_field' || b.code === 'card_field';
     out.push({
@@ -445,15 +450,11 @@ async function canonOf(
     const ext = extensionOf(f.path);
     if (isCollectionPath(f.path)) {
       const doc = parseCollection(decoder.decode(await f.bytes()));
-      const words = JSON.stringify(publicItems(doc?.items ?? []), (_, v) =>
-        typeof v === 'string' ? ` ${v} ` : (v as unknown),
-      );
-      texts.push({ path: f.path, text: words });
+      texts.push({ path: f.path, text: jsonWords(publicItems(doc?.items ?? [])) });
     } else if (f.path === 'site.json') {
       try {
         const json = JSON.parse(decoder.decode(await f.bytes())) as Record<string, unknown>;
-        const words = [json.name, json.description, json.business].map((v) => JSON.stringify(v));
-        texts.push({ path: f.path, text: words.join(' ') });
+        texts.push({ path: f.path, text: jsonWords([json.name, json.description, json.business]) });
       } catch {
         // C-009 reports it.
       }
@@ -461,16 +462,15 @@ async function canonOf(
       pages.push({ path: f.path, html: decoder.decode(await f.bytes()) });
     } else if (ext === 'txt' || ext === 'md') {
       texts.push({ path: f.path, text: decoder.decode(await f.bytes()) });
+    } else if (ext === 'svg') {
+      texts.push({ path: f.path, text: visibleWords(decoder.decode(await f.bytes())) });
+    } else if (ext === 'xml') {
+      const feed = decoder.decode(await f.bytes()).replace(/<!\[CDATA\[|\]\]>/g, ' ');
+      texts.push({ path: f.path, text: decodeEntities(feed.replace(/<[^>]*>/g, ' ')) });
     }
   }
-  // The same words on a hundred posts from one template are one problem.
-  const templates = new Set<string>();
   for (const page of built.values()) {
-    if (!isHtml(page.path) || pages.length >= 500) continue;
-    const html = await page.render();
-    if (templates.has(`${page.template}\n${html}`)) continue;
-    templates.add(`${page.template}\n${html}`);
-    pages.push({ path: page.path, html });
+    if (isHtml(page.path)) pages.push({ path: page.path, html: await page.render() });
   }
   return canonFindings({ pages, texts }, view);
 }

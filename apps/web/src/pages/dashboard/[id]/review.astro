@@ -73,7 +73,7 @@ const notice = q.get('published')
 const draft = await core.draftStatus(site.id);
 const request = await core.publishRequest(site.id);
 const pending = request?.status === 'pending';
-const findings = draft.exists ? await core.checkDraft(site.id) : [];
+const findings = draft.exists ? await core.checkDraft(site.id, { owner: true }) : [];
 const blockers = findings.filter((f) => f.level === 'block');
 
 // Pages that can be looked at: the changed ones first, the home page always.

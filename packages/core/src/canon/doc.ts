@@ -58,6 +58,15 @@ export interface CanonDoc {
   lang?: string;
   facts: Fact[];
   rules: Rule[];
+  /** Facts the owner removed: places still bound to them must not fall back to an older value. */
+  removed?: RemovedFact[];
+}
+
+export interface RemovedFact {
+  /** As it was when it was removed. */
+  fact: Fact;
+  /** Values it had before that, newest first. */
+  old: Fact[];
 }
 
 /** What an agent asked for and nobody confirmed yet. null removes. */
@@ -76,6 +85,8 @@ export const CANON_LIMITS = {
   phrase: 100,
   text: 500,
   label: 80,
+  removed: 200,
+  removedValues: 10,
 } as const;
 
 export const emptyCanon = (): CanonDoc => ({ timezone: 'UTC', facts: [], rules: [] });
@@ -108,6 +119,13 @@ export function parseAmount(input: string): number | null {
 }
 
 export const digitsOf = (s: string) => s.replace(/\D/g, '');
+
+/** The same number written nationally or with its country code, "(0)" included. */
+export function samePhone(a: string, b: string): boolean {
+  const read = (s: string) => digitsOf(s.replace(/\(0\)/g, '')).replace(/^0+/, '');
+  const [short, long] = [read(a), read(b)].sort((x, y) => x.length - y.length) as [string, string];
+  return short === long || (short.length >= 7 && long.endsWith(short));
+}
 
 const isDay = (s: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && addDays(s, 0) === s;
@@ -199,10 +217,12 @@ export function parseRule(input: unknown, fallbackId: string): Rule {
     if (!fact === !text)
       throw new CoreError('invalid', `${id}: a required rule needs either "fact" or "text".`);
     if (fact && !isFactId(fact)) throw new CoreError('invalid', `${id}: unknown fact id.`);
-    const pages = (Array.isArray(r.pages) ? r.pages : [])
-      .map((p) => String(p).trim().replace(/^\/+/, ''))
-      .filter((p) => /^[^\s]{1,200}\.html?$/i.test(p))
-      .slice(0, 50);
+    const pages = (Array.isArray(r.pages) ? r.pages : []).map((p) =>
+      String(p).trim().replace(/^\/+/, ''),
+    );
+    const odd = pages.find((p) => !/^[^\s]{1,200}\.html?$/i.test(p));
+    if (odd !== undefined || pages.length > 50)
+      throw new CoreError('invalid', `${id}: "pages" takes up to 50 page files such as menu.html.`);
     const words = clean(
       r.words || `${fact ?? `"${text}"`} on ${pages.length ? pages.join(', ') : 'every page'}`,
       id,
@@ -228,8 +248,12 @@ export function describeRule(rule: Rule, facts: Fact[] = []): string {
   return 'Not checked automatically. Agents read it and are asked to follow it.';
 }
 
+/** "24.9" is kept as a number and written as 24.90. */
+const priceText = (fact: Fact) =>
+  Number.isInteger(Number(fact.value)) ? fact.value : Number(fact.value).toFixed(2);
+
 export function factText(fact: Fact): string {
-  if (fact.type === 'price') return `${fact.value} ${fact.currency}`;
+  if (fact.type === 'price') return `${priceText(fact)} ${fact.currency}`;
   return fact.type === 'hours' ? formatHours(fact, 'en') : fact.value;
 }
 
@@ -260,10 +284,11 @@ export function untranslated(fact: Fact, doc: CanonDoc, lang: string): boolean {
 export const currentFacts = (doc: CanonDoc, now: number) =>
   doc.facts.filter((f) => isCurrent(f, doc.timezone, now));
 
-/** True when accepting this would let through something that is refused today. */
+/** True when accepting this takes away something the owner asked for. */
 export function weakens(before: Rule | undefined, after: Rule | null): boolean {
   if (!before) return false;
-  if (!after || after.kind !== before.kind) return before.kind !== 'note';
+  if (!after || after.kind !== before.kind) return true;
+  if (before.kind === 'note') return before.words !== after.words;
   if (before.kind === 'ban' && after.kind === 'ban')
     return before.phrases.some((p) => !after.phrases.includes(p));
   if (before.kind === 'require' && after.kind === 'require') {

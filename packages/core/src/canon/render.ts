@@ -16,7 +16,15 @@ import {
   type Splice,
   type Text,
 } from '../html';
-import { digitsOf, isCurrent, parseAmount, untranslated, type CanonDoc, type Fact } from './doc';
+import {
+  digitsOf,
+  isCurrent,
+  parseAmount,
+  samePhone,
+  untranslated,
+  type CanonDoc,
+  type Fact,
+} from './doc';
 import { formatHours, safeLocale } from './hours';
 
 export { formatHours };
@@ -33,6 +41,9 @@ export function textNodes(el: Element): Text[] {
   return out;
 }
 
+const PHONE_TEXT = /\+?(?:\(\d{1,4}\)\s?)?\d(?:\s?\(\d{1,4}\)\s?\d|[\s\-./]{0,3}\d){3,16}/;
+const EMAIL_TEXT = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,24}/i;
+
 export const NUMBER = /\d+(?:[ \u00a0\u202f.,']\d{3}(?!\d))*(?:[.,]\d{1,2}(?!\d))?/;
 
 /** Currency signs a page may carry, to notice when the sign no longer fits the fact. */
@@ -47,7 +58,7 @@ const SIGNS: [RegExp, string[]][] = [
   [/\bCHF\b/, ['CHF']],
 ];
 
-const fitsCurrency = (text: string, currency: string) =>
+export const fitsCurrency = (text: string, currency: string) =>
   SIGNS.every(([sign, codes]) => !sign.test(text) || codes.includes(currency));
 
 export function formatPrice(amount: number, currency: string, lang: string): string {
@@ -88,6 +99,41 @@ export const elementText = (src: string, el: Element): string =>
       .map((t) => src.slice(t.start, t.end))
       .join(''),
   );
+
+/**
+ * The part of a text that is the value itself: the number in "from 450 Kč" or "Tel. +420 ...".
+ * Null when the text only labels it ("Call us") and for hours, which are written in too many ways.
+ */
+export function valueIn(fact: Fact, text: string): string | null {
+  const words = text.replace(/\s+/g, ' ').trim();
+  if (fact.type === 'price') return NUMBER.exec(words)?.[0] ?? null;
+  if (fact.type === 'phone') return PHONE_TEXT.exec(words)?.[0] ?? null;
+  if (fact.type === 'email') return EMAIL_TEXT.exec(words)?.[0] ?? null;
+  return fact.type === 'hours' ? null : words || null;
+}
+
+/** Letters as they are read: no invisible characters, one kind of quote and dash. */
+export const normalize = (s: string) =>
+  s
+    .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/[‘’‚‛ʼ′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[‐-―−]/g, '-')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** True when a value found by `valueIn` is one of the values of the fact. */
+export function agrees(fact: Fact, found: string): boolean {
+  if (fact.type === 'price') return parseAmount(found) === Number(fact.value);
+  if (fact.type === 'phone') return samePhone(found, fact.value);
+  if (fact.type === 'email') return found.toLowerCase() === fact.value.toLowerCase();
+  return [fact.value, ...Object.values(fact.i18n ?? {})].some(
+    (v) => normalize(v) === normalize(found),
+  );
+}
 
 /** The replacements that make one bound element show its fact. */
 function fill(src: string, el: Element, fact: Fact, lang: string, keep = false): Splice[] {
@@ -132,22 +178,24 @@ function fill(src: string, el: Element, fact: Fact, lang: string, keep = false):
   }
 
   const day = attrOf(el, 'data-fact-day');
-  const value =
-    fact.type === 'hours'
-      ? formatHours(fact, lang, day)
-      : fact.type === 'phone' || fact.type === 'email'
-        ? fact.value
-        : textIn(fact, lang);
-  // "+420 123 456 789" written the author's way, or "Call us" on a phone link, stays.
-  if (fact.type === 'phone') {
-    if (!/\d{3}/.test(full.replace(/[\s()\-./]/g, ''))) return out;
-    if (digitsOf(full) === digitsOf(value)) return out;
+  const value = fact.type === 'hours' ? formatHours(fact, lang, day) : textIn(fact, lang);
+  if (fact.type === 'phone' || fact.type === 'email') {
+    const found = valueIn(fact, full);
+    // "Call us" on a phone link, and the same number written the author's way, stay.
+    if (!found || agrees(fact, found)) return out;
+    const node = worded.find((t) => valueIn(fact, read(t)) === found);
+    if (!node) return [...out, ...all(value)];
+    const text = read(node).replace(/\s+/g, ' ').trim();
+    return [
+      ...out,
+      ...inNode(
+        node,
+        text.replace(found, () => value),
+      ),
+    ];
   }
-  if (fact.type === 'email' && !full.includes('@')) return out;
   if (full.replace(/\s+/g, ' ').trim() === value) return out;
-  const marker = fact.type === 'phone' ? /\d/ : fact.type === 'email' ? /@/ : null;
-  const node = worded.length === 1 ? worded[0] : marker && worded.find((t) => marker.test(read(t)));
-  return [...out, ...(node ? inNode(node, value) : all(value))];
+  return [...out, ...(worded.length === 1 ? inNode(worded[0]!, value) : all(value))];
 }
 
 export interface Binding {
@@ -184,6 +232,9 @@ export interface FillOptions {
   keepShape?: boolean;
 }
 
+/** A place that can hold a value: not <br>, and with an end tag of its own. */
+export const canHold = (el: Element) => el.closed && el.openEnd !== el.end;
+
 /** True when a page has anything Canon would touch. */
 export const hasBindings = (html: string) => html.includes('data-fact');
 
@@ -193,21 +244,51 @@ export function fillFacts(html: string, doc: CanonDoc, opts: FillOptions): strin
   const root = parseHtml(html);
   const lang = pageLang(root, doc.lang ?? '');
   const facts = new Map(doc.facts.map((f) => [f.id, f]));
+  const removed = new Map((doc.removed ?? []).map((r) => [r.fact.id, r]));
+  /** A removed fact goes on only where the page still says one of its earlier values. */
+  const lastValue = (id: string, el: Element) => {
+    const r = removed.get(id);
+    if (!r || r.fact.type === 'hours') return r?.fact;
+    const found = valueIn(r.fact, elementText(html, el));
+    return found && r.old.some((f) => agrees(f, found)) ? r.fact : undefined;
+  };
   const changes: Splice[] = [];
   walk(root, (el) => {
     const id = attrOf(el, 'data-fact');
     const shown = attrOf(el, 'data-fact-show');
-    const gate = facts.get(shown ?? id ?? '');
+    const gate = facts.get(shown ?? id ?? '') ?? removed.get(shown ?? id ?? '')?.fact;
     if (gate && !isCurrent(gate, doc.timezone, opts.now) && !opts.keepExpired) {
       changes.push({ start: el.start, end: el.end, text: '' });
       return false;
     }
     if (id === undefined) return true;
-    const fact = facts.get(id);
-    if (!fact || !el.closed || el.openEnd === el.end) return true;
+    const fact = facts.get(id) ?? lastValue(id, el);
+    if (!fact || !canHold(el)) return true;
     if (!isCurrent(fact, doc.timezone, opts.now) || untranslated(fact, doc, lang)) return true;
     changes.push(...fill(html, el, fact, lang, opts.keepShape));
     return false;
   });
   return splice(html, changes);
+}
+
+/** Site files with their pages as visitors get them, for checks that read what is shown. */
+export function withFilledPages<F extends { path: string; bytes(): Promise<Uint8Array> }>(
+  files: F[],
+  doc: CanonDoc,
+  now: number,
+): F[] {
+  return files.map((f) =>
+    /\.html?$/i.test(f.path)
+      ? {
+          ...f,
+          bytes: async () => {
+            const raw = await f.bytes();
+            const html = new TextDecoder().decode(raw);
+            return hasBindings(html)
+              ? new TextEncoder().encode(fillFacts(html, doc, { now }))
+              : raw;
+          },
+        }
+      : f,
+  );
 }

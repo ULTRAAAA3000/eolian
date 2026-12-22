@@ -1,6 +1,6 @@
 import { needsApproval } from './approvals';
 import { describeRule, FACT_TYPES, factText, type Rule } from './canon/doc';
-import { normalize, phraseRe } from './canon/checks';
+import { bannedPhrase, jsonWords } from './canon/checks';
 import { proposalSize, type CanonSite } from './canon/store';
 import { bookingSnippet, describeSlotConfig, withKnownIds, WEEKDAY_PROPS } from './booking/config';
 import { formatWhen, formatMoney, localDate, zonedToUtc } from './booking/time';
@@ -195,15 +195,10 @@ function describeCanon(canon: CanonSite, card: string | undefined): string {
 }
 
 /** The owner's banned phrases also hold for the booking page. */
-async function bannedIn(ctx: ToolContext, site: Site, words: string): Promise<string | null> {
+async function bannedIn(ctx: ToolContext, site: Site, config: unknown): Promise<string | null> {
   const rules = (await ctx.core.getCanon(site.id))?.doc.rules ?? [];
-  const text = normalize(words.replace(/["{}[\],:]/g, ' '));
-  for (const rule of rules) {
-    if (rule.kind !== 'ban') continue;
-    const hit = rule.phrases.find((p) => phraseRe(p).test(text));
-    if (hit) return `The owner's rule forbids "${hit}": ${rule.words}. Nothing was saved.`;
-  }
-  return null;
+  const hit = bannedPhrase(rules, jsonWords(config));
+  return hit && `The owner's rule forbids "${hit.phrase}": ${hit.rule.words}. Nothing was saved.`;
 }
 
 async function withSite(
@@ -386,11 +381,7 @@ const TOOLS: ToolDef[] = [
         const current = await ctx.core.getSlot(site.id);
         const rest = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'site'));
         const input = withKnownIds(rest, current?.proposed ?? current?.config ?? null);
-        const banned = await bannedIn(
-          ctx,
-          site,
-          JSON.stringify(rest, (_, v) => v as unknown),
-        );
+        const banned = await bannedIn(ctx, site, rest);
         if (banned) return fail(banned);
         if (current?.enabled && needsApproval(site)) {
           const config = await ctx.core.proposeSlotConfig(site.id, input);

@@ -5,17 +5,32 @@
  */
 import type { Finding } from '../checks';
 import { attrOf, decodeEntities, isElement, parseHtml, type Element } from '../html';
+import { CoreError } from '../errors';
 import {
   currentFacts,
-  digitsOf,
+  factText,
   isCurrent,
   parseAmount,
+  samePhone,
+  untranslated,
   type CanonDoc,
   type Fact,
   type Proposal,
-  untranslated,
+  type Rule,
 } from './doc';
-import { bindings, elementText, fillFacts, NUMBER, pageLang, textIn, formatHours } from './render';
+import {
+  agrees,
+  bindings,
+  canHold,
+  elementText,
+  fillFacts,
+  formatHours,
+  normalize,
+  NUMBER,
+  pageLang,
+  textIn,
+  valueIn,
+} from './render';
 
 export interface CanonView {
   doc: CanonDoc;
@@ -24,6 +39,11 @@ export interface CanonView {
   proposed: Proposal | null;
   rev: number;
   now: number;
+  /**
+   * The owner is publishing. Visitors get the fact whatever the page says, so a bound place that
+   * says something else is told, not refused: the owner may have no agent at hand to rewrite it.
+   */
+  owner?: boolean;
 }
 
 export interface CanonInput {
@@ -33,15 +53,38 @@ export interface CanonInput {
 }
 
 const INLINE = new Set(
-  'a abbr b bdi bdo cite code data del dfn em font i ins kbd mark q s samp small span strong sub sup time u var wbr'.split(
+  'a abbr b bdi bdo cite code data del dfn em font i ins kbd mark q s samp small span strong sub sup time tspan u var wbr'.split(
     ' ',
   ),
 );
 const HIDDEN = new Set(['script', 'style', 'template']);
-const SPOKEN_ATTRS = ['alt', 'title', 'aria-label', 'placeholder'];
+const SPOKEN_ATTRS = ['alt', 'title', 'aria-label', 'aria-description', 'placeholder', 'label'];
 
-/** Everything a visitor or a search result shows. Inline tags do not split words. */
-export function visibleWords(html: string): string {
+/** A template with a shadow root is drawn right away; any other waits for a script. */
+const isHidden = (el: Element) => HIDDEN.has(el.name) && attrOf(el, 'shadowrootmode') === undefined;
+
+const FILE_REF = /^(?:[a-z]+:)?[\w./%-]+\.[a-z0-9]{2,5}$/i;
+
+/** The words in a JSON value, without ids and file names: nobody reads those. */
+export function jsonWords(value: unknown): string {
+  const out: string[] = [];
+  const visit = (v: unknown, key = '') => {
+    if (typeof v === 'string') {
+      if (key !== 'id' && key !== 'slug' && !FILE_REF.test(v)) out.push(visibleWords(v));
+    } else if (typeof v === 'number') out.push(String(v));
+    else if (Array.isArray(v)) for (const x of v) visit(x, key);
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) visit(x, k);
+  };
+  visit(value);
+  // Two values next to each other are not one phrase.
+  return out.join(' | ');
+}
+
+/**
+ * Everything a visitor or a search result shows. Inline tags do not split words.
+ * `bodyOnly` leaves out what is not seen on the page itself: the head, attributes, noscript.
+ */
+export function visibleWords(html: string, bodyOnly = false): string {
   let out = '';
   const visit = (el: Element) => {
     for (const c of el.children) {
@@ -49,18 +92,31 @@ export function visibleWords(html: string): string {
         out += decodeEntities(html.slice(c.start, c.end));
         continue;
       }
-      for (const name of SPOKEN_ATTRS) {
-        const v = attrOf(c, name);
-        if (v) out += ` ${decodeEntities(v)} `;
+      const attribute = (name: string) => decodeEntities(attrOf(c, name) ?? '');
+      if (bodyOnly) {
+        if (c.name === 'head' || c.name === 'title' || c.name === 'noscript') continue;
+      } else {
+        for (const name of SPOKEN_ATTRS) {
+          const v = attribute(name);
+          if (v) out += ` ${v} `;
+        }
+        if (c.name === 'meta') {
+          const kind = (attrOf(c, 'name') ?? attrOf(c, 'property') ?? '').toLowerCase();
+          if (/description|title|site_name|image:alt/.test(kind))
+            out += ` ${attribute('content')} `;
+        }
+        if (c.name === 'script' && /ld\+json/i.test(attribute('type'))) {
+          try {
+            out += ` ${jsonWords(JSON.parse(html.slice(c.openEnd, c.closeStart)))} `;
+          } catch {
+            // Search engines cannot read it either.
+          }
+        }
+        if (c.name === 'iframe') out += ` ${visibleWords(attribute('srcdoc'))} `;
       }
-      if (c.name === 'meta') {
-        const kind = (attrOf(c, 'name') ?? attrOf(c, 'property') ?? '').toLowerCase();
-        if (/description|title/.test(kind))
-          out += ` ${decodeEntities(attrOf(c, 'content') ?? '')} `;
-      }
-      if (c.name === 'input' && /^(submit|button)$/i.test(attrOf(c, 'type') ?? ''))
-        out += ` ${decodeEntities(attrOf(c, 'value') ?? '')} `;
-      if (HIDDEN.has(c.name)) continue;
+      if (c.name === 'input' && !/^(hidden|checkbox|radio)$/i.test(attribute('type')))
+        out += ` ${attribute('value')} `;
+      if (isHidden(c)) continue;
       const block = !INLINE.has(c.name);
       if (block) out += ' ';
       visit(c);
@@ -71,15 +127,6 @@ export function visibleWords(html: string): string {
   return out;
 }
 
-export const normalize = (s: string) =>
-  s
-    .normalize('NFKC')
-    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '')
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Whole words only; "guarant*" also matches "guaranteed". */
@@ -89,38 +136,87 @@ export function phraseRe(phrase: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${body}${open ? '' : '(?![\\p{L}\\p{N}])'}`, 'u');
 }
 
-const samePhone = (a: string, b: string) => {
-  const x = digitsOf(a);
-  const y = digitsOf(b);
-  return x.slice(-9) === y.slice(-9);
-};
-
-/** What a bound place says, in a form two values can be compared in. */
-function says(fact: Fact, text: string): string | null {
-  const words = text.replace(/\s+/g, ' ').trim();
-  if (!words) return null;
-  if (fact.type === 'price') {
-    const n = NUMBER.exec(words)?.[0];
-    return n ? String(parseAmount(n)) : null;
+/** The first phrase the owner's rules forbid in `words`. */
+export function bannedPhrase(rules: Rule[], words: string): { rule: Rule; phrase: string } | null {
+  const text = normalize(words);
+  for (const rule of rules) {
+    if (rule.kind !== 'ban') continue;
+    const phrase = rule.phrases.find((p) => phraseRe(p).test(text));
+    if (phrase) return { rule, phrase };
   }
-  if (fact.type === 'phone') {
-    const d = digitsOf(words);
-    return d.length >= 5 ? d.slice(-9) : null;
-  }
-  if (fact.type === 'email') return words.includes('@') ? words.toLowerCase() : null;
-  // Opening hours are written in too many ways to compare; the current ones are shown anyway.
-  if (fact.type === 'hours') return null;
-  return normalize(words);
+  return null;
 }
 
-function allowedValues(fact: Fact, lang: string): string[] {
-  const list = [fact.value, ...Object.values(fact.i18n ?? {}), textIn(fact, lang)];
-  return list.map((v) => says(fact, v)).filter((v): v is string => v !== null);
+/**
+ * Facts go live without a publish, so they obey the rules on their own: a fact never says a
+ * banned phrase, and a required fact cannot be taken away from under its rule. Only what is
+ * being changed is looked at.
+ */
+export function assertConsistent(doc: CanonDoc, changed: Proposal): void {
+  const facts = new Map(doc.facts.map((f) => [f.id, f]));
+  for (const f of doc.facts) {
+    const rules = Object.hasOwn(changed.facts, f.id)
+      ? doc.rules
+      : doc.rules.filter((r) => Object.hasOwn(changed.rules, r.id));
+    const words = [f.label, factText(f), ...Object.values(f.i18n ?? {})].join(' | ');
+    const hit = bannedPhrase(rules, words);
+    if (hit)
+      throw new CoreError(
+        'invalid',
+        `The fact "${f.label}" says "${hit.phrase}", which the rule "${hit.rule.words}" forbids. Change one of them first.`,
+      );
+  }
+  for (const r of doc.rules) {
+    if (r.kind !== 'require' || !r.fact || facts.has(r.fact)) continue;
+    if (Object.hasOwn(changed.rules, r.id))
+      throw new CoreError(
+        'invalid',
+        `The rule "${r.words}" needs the fact "${r.fact}", which is not confirmed. Confirm both together.`,
+      );
+    if (Object.hasOwn(changed.facts, r.fact))
+      throw new CoreError(
+        'invalid',
+        `The rule "${r.words}" requires this fact. Remove the rule first.`,
+      );
+  }
 }
 
 const MONEY =
   /(?:(?:€|\$|£)\s?\d[\d\s.,']*\d|(?:€|\$|£)\s?\d|\d[\d\s.,']*(?:€|\$|£|Kč|CZK|EUR|USD|GBP|PLN|zł|₽|руб|CHF))/g;
+const LOCAL_PHONE = /\+?\d[\d\s()\-./]{4,}\d/g;
 const PHONE = /\+\d[\d\s()\-.]{6,}\d/g;
+
+/** True when a visitor of the page can see the fact. `html` has its facts filled in. */
+function showsFact(html: string, fact: Fact, lang: string): boolean {
+  let found = false;
+  const visit = (el: Element) => {
+    for (const c of el.children) {
+      if (found || !isElement(c) || isHidden(c) || c.name === 'noscript') continue;
+      const href = c.name === 'a' ? decodeEntities(attrOf(c, 'href') ?? '') : '';
+      if (fact.type === 'phone' && /^tel:/i.test(href)) found = samePhone(href, fact.value);
+      if (fact.type === 'email' && /^mailto:/i.test(href))
+        found = href.slice(7).split('?')[0]!.trim().toLowerCase() === fact.value.toLowerCase();
+      if (attrOf(c, 'data-fact') === fact.id) {
+        const text = elementText(html, c);
+        const value = valueIn(fact, text);
+        // Hours, and a text in a language the fact has no words for, are only seen to be there.
+        if (fact.type === 'price') found ||= value !== null && agrees(fact, value);
+        else if (fact.type === 'phone' || fact.type === 'email')
+          found ||= value !== null && agrees(fact, value);
+        else found ||= text.trim() !== '';
+      }
+      visit(c);
+    }
+  };
+  visit(parseHtml(html));
+  // An unmarked number could be the price of anything.
+  if (found || fact.type === 'price') return found;
+  const words = visibleWords(html, true);
+  if (fact.type === 'phone')
+    return (words.match(LOCAL_PHONE) ?? []).some((n) => samePhone(n, fact.value));
+  const value = fact.type === 'hours' ? formatHours(fact, lang) : textIn(fact, lang);
+  return normalize(words).includes(normalize(value));
+}
 
 /** Words outside bound places: what a price or number there says, nobody keeps up to date. */
 function unbound(html: string): string {
@@ -136,6 +232,7 @@ export function canonFindings(input: CanonInput, view: CanonView): Finding[] {
   const { doc, now } = view;
   const out: Finding[] = [];
   const facts = new Map(doc.facts.map((f) => [f.id, f]));
+  const removed = new Map((doc.removed ?? []).map((r) => [r.fact.id, r.fact]));
   const live = currentFacts(doc, now);
   const filled = input.pages.map((p) => {
     const html = fillFacts(p.html, doc, { now });
@@ -169,22 +266,26 @@ export function canonFindings(input: CanonInput, view: CanonView): Finding[] {
     const fact = rule.fact ? facts.get(rule.fact) : undefined;
     // A fact that is gone or over cannot be required.
     if (rule.fact && (!fact || !isCurrent(fact, doc.timezone, now))) continue;
+    for (const page of rule.pages.filter((p) => !filled.some((f) => f.path === p)).slice(0, 5)) {
+      out.push({
+        code: 'C-019',
+        level: 'block',
+        path: page,
+        message: `The page is gone, and the owner requires something on it: ${rule.words}`,
+        fix: 'Keep the page under this name. Only the owner can change the rule.',
+      });
+    }
     const targets = filled.filter((p) =>
-      rule.pages.length ? rule.pages.includes(p.path) : p.path !== '404.html',
+      rule.pages.length
+        ? rule.pages.includes(p.path)
+        : // A file without a single tag proves a domain to a search engine; it is not a page.
+          p.path !== '404.html' && parseHtml(p.filled).children.some(isElement),
     );
-    const missing = targets.filter((p) => {
-      if (rule.text) return !phraseRe(rule.text).test(p.words);
-      if (bindings(parseHtml(p.html)).some((b) => b.id === rule.fact)) return false;
-      if (fact!.type === 'phone') {
-        const links = [...p.filled.matchAll(/href\s*=\s*["']tel:([^"']+)/gi)].map((m) => m[1]!);
-        const shown = p.words.match(PHONE) ?? [];
-        return ![...links, ...shown].some((n) => samePhone(n, fact!.value));
-      }
-      if (fact!.type === 'price') return true;
-      const lang = pageLang(parseHtml(p.html), doc.lang ?? '');
-      const value = fact!.type === 'hours' ? formatHours(fact!, lang) : textIn(fact!, lang);
-      return !p.words.includes(normalize(value));
-    });
+    const missing = targets.filter((p) =>
+      rule.text
+        ? !phraseRe(rule.text).test(normalize(visibleWords(p.filled, true)))
+        : !showsFact(p.filled, fact!, pageLang(parseHtml(p.html), doc.lang ?? '')),
+    );
     for (const p of missing.slice(0, 5)) {
       out.push({
         code: 'C-019',
@@ -211,31 +312,48 @@ export function canonFindings(input: CanonInput, view: CanonView): Finding[] {
     for (const { el, id } of bindings(root)) {
       const fact = facts.get(id);
       if (!fact) {
-        const waiting = view.proposed?.facts[id];
+        const waiting = Object.hasOwn(view.proposed?.facts ?? {}, id);
+        const gone = removed.get(id);
         note({
           code: 'C-021',
           level: 'warn',
           path: p.path,
           message: waiting
             ? `The fact "${id}" is waiting for the owner to confirm it.`
-            : `There is no fact "${id}".`,
-          fix: waiting ? undefined : 'Propose it with canon_propose, or remove data-fact.',
+            : gone && !isCurrent(gone, doc.timezone, now)
+              ? `The fact "${id}" ended and was removed, so visitors do not see this place.`
+              : `There is no fact "${id}".`,
+          fix: waiting
+            ? undefined
+            : gone
+              ? 'Remove data-fact and write what is true now.'
+              : 'Propose it with canon_propose, or remove data-fact.',
+        });
+        continue;
+      }
+      if (!canHold(el)) {
+        note({
+          code: 'C-021',
+          level: 'warn',
+          path: p.path,
+          message: `${fact.label} cannot be kept current in this <${el.name}>.`,
+          fix: 'Put data-fact on an element with an end tag, such as <span>...</span>.',
         });
         continue;
       }
       if (untranslated(fact, doc, lang)) continue;
-      const written = says(fact, elementText(p.html, el));
-      if (written === null || allowedValues(fact, lang).includes(written)) continue;
-      const shown = fact.type === 'price' ? `${fact.value} ${fact.currency}` : textIn(fact, lang);
+      const written = valueIn(fact, elementText(p.html, el));
+      if (written === null || agrees(fact, written)) continue;
+      const shown = fact.type === 'price' ? factText(fact) : textIn(fact, lang);
       const text = elementText(p.html, el).replace(/\s+/g, ' ').trim().slice(0, 80);
-      const old = (view.past.get(id) ?? []).some((v) => says(v, v.value) === written);
+      const old = (view.past.get(id) ?? []).some((v) => v.type === fact.type && agrees(v, written));
       note({
         code: old ? 'C-021' : 'C-020',
-        level: old ? 'warn' : 'block',
+        level: old || view.owner ? 'warn' : 'block',
         path: p.path,
         message: old
           ? `"${text}" is an earlier value of ${fact.label}; visitors see ${shown}.`
-          : `The page says "${text}", but the fact ${fact.label} is ${shown}.`,
+          : `The page says "${text}", but the fact ${fact.label} is ${shown}, and visitors see that.`,
         fix: old
           ? `Write ${shown} here.`
           : `Write ${shown}, or propose the new value with canon_propose for the owner to confirm.`,
@@ -251,7 +369,7 @@ export function canonFindings(input: CanonInput, view: CanonView): Finding[] {
     const rest = unbound(p.html);
     const words = visibleWords(rest);
     const warn = (message: string) =>
-      out.push({
+      note({
         code: 'C-022',
         level: 'warn',
         path: p.path,

@@ -59,6 +59,12 @@ const DAYS = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 
     />
   </label>
 )}
+{Object.entries(fact?.i18n ?? {}).map(([lang, value]) => (
+  <label class="block">
+    <span class="eyebrow">In {lang.toUpperCase()} (empty: pages keep their own wording)</span>
+    <input name={`i18n-${lang}`} maxlength="500" value={value} class="mt-1.5" />
+  </label>
+))}
 <label class="block">
   <span class="eyebrow">Ends after (optional)</span>
   <input name="until" type="date" value={fact?.until ?? ''} class="mt-1.5" />

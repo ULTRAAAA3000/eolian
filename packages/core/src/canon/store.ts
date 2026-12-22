@@ -11,9 +11,10 @@ import {
   type CanonDoc,
   type Fact,
   type Proposal,
+  type RemovedFact,
   type Rule,
 } from './doc';
-import type { CanonView } from './checks';
+import { assertConsistent, type CanonView } from './checks';
 
 export interface CanonSite {
   doc: CanonDoc;
@@ -61,10 +62,17 @@ export function createCanon(
   mainLang: (siteId: string) => Promise<string> = async () => '',
 ) {
   async function getCanon(siteId: string): Promise<CanonSite | null> {
-    const r = await db
-      .prepare(`SELECT doc, proposed, rev, updated_at FROM canon_sites WHERE site_id = ?`)
-      .bind(siteId)
-      .first<Row>();
+    let r: Row | null;
+    try {
+      r = await db
+        .prepare(`SELECT doc, proposed, rev, updated_at FROM canon_sites WHERE site_id = ?`)
+        .bind(siteId)
+        .first<Row>();
+    } catch (e) {
+      // A Worker deployed a moment before its migration ran must go on serving pages.
+      if (/no such table/i.test(String(e))) return null;
+      throw e;
+    }
     return r
       ? {
           doc: JSON.parse(r.doc) as CanonDoc,
@@ -170,6 +178,17 @@ export function createCanon(
             rev + 1,
           ),
       ),
+      // Pages changed without a new version: the abuse scan looks at them again.
+      ...(changes.some((c) => c.kind === 'fact')
+        ? [
+            db
+              .prepare(
+                `UPDATE commits SET abuse_scanned_at = NULL
+                 WHERE id = (SELECT live_commit_id FROM sites WHERE id = ?1)`,
+              )
+              .bind(siteId),
+          ]
+        : []),
       db
         .prepare(
           `DELETE FROM canon_history WHERE site_id = ?1 AND id NOT IN
@@ -184,8 +203,30 @@ export function createCanon(
   const load = async (siteId: string): Promise<CanonSite> =>
     (await getCanon(siteId)) ?? { doc: emptyCanon(), proposed: null, rev: 0, updatedAt: 0 };
 
+  /** What stays of the removed facts, for the pages that still carry them. */
+  async function removedAfter(siteId: string, doc: CanonDoc, next: CanonDoc) {
+    const has = new Set(next.facts.map((f) => f.id));
+    const gone = doc.facts.filter((f) => !has.has(f.id));
+    const kept = (doc.removed ?? []).filter((r) => !has.has(r.fact.id));
+    if (!gone.length) return kept;
+    const log = await canonHistory(siteId, HISTORY_KEPT);
+    const fresh = gone.map((fact): RemovedFact => ({
+      fact,
+      old: log
+        .flatMap((h) => (h.kind === 'fact' && h.itemId === fact.id ? [h.before as Fact] : []))
+        .filter((f) => f?.type === fact.type)
+        .slice(0, CANON_LIMITS.removedValues),
+    }));
+    return [...fresh, ...kept].slice(0, CANON_LIMITS.removed);
+  }
+
   /** Puts changes into a document; returns what really changed. */
-  function apply(doc: CanonDoc, changes: Proposal, actor: CanonChange['actor']) {
+  async function apply(
+    siteId: string,
+    doc: CanonDoc,
+    changes: Proposal,
+    actor: CanonChange['actor'],
+  ) {
     const history: Omit<CanonChange, 'at'>[] = [];
     const merge = <T extends Fact | Rule>(
       list: T[],
@@ -210,6 +251,10 @@ export function createCanon(
       facts: merge(doc.facts, changes.facts, 'fact'),
       rules: merge(doc.rules, changes.rules, 'rule'),
     };
+    assertConsistent(next, changes);
+    const removed = await removedAfter(siteId, doc, next);
+    if (removed.length) next.removed = removed;
+    else delete next.removed;
     return { doc: next, history };
   }
 
@@ -246,12 +291,24 @@ export function createCanon(
     };
     for (const raw of input.facts ?? []) {
       const fact = parseFact(raw);
+      const only = { facts: { [fact.id]: fact }, rules: {} };
+      assertConsistent({ ...site.doc, facts: [fact] }, only);
       set(proposed.facts, site.doc.facts, fact.id, fact);
     }
     for (const id of input.removeFacts ?? []) set(proposed.facts, site.doc.facts, String(id), null);
     for (const raw of input.rules ?? []) {
       const id = nextRuleId([...site.doc.rules.map((r) => r.id), ...Object.keys(proposed.rules)]);
       const rule = parseRule(raw, id);
+      if (
+        rule.kind === 'require' &&
+        rule.fact &&
+        !proposed.facts[rule.fact] &&
+        !site.doc.facts.some((f) => f.id === rule.fact)
+      )
+        throw new CoreError(
+          'invalid',
+          `${rule.id}: there is no fact "${rule.fact}". Propose it too.`,
+        );
       set(proposed.rules, site.doc.rules, rule.id, rule);
     }
     for (const id of input.removeRules ?? []) set(proposed.rules, site.doc.rules, String(id), null);
@@ -290,7 +347,7 @@ export function createCanon(
       rules: picked('rule', site.proposed.rules),
       timezone: yes.has('timezone') ? site.proposed.timezone : undefined,
     };
-    const { doc, history } = apply(site.doc, wanted, 'agent');
+    const { doc, history } = await apply(siteId, site.doc, wanted, 'agent');
     await write(siteId, site.rev, doc, null, history);
     return history.length;
   }
@@ -300,24 +357,36 @@ export function createCanon(
     const site = await load(siteId);
     if (changes.timezone !== undefined && !isTimeZone(changes.timezone))
       throw new CoreError('invalid', 'Pick a time zone such as Europe/Prague.');
-    const { doc, history } = apply(site.doc, changes, 'owner');
+    const { doc, history } = await apply(siteId, site.doc, changes, 'owner');
     // What the owner just decided is no longer waiting.
     const proposed = site.proposed && {
       facts: Object.fromEntries(
-        Object.entries(site.proposed.facts).filter(([id]) => !(id in changes.facts)),
+        Object.entries(site.proposed.facts).filter(([id]) => !Object.hasOwn(changes.facts, id)),
       ),
       rules: Object.fromEntries(
-        Object.entries(site.proposed.rules).filter(([id]) => !(id in changes.rules)),
+        Object.entries(site.proposed.rules).filter(([id]) => !Object.hasOwn(changes.rules, id)),
       ),
       timezone: site.proposed.timezone,
     };
     await write(siteId, site.rev, doc, proposed, history);
   }
 
+  const byId = (facts: Fact[]): Proposal => ({
+    facts: Object.fromEntries(facts.map((f) => [f.id, f])),
+    rules: {},
+  });
   const setFact = async (siteId: string, input: unknown) => {
     const fact = parseFact(input);
-    await ownerChange(siteId, { facts: { [fact.id]: fact }, rules: {} });
+    await ownerChange(siteId, byId([fact]));
     return fact;
+  };
+  /** Several at once: all of them or none. */
+  const setFacts = async (siteId: string, inputs: unknown[]) => {
+    if (inputs.length) await ownerChange(siteId, byId(inputs.map(parseFact)));
+  };
+  /** Throws what `setFacts` would refuse, and changes nothing. */
+  const checkFacts = async (siteId: string, facts: Fact[]) => {
+    await apply(siteId, (await load(siteId)).doc, byId(facts), 'owner');
   };
   const removeFact = (siteId: string, id: string) =>
     ownerChange(siteId, { facts: { [id]: null }, rules: {} });
@@ -376,6 +445,8 @@ export function createCanon(
     proposeCanon,
     resolveCanonProposal,
     setFact,
+    setFacts,
+    checkFacts,
     removeFact,
     setRule,
     removeRule,
