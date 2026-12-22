@@ -1,7 +1,9 @@
 function fit(box: HTMLElement) {
   const frame = box.querySelector('iframe');
   if (!frame || !box.clientWidth) return;
-  const width = Number(box.dataset.width) || 1280;
+  const chosen = Number(box.dataset.width) || 1280;
+  // "Desktop" on a screen wider than 1280 fills it instead of leaving bars at the sides.
+  const width = chosen === 1280 ? Math.max(chosen, box.clientWidth) : chosen;
   const scale = Math.min(1, box.clientWidth / width);
   frame.style.width = `${width}px`;
   frame.style.height = `${box.clientHeight / scale}px`;

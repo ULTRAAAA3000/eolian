@@ -19,8 +19,10 @@ interface Props {
   ext?: { id: string; name: string };
   /** No title band: the page fills the screen with its own toolbar. */
   bare?: boolean;
+  /** A workspace around one site: no header either, its own back button leads out. */
+  focus?: boolean;
 }
-const { title, eyebrow, heading, signedIn, tab, intro, ext, bare } = Astro.props;
+const { title, eyebrow, heading, signedIn, tab, intro, ext, bare, focus } = Astro.props;
 const installed = signedIn ? await installedTabs(Astro.request) : [];
 const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
@@ -31,43 +33,45 @@ const tabs = [
 
 <Base title={`${title} — Eolian`} description="Eolian account" noindex>
   <div class="app">
-    <header class="sticky top-0 z-30 border-b border-rule bg-card">
-      <div class="mx-auto flex min-h-16 max-w-[77.5rem] flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-8 px-5 py-2.5 md:px-8">
-        <a href={signedIn ? '/dashboard' : '/signin'} aria-label="Eolian home">
-          <Logo />
-        </a>
-        {signedIn && (
-          <nav
-            aria-label="Dashboard"
-            class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto"
-          >
-            {tabs.map((t) => (
-              <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
-                {t.label}
-              </a>
-            ))}
-          </nav>
-        )}
-        <div class="ml-auto flex items-center gap-2">
-          <ThemeToggle />
+    {!focus && (
+      <header class="sticky top-0 z-30 border-b border-rule bg-card">
+        <div class="mx-auto flex min-h-16 max-w-[77.5rem] flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-8 px-5 py-2.5 md:px-8">
+          <a href={signedIn ? '/dashboard' : '/signin'} aria-label="Eolian home">
+            <Logo />
+          </a>
           {signedIn && (
-            <Fragment>
-              <a href="/dashboard/account" class="btn btn-sm gap-2" aria-label="Account">
-                <span class="av !h-6 !w-6 !text-xs" aria-hidden="true">
-                  {eyebrow.charAt(0).toUpperCase()}
-                </span>
-                <span class="hidden sm:inline">Account</span>
-              </a>
-              <form method="post" action="/api/auth/signout">
-                <button type="submit" class="btn btn-sm">
-                  Sign out
-                </button>
-              </form>
-            </Fragment>
+            <nav
+              aria-label="Dashboard"
+              class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto"
+            >
+              {tabs.map((t) => (
+                <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
+                  {t.label}
+                </a>
+              ))}
+            </nav>
           )}
+          <div class="ml-auto flex items-center gap-2">
+            <ThemeToggle />
+            {signedIn && (
+              <Fragment>
+                <a href="/dashboard/account" class="btn btn-sm gap-2" aria-label="Account">
+                  <span class="av !h-6 !w-6 !text-xs" aria-hidden="true">
+                    {eyebrow.charAt(0).toUpperCase()}
+                  </span>
+                  <span class="hidden sm:inline">Account</span>
+                </a>
+                <form method="post" action="/api/auth/signout">
+                  <button type="submit" class="btn btn-sm">
+                    Sign out
+                  </button>
+                </form>
+              </Fragment>
+            )}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+    )}
     <main>
       {!bare && (
         <div class="dash-hero">

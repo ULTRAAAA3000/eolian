@@ -331,6 +331,16 @@ for (const b of root.querySelectorAll<HTMLElement>('[data-mode]')) {
   b.addEventListener('click', () => setMode(b.dataset.mode === 'design'));
 }
 
+// The site screen links straight into a mode (?mode=design). It applies once, not on reloads.
+const address = new URL(location.href);
+const asked = address.searchParams.get('mode');
+if (asked) {
+  if (asked === 'design') sessionStorage.setItem('eol-design', '1');
+  else sessionStorage.removeItem('eol-design');
+  address.searchParams.delete('mode');
+  window.history.replaceState(null, '', address);
+}
+
 addEventListener('message', (e) => {
   if (e.source !== frame.contentWindow || !e.data?.touch) return;
   const m = e.data as {
@@ -343,8 +353,7 @@ addEventListener('message', (e) => {
   if (m.type === 'ready') {
     palette = m.palette ?? [];
     paintSwatches();
-    const asked = new URLSearchParams(location.search).has('design');
-    if (designing || asked || sessionStorage.getItem('eol-design')) setMode(true);
+    if (designing || sessionStorage.getItem('eol-design')) setMode(true);
     sessionStorage.removeItem('eol-design');
   } else if (m.type === 'rect' && picked && m.rect) {
     picked.rect = m.rect;
