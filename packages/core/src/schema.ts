@@ -562,6 +562,34 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE TABLE build_worker (id INTEGER PRIMARY KEY, seen_at INTEGER NOT NULL)`,
     ],
   },
+  {
+    // 23 is left to a branch that was open at the same time.
+    id: 24,
+    name: 'transplant',
+    statements: [
+      // Who has proven control of which host (transplant/verify.ts).
+      `CREATE TABLE transplant_proofs (
+        account_id TEXT NOT NULL,
+        host TEXT NOT NULL,
+        token TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, host)
+      ) WITHOUT ROWID`,
+      // Rows outlive their site: they are what the monthly limits count.
+      `CREATE TABLE transplant_jobs (
+        id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        site_id TEXT NOT NULL,
+        start_url TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('rendering','assets','building','done','failed','cancelled')),
+        data TEXT NOT NULL,
+        lease_until INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX transplant_jobs_account ON transplant_jobs (account_id, created_at)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

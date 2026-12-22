@@ -1,0 +1,46 @@
+# Transplant: move a live site by its address
+
+An extension (`apps/web/src/lib/extensions/defs/transplant.ts`), installed like the others, free in
+the beta. Code: `packages/core/src/transplant` (rules, parsing, job steps),
+`apps/web/src/lib/transplant` (network guard, browser), pages under
+`apps/web/src/pages/dashboard/extensions/transplant`.
+
+## Flow
+
+1. **Look** (free, no proof): plain requests to the start page and sitemap. Lists pages and what
+   will not move.
+2. **Prove ownership**: TXT record `_eolian-challenge.<host>`, a `<meta name="eolian-verify">` tag
+   in `<head>`, or `/.well-known/eolian-verify.txt`. Checked again before every copy.
+3. **Copy** into the draft of a new site, in small steps driven by the progress page: one page per
+   request in Cloudflare Browser Run, then six files per request, then the build. Nothing is
+   published.
+4. **Compare**, publish, add the domain.
+
+## Security
+
+- The old site is hostile input. Pages are parsed (parse5) and written out again: no scripts, event
+  handlers, `javascript:` links, plug-ins, meta refresh, `<base>`, or frames except YouTube, Vimeo
+  and maps. Stylesheets load only copied files. Files go through `safeFile` like any upload.
+- Sign-in and payment forms are removed. Other forms post to Eolian forms.
+- Requests: public addresses on ports 80/443 only, checked on every redirect; Eolian's own hosts
+  are refused; size and time caps.
+- A page that forwards to another site is not copied.
+- Jobs are readable only by their account and are deleted with it.
+
+## Limits
+
+20 pages, 300 files, 40 MB, 5 MB per file, 1 MB per stylesheet, 10 moves a month per account and
+300 for the service, 10 looks an hour per account. Abandoned jobs are closed after 24 hours
+(`apps/serve` cron).
+
+## Not covered
+
+Scripts (sliders, some menus), shops, accounts, search, addresses with `?`, content that appears
+only after a click, shadow DOM, canvas. Blog-to-collections and shared header/footer are a later
+stage.
+
+## Needs
+
+The `BROWSER` binding of the web Worker (already declared). Workers Free allows one browser request
+per 10 seconds; the copy then waits and continues. `SITES_DOMAIN` must be set on the web Worker so
+that previews live on their own host: copied pages use addresses from the site root.

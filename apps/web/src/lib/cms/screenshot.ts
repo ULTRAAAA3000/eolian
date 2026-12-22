@@ -2,7 +2,10 @@ import type { Device } from '@eolian/core';
 
 /** The part of Cloudflare Browser Run used here (the `BROWSER` binding, Quick Actions). */
 export interface BrowserBinding {
-  quickAction(action: 'screenshot', options: Record<string, unknown>): Promise<Response>;
+  quickAction(
+    action: 'screenshot' | 'content',
+    options: Record<string, unknown>,
+  ): Promise<Response>;
 }
 
 export type Shot = { data: string; mimeType: string } | { error: string };
@@ -83,5 +86,27 @@ export async function compare(
     return { data: base64(new Uint8Array(await res.arrayBuffer())), mimeType: type.split(';')[0]! };
   } catch {
     return { error: 'No screenshot could be rendered this time. Use the preview link.' };
+  }
+}
+
+/** One public address, photographed as it is. */
+export async function shoot(browser: BrowserBinding, url: string, device: Device): Promise<Shot> {
+  const phone = device === 'phone';
+  try {
+    const res = await browser.quickAction('screenshot', {
+      url,
+      viewport: phone ? { width: 390, height: 760 } : { width: 1280, height: 1500 },
+      screenshotOptions: { type: 'jpeg', quality: 60 },
+      gotoOptions: { waitUntil: 'networkidle2', timeout: 20_000 },
+      bestAttempt: true,
+    });
+    const type = res.headers.get('content-type') ?? '';
+    if (!res.ok || !type.startsWith('image/')) {
+      await res.body?.cancel();
+      return { error: 'No screenshot could be rendered. Open the page instead.' };
+    }
+    return { data: base64(new Uint8Array(await res.arrayBuffer())), mimeType: type.split(';')[0]! };
+  } catch {
+    return { error: 'No screenshot could be rendered. Open the page instead.' };
   }
 }

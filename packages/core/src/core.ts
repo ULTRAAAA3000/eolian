@@ -5,6 +5,7 @@ import { createAdminDirectory } from './admin-directory';
 import { createAdminOps } from './admin-ops';
 import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
+import { createTransplants } from './transplant/store';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
@@ -1229,6 +1230,7 @@ export function createCore(
     ...createForms(db, rt, plans),
     ...createAnalytics(db, rt),
     ...createDomains(db, rt),
+    transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),
     ...createSocial(db, rt, { listFiles, readFile }),
     ...headScripts,
