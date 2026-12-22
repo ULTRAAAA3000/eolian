@@ -6,6 +6,7 @@ import { createAdminOps } from './admin-ops';
 import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
 import { createDomains } from './domains';
+import { createAnalytics } from './analytics';
 import { createForms } from './forms';
 import {
   GENERATED_FILES,
@@ -1067,6 +1068,7 @@ export function createCore(
     ...passwords,
     ...createOAuth(db, rt),
     ...createForms(db, rt, plans),
+    ...createAnalytics(db, rt),
     ...createDomains(db, rt),
     ...createExtensions(db, rt),
     ...headScripts,

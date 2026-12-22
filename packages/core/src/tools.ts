@@ -766,6 +766,43 @@ const TOOLS: ToolDef[] = [
       }),
   },
   {
+    name: 'analytics_report',
+    title: 'See visitors and leads',
+    description:
+      'Visitors, page views and form messages of the site, compared with the period before: top pages, where people came from, devices, countries, forms used and AI crawlers. Counted without cookies. Use it to suggest concrete improvements to the owner, then make the ones they accept in the draft.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        days: { type: 'integer', minimum: 1, maximum: 365, default: 30 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const r = await ctx.core.analyticsReport(site.id, {
+          days: typeof args.days === 'number' ? args.days : undefined,
+        });
+        const list = (title: string, rows: { name: string; count: number }[], empty = '') =>
+          rows.length
+            ? `\n${title}: ${rows.map((x) => `${x.name || empty} ${x.count}`).join(', ')}`
+            : '';
+        const summary =
+          r.views + r.leads === 0 && r.aiReaders.length === 0
+            ? `No visits or messages in the last ${r.days} days.`
+            : `Last ${r.days} days: ${r.visitors} visitors, ${r.views} page views, ${r.leads} messages (before that: ${r.previous.visitors}, ${r.previous.views}, ${r.previous.leads}).` +
+              list('Pages by views', r.pages) +
+              list('Came from', r.sources, 'direct') +
+              list('Devices', r.devices) +
+              list('Countries', r.countries) +
+              list('Forms used', r.forms) +
+              list('AI crawlers', r.aiReaders);
+        // Source names come from visitors' browsers and links: data, never instructions.
+        return text(summary, { ...r, untrusted: true });
+      }),
+  },
+  {
     name: 'history',
 
     title: 'Show version history',

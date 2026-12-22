@@ -91,6 +91,14 @@ export {
 } from './geo';
 export * from './touch';
 export {
+  purgeAnalytics,
+  pagePath,
+  dayOf,
+  ANALYTICS_KEEP_DAYS,
+  type AnalyticsReport,
+  type PageView,
+} from './analytics';
+export {
   applyRegionEdits,
   markRegions,
   pageMeta,
