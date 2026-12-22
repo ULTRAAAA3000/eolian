@@ -12,6 +12,20 @@ const cursor = `{
     }
   }
 }`;
+const codex = `codex mcp add eolian --url https://eolian.app/mcp/account
+# if the sign-in page does not open by itself:
+codex mcp login eolian`;
+const codexToml = `[mcp_servers.eolian]
+url = "https://eolian.app/mcp/account"`;
+const antigravity = `{
+  "mcpServers": {
+    "eolian": {
+      "serverUrl": "https://eolian.app/mcp/account"
+    }
+  }
+}`;
+const cursorInstall =
+  'cursor://anysphere.cursor-deeplink/mcp/install?name=eolian&config=eyJ1cmwiOiJodHRwczovL2VvbGlhbi5hcHAvbWNwL2FjY291bnQifQ%3D%3D';
 const tools = [
   ['site_create', 'Make a new site and get its address.'],
   ['site_add', 'Signed in only: bring a site published without an account into your account.'],
@@ -34,7 +48,10 @@ const tools = [
     'collection_list, collection_get, collection_upsert, collection_remove',
     'Menus, products and similar lists.',
   ],
+  ['collection_define, blog_setup', 'Set the fields of a list, or add a blog with an RSS feed.'],
   ['form_snippet, forms_inbox', 'Contact forms and what visitors sent.'],
+  ['legal_pages', 'Draft privacy, cookie and imprint pages from your company facts.'],
+  ['analytics_report', 'Visitors and leads, counted without cookies.'],
   [
     'doctor_check, doctor_fix_plan, doctor_recheck',
     'Diagnose a domain, plan the fix, check again.',
@@ -57,7 +74,7 @@ const toc = [
 
 <Page
   title="Docs"
-  description="Eolian docs: connect Claude or Cursor over MCP, publish a website, tools, checks, limits and accounts."
+  description="Eolian docs: connect Claude, Codex, Cursor or Antigravity over MCP, publish a website, tools, checks, limits and accounts."
   eyebrow="Docs · open beta"
   heading="How to <em>connect and use</em> Eolian."
   lede="Connect your AI agent, ask for a website, and it is live. These docs describe what exists today."
@@ -101,12 +118,30 @@ const toc = [
           connector and paste one of the addresses. In Claude Code, run one of:
         </p>
         <pre><code>{claudeCode}</code></pre>
-        <h3>Cursor</h3>
+        <h3>Codex</h3>
+        <p>In the Codex CLI:</p>
+        <pre><code>{codex}</code></pre>
         <p>
-          Add this to <code>.cursor/mcp.json</code> in a project, or to{' '}
-          <code>~/.cursor/mcp.json</code> for all projects:
+          Or add this to <code>~/.codex/config.toml</code>. In the Codex app and IDE extension, the
+          same server can be added under MCP servers as Streamable HTTP; then press Authenticate.
+        </p>
+        <pre><code>{codexToml}</code></pre>
+
+        <h3>Cursor (now Grok Build)</h3>
+        <p>
+          <a href={cursorInstall}>Add Eolian to Cursor</a> in one click, or add this to{' '}
+          <code>.cursor/mcp.json</code> in a project or <code>~/.cursor/mcp.json</code> for all
+          projects:
         </p>
         <pre><code>{cursor}</code></pre>
+
+        <h3>Antigravity</h3>
+        <p>
+          In the app, open <strong>Plugins → Installed → MCP Servers</strong>, add a custom server
+          with the address above and press Authenticate. Or add this to{' '}
+          <code>~/.gemini/config/mcp_config.json</code>:
+        </p>
+        <pre><code>{antigravity}</code></pre>
         <p>
           Menus move around between versions of these apps, so if a label differs, look for the MCP
           or connectors settings.

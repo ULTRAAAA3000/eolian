@@ -8,6 +8,8 @@ import {
   parseAuthorizeRequest,
   protectedResourceMetadata,
   redirectBack,
+  sameRedirect,
+  REGISTER_POLICY,
   register,
   token,
   unauthorized,
@@ -113,7 +115,7 @@ describe('oauth http', () => {
       (await register(post('/oauth/register', 'not json', 'application/json'), deps)).status,
     ).toBe(400);
     let last = 201;
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < REGISTER_POLICY.limit; i++) {
       last = (
         await register(
           post('/oauth/register', { redirect_uris: ['https://a.test/cb'] }, 'application/json'),
@@ -304,5 +306,32 @@ describe('MCP with an account token', () => {
     const r = await call('files_list');
     expect(r.isError).toBe(true);
     expect(r.content[0]!.text).toContain('invalid, revoked');
+  });
+});
+
+describe('what hosted and desktop clients need', () => {
+  it('accepts any port on a loopback redirect, and nothing else different', () => {
+    expect(sameRedirect('http://localhost:3118/callback', 'http://localhost:51000/callback')).toBe(
+      true,
+    );
+    expect(sameRedirect('http://127.0.0.1/callback', 'http://127.0.0.1:8787/callback')).toBe(true);
+    expect(sameRedirect('http://localhost/callback', 'http://localhost:1/other')).toBe(false);
+    expect(sameRedirect('http://localhost/callback', 'http://evil.example/callback')).toBe(false);
+    expect(sameRedirect('https://claude.ai/cb', 'https://claude.ai:444/cb')).toBe(false);
+  });
+
+  it('lets many connections register from one shared address', async () => {
+    const { deps } = await world();
+    for (let i = 0; i < 50; i++) {
+      const res = await register(
+        post(
+          '/oauth/register',
+          { client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] },
+          'application/json',
+        ),
+        deps,
+      );
+      expect(res.status).toBe(201);
+    }
   });
 });

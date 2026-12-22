@@ -15,9 +15,13 @@ export const prerender = false;
 export const ALL: APIRoute = async ({ request }) => {
   const cms = await getCms();
   if (!cms) return new Response('Not found', { status: 404 });
+  // Signed-in limits are per account: hosted agents reach us from a few shared addresses.
+  let caller: string | undefined;
   if (request.method === 'POST') {
     const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-    if (!(await cms.core.verifyAccess(bearer))) return unauthorized(cms.origin);
+    const access = await cms.core.verifyAccess(bearer);
+    if (!access) return unauthorized(cms.origin);
+    caller = access.accountId;
   }
   const deps = getDoctorDeps();
   return handleMcpRequest(
@@ -33,5 +37,6 @@ export const ALL: APIRoute = async ({ request }) => {
       browser: cms.browser,
       accountMode: true,
     }),
+    caller,
   );
 };
