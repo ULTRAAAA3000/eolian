@@ -216,6 +216,10 @@ draft. They are ordinary files: previewed, edited, published and rolled back lik
 - `draft_preview` returns live and draft side by side as one JPEG, rendered by Cloudflare Browser Run
   (binding `BROWSER`, no keys). On the free plan: 10 browser minutes a day, one request every 10 seconds.
   When the limit is reached the tool still returns the links.
+- Clients with MCP Apps (Claude, ChatGPT and others) draw a card under `draft_preview` and `publish`
+  (`apps/web/src/lib/cms/preview-app.ts`, resource `ui://eolian/draft-card`): the picture, the changed
+  files, and buttons that open the preview and the review page. The card calls no tools and embeds no
+  site, so it needs no CSP domains and it cannot approve anything.
 - Code that publishes on behalf of an agent must go through the draft and `requestPublish`, not
   `core.publish`, when `needsApproval(site)` is true.
 
