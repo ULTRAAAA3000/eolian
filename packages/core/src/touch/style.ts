@@ -3,6 +3,7 @@
  * belong to that page only, travel with export and rollback, and any agent can read them.
  * Only this module writes the block, so it only has to read its own format back.
  */
+import { anchor } from './anchor';
 import { isTarget, isValue, PHONE_QUERY, WIDE_ONLY, WIDE_QUERY, type StyleRule } from './rules';
 
 const BLOCK = /[ \t]*<style data-eolian-touch>([\s\S]*?)<\/style>\n?/i;
@@ -58,23 +59,45 @@ function write(sheet: Sheet): string {
   return all.length > 0 ? `<style data-eolian-touch>\n${all.join('\n')}\n</style>\n` : '';
 }
 
+export interface Styled {
+  html: string;
+  /** Old target to lasting target, for everything that was named by this save. */
+  anchors: Record<string, string>;
+}
+
 /** Merge rules into the page. Rules must come from `cleanRules`. */
-export function applyStyles(html: string, rules: StyleRule[]): string {
-  const sheet = read(html);
+export function applyStyles(source: string, rules: StyleRule[]): Styled {
+  const old = read(source);
+  const { html, anchors } = anchor(source, [
+    ...[...old.values()].map((r) => r.target),
+    ...rules.map((r) => r.target),
+  ]);
+  const sheet: Sheet = new Map();
+  const entryOf = (from: string, phone: boolean) => {
+    const target = anchors[from] ?? from;
+    const key = `${phone} ${target}`;
+    const entry = sheet.get(key) ?? { target, phone, set: new Map<string, string>() };
+    sheet.set(key, entry);
+    return entry;
+  };
+  for (const r of old.values()) {
+    const entry = entryOf(r.target, r.phone);
+    for (const [prop, value] of r.set) entry.set.set(prop, value);
+  }
   for (const rule of rules) {
-    const phone = rule.phone === true;
-    const key = `${phone} ${rule.target}`;
-    const entry = sheet.get(key) ?? { target: rule.target, phone, set: new Map<string, string>() };
+    const entry = entryOf(rule.target, rule.phone === true);
     for (const [prop, value] of Object.entries(rule.set)) {
       if (value === null) entry.set.delete(prop);
       else entry.set.set(prop, value);
     }
-    sheet.set(key, entry);
   }
   const block = write(sheet);
-  if (BLOCK.test(html)) return html.replace(BLOCK, () => block);
-  if (!block) return html;
+  if (BLOCK.test(html)) return { html: html.replace(BLOCK, () => block), anchors };
+  if (!block) return { html, anchors };
   // Last in <head>, so it follows the site's own style sheets.
   const at = /<\/head\s*>/i.exec(html) ?? /<\/body\s*>/i.exec(html);
-  return at ? html.slice(0, at.index) + block + html.slice(at.index) : html + block;
+  return {
+    html: at ? html.slice(0, at.index) + block + html.slice(at.index) : html + block,
+    anchors,
+  };
 }

@@ -12,6 +12,7 @@ const SCRIPT = `(() => {
       img.setAttribute('src', img.getAttribute('data-eol-src'));
       img.removeAttribute('data-eol-src');
     }
+    for (const el of copy.querySelectorAll('[data-eol-at]')) el.removeAttribute('data-eol-at');
     return copy.innerHTML;
   };
   addEventListener('click', (e) => {

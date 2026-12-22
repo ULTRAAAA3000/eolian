@@ -7,7 +7,9 @@ import {
   askModels,
   cleanRules,
   CoreError,
-  moveElement,
+  markRegions,
+  MAX_RULES_PER_SAVE,
+  swapElements,
   type Core,
   type Model,
 } from '@eolian/core';
@@ -52,18 +54,29 @@ export async function touchSave(core: Core, siteId: string, form: FormData): Pro
       );
     }
     const before = new TextDecoder().decode((await core.readFile(siteId, path, 'draft'))!);
-    const move = String(form.get('move') ?? '');
+    const target = form.get('move');
     let after: string;
-    if (move === 'up' || move === 'down') {
-      after = moveElement(before, String(form.get('target') ?? ''), move);
+    let answer: Record<string, unknown>;
+    if (typeof target === 'string') {
+      // Styles get lasting names first: a selector by position would now mean another block.
+      const named = applyStyles(before, []);
+      const other = String(form.get('with') ?? '');
+      const moved = swapElements(named.html, target, other);
+      after = moved.html;
+      // The open page keeps its editable pieces, so it is told their new numbers.
+      const marked = swapElements(markRegions(named.html), target, other).html;
+      const regions = [...marked.matchAll(/ data-eol="(\d+)"/g)].map((m) => Number(m[1]));
+      answer = { anchors: named.anchors, order: moved.order, regions };
     } else {
-      const { rules } = cleanRules(parse(form.get('rules')));
+      const { rules } = cleanRules(parse(form.get('rules')), MAX_RULES_PER_SAVE);
       if (rules.length === 0) throw new CoreError('invalid', 'Nothing to change.');
-      after = applyStyles(before, rules);
+      const styled = applyStyles(before, rules);
+      after = styled.html;
+      answer = { anchors: styled.anchors };
     }
     await core.writeDraft(siteId, [{ path, content: new TextEncoder().encode(after) }]);
     const saved = (await core.listFiles(siteId, 'draft')).find((f) => f.path === path)!;
-    return json(200, { ok: true, hash: saved.hash });
+    return json(200, { ok: true, hash: saved.hash, ...answer });
   } catch (e) {
     return fail(e);
   }
@@ -76,7 +89,8 @@ async function take(counter: Counter, accountId: string, day: string): Promise<b
   ] as const;
   const used = await Promise.all(keys.map(async ([k]) => Number(await counter.get(k)) || 0));
   if (keys.some(([, max], i) => used[i]! >= max)) return false;
-  await Promise.all(
+  // KV refuses a second write to one key within a second. A miscount is better than no answer.
+  await Promise.allSettled(
     keys.map(([k], i) => counter.put(k, String(used[i]! + 1), { expirationTtl: 172_800 })),
   );
   return true;

@@ -1,56 +1,58 @@
 /**
- * Swaps an element with its previous or next sibling in the page source. Like the editor, it
- * splices the original text, so nothing else in the page changes.
+ * Swaps two neighbouring blocks in the page source. Like the editor, it splices the original
+ * text, so nothing else in the page changes.
  */
-import { parseHtml, isElement, splice, type Element } from '../html';
+import { parseHtml, splice, type Element } from '../html';
 import { CoreError } from '../errors';
+import { numbered, resolve } from './anchor';
 import { isTarget } from './rules';
 
-/** Elements that are not part of what the person sees. */
-const INVISIBLE = new Set(['script', 'style', 'link', 'meta', 'template', 'noscript', 'base']);
-
-const children = (el: Element) => el.children.filter(isElement);
-
-const sameTag = (el: Element, name: string) => children(el).filter((c) => c.name === name);
-
-/** Resolves a picker selector against the source. `#id` or `body > tag:nth-of-type(n)...`. */
-function find(root: Element, target: string): { el: Element; parent: Element } | null {
-  const queue: { el: Element; parent: Element }[] = children(root).map((el) => ({
-    el,
-    parent: root,
-  }));
-  const id = target.startsWith('#') ? target.slice(1) : null;
-  const all = [];
-  while (queue.length > 0) {
-    const at = queue.shift()!;
-    all.push(at);
-    queue.push(...children(at.el).map((el) => ({ el, parent: at.el })));
-  }
-  if (id !== null) {
-    const hits = all.filter((a) => a.el.attrs.some((x) => x.name === 'id' && x.value === id));
-    return hits.length === 1 ? hits[0]! : null;
-  }
-  let here = all.find((a) => a.el.name === 'body') ?? null;
-  for (const step of target.split(' > ').slice(1)) {
-    const m = /^([a-z0-9-]+):nth-of-type\((\d+)\)$/.exec(step);
-    if (!here || !m) return null;
-    const el: Element | undefined = sameTag(here.el, m[1]!)[Number(m[2]) - 1];
-    here = el ? { el, parent: here.el } : null;
-  }
-  return here;
+export interface Moved {
+  html: string;
+  /** Element numbers (`data-eol-at`) of the old source, in the order of the new one. */
+  order: number[];
 }
 
-export function moveElement(html: string, target: string, direction: 'up' | 'down'): string {
-  if (!isTarget(target)) throw new CoreError('invalid', 'Unknown element.');
-  const at = find(parseHtml(html), target);
-  if (!at || !at.el.closed) {
+/** Not on the page itself, so never picked. */
+const HEAD = new Set('html head title meta link style script base noscript template'.split(' '));
+
+const holds = (parent: Element, el: Element) => parent.children.some((c) => c === el);
+
+export function swapElements(html: string, target: string, other: string): Moved {
+  if (!isTarget(target) || !isTarget(other)) throw new CoreError('invalid', 'Unknown element.');
+  const root = parseHtml(html);
+  const all = numbered(root);
+  const found = [resolve(root, all, target), resolve(root, all, other)];
+  const [a, b] = found.sort((x, y) => (x?.start ?? 0) - (y?.start ?? 0));
+  if (!a?.closed || !b?.closed) {
     throw new CoreError('invalid', 'This block is made by a script. Ask your agent to move it.');
   }
-  const peers = children(at.parent).filter((c) => !INVISIBLE.has(c.name));
-  const other = peers[peers.indexOf(at.el) + (direction === 'up' ? -1 : 1)];
-  if (!other || !other.closed) throw new CoreError('invalid', 'There is nowhere to move it.');
-  return splice(html, [
-    { start: at.el.start, end: at.el.end, text: html.slice(other.start, other.end) },
-    { start: other.start, end: other.end, text: html.slice(at.el.start, at.el.end) },
-  ]);
+  const siblings = [root, ...all].some((p) => holds(p, a) && holds(p, b));
+  if (a === b || !siblings) throw new CoreError('invalid', 'These blocks are not neighbours.');
+  const inside = (el: Element) =>
+    all.flatMap((e, i) => (e.start >= el.start && e.start < el.end ? [i] : []));
+  const [first, second] = [inside(a), inside(b)];
+  const order = all.map((_, i) => i);
+  const from = first[0]!;
+  const to = second[second.length - 1]!;
+  order.splice(
+    from,
+    to - from + 1,
+    ...second,
+    ...order.slice(from + first.length, second[0]),
+    ...first,
+  );
+  return {
+    html: splice(html, [
+      { start: a.start, end: a.end, text: html.slice(b.start, b.end) },
+      { start: b.start, end: b.end, text: html.slice(a.start, a.end) },
+    ]),
+    order,
+  };
+}
+
+/** Numbers the page's elements for the editing frame. Nothing of this is ever saved. */
+export function numberElements(html: string): { el: Element; at: number }[] {
+  const root = parseHtml(html);
+  return numbered(root).flatMap((el, at) => (HEAD.has(el.name) ? [] : [{ el, at }]));
 }
