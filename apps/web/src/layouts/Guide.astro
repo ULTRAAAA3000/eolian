@@ -1,0 +1,40 @@
+---
+import Page from './Page.astro';
+import Cta from '../components/Cta.astro';
+import { canonicalUrl, jsonLd, ORG_ID } from '../lib/seo';
+
+interface Props {
+  title: string;
+  description: string;
+  heading: string;
+  lede: string;
+  /** Date of the last real change to the text, YYYY-MM-DD. */
+  updated: string;
+}
+const { title, description, heading, lede, updated } = Astro.props;
+const url = canonicalUrl(Astro.url.pathname, Astro.site).href;
+const ld = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  headline: title,
+  description,
+  dateModified: updated,
+  mainEntityOfPage: url,
+  author: { '@type': 'Organization', '@id': ORG_ID, name: 'Eolian' },
+};
+---
+
+<Page title={title} description={description} eyebrow="Guide" heading={heading} lede={lede}>
+  <article class="py-12 md:py-20">
+    <div class="wrap">
+      <div class="prose md:max-w-3xl">
+        <p class="text-sm">
+          <a href="/guides">All guides</a> · Updated <time datetime={updated}>{updated}</time>
+        </p>
+        <slot />
+      </div>
+    </div>
+  </article>
+  <script is:inline type="application/ld+json" set:html={jsonLd(ld)} />
+  <Cta />
+</Page>

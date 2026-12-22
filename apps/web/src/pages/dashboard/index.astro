@@ -5,10 +5,8 @@ import Screen from '../../components/app/Screen.astro';
 import Sheet from '../../components/app/Sheet.astro';
 import NeedsBuildHelp from '../../components/app/NeedsBuildHelp.astro';
 import Ask from '../../components/app/Ask.astro';
-import TouchLink from '../../components/app/TouchLink.astro';
-import Wind from '../../components/app/Wind.astro';
 import { isInstalled } from '../../lib/extensions/builtin';
-import { ago, homeData, sparkline } from '../../lib/cms/home';
+import { ago, homeData, trend, weekday } from '../../lib/cms/home';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
 import { CoreError, type NeedsBuild } from '@eolian/core';
@@ -69,8 +67,11 @@ const [{ cards, events, needs }, suspended, grants, touch] = await Promise.all([
   deps.core.listGrants(account.id),
   isInstalled(deps.core, account.id, 'touch'),
 ]);
-const [featured, ...others] = cards;
-const agents = grants.map((g) => g.clientName);
+// The site on the screen: the one picked in the switcher, else the one that needs the owner.
+const show = Astro.url.searchParams.get('show');
+const featured = cards.find((c) => c.site.id === show) ?? cards[0];
+const agents = grants.filter((g) => !g.siteId || g.siteId === featured?.site.id);
+const names = agents.map((g) => g.clientName);
 const deleted = Astro.url.searchParams.get('deleted');
 const siteMissing = Astro.url.searchParams.get('site') === 'missing';
 const claimFailed = Astro.url.searchParams.get('claim') === 'failed';
@@ -79,19 +80,23 @@ const address = (slug: string) =>
   cms?.sitesDomain ? `https://${slug}.${cms.sitesDomain}/` : `${deps.origin}/s/${slug}/`;
 const mcp = `${deps.origin}/mcp/account`;
 const short = (slug: string) => address(slug).replace(/^https:\/\/|\/$/g, '');
-const count = ['', 'One thing', 'Two things', 'Three things'];
 // An editor needs a page to open.
 const editable =
   !!featured &&
   (await deps.core.listFiles(featured.site.id, 'draft')).some((f) => f.path.endsWith('.html'));
-const ideas = [
-  featured?.fresh ? 'Answer my new messages' : 'Check my site for problems',
-  'Write a short news post',
-  'Update the opening hours',
-];
 const about = featured
   ? `my site "${featured.site.name}" (id ${featured.site.id}, ${address(featured.site.slug)})`
   : 'my sites';
+const studio = featured ? `/dashboard/${featured.site.id}` : '/dashboard';
+const top = Math.max(1, ...(featured?.daily.map((d) => d.visitors) ?? []));
+const change = featured ? trend(featured.week, featured.before) : null;
+const status = !featured
+  ? null
+  : featured.waiting
+    ? { dot: 'wait', text: 'Waiting for your OK' }
+    : featured.site.liveCommitId
+      ? { dot: 'live', text: 'Live' }
+      : { dot: 'draft', text: 'Not published yet' };
 ---
 
 <Dash title="Dashboard" eyebrow={account.email} heading="Your sites" signedIn tab="sites" bare>
@@ -132,16 +137,16 @@ const about = featured
     )}
 
     {!featured ? (
-      <section class="start on-dark">
+      <section class="start">
         <div>
           <h2 class="display">Your first site starts with a sentence</h2>
-          <p class="mt-3 max-w-[48ch] text-[#a9b4c9]">
+          <p class="mt-3 max-w-[48ch] text-ink-soft">
             No page builder. Connect your agent once, tell it what you want, then adjust the result
             right on the page.
           </p>
           <code class="start-code">{mcp}</code>
           <div class="mt-3 flex flex-wrap gap-2">
-            <button type="button" class="btn btn-blue" data-copy={mcp}>
+            <button type="button" class="btn btn-solid" data-copy={mcp}>
               Copy address
             </button>
             <button type="button" class="btn" data-sheet="new-site">
@@ -171,163 +176,221 @@ const about = featured
           </li>
         </ol>
       </section>
-    ) : (
-      <div class="home-grid">
-        <Wind />
-        <div class="home-main">
-          <h1 class="home-hello">
-            <span data-greeting>Welcome back.</span>{' '}
-            {needs.length === 0 ? (
-              <Fragment>
-                All <em>quiet</em> here.
-              </Fragment>
-            ) : (
-              <Fragment>
-                <em>{count[needs.length] ?? `${needs.length} things`}</em>{' '}
-                {needs.length === 1 ? 'needs' : 'need'} you.
-              </Fragment>
-            )}
-          </h1>
-          {needs.length > 0 && (
-            <ul class="needs">
-              {needs.slice(0, 3).map((n) => (
-                <li>
-                  <a href={n.href}>
-                    <span class:list={['pip', n.kind]} aria-hidden="true" />
-                    <span class="min-w-0 truncate">{n.text}</span>
-                    <b>{n.action}</b>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
+    ) : null}
+  </div>
 
-          <article class="lead">
+  {featured && status && (
+    <div class="desk">
+      <h1 class="sr-only">Your sites</h1>
+      <div class="desk-bar">
+        <nav aria-label="Sites" class="desk-sites">
+          {cards.map((c) => (
             <a
-              href={`/dashboard/${featured.site.id}`}
-              class="lead-view"
-              aria-label={`Open ${featured.site.name}`}
+              href={`/dashboard?show=${c.site.id}`}
+              aria-current={c.site.id === featured.site.id ? 'true' : undefined}
             >
+              <i
+                class:list={['mark', c.waiting ? 'wait' : c.site.liveCommitId ? 'live' : 'draft']}
+              />
+              <span>
+                <b>{c.site.name}</b>
+                <small>{c.site.liveCommitId ? short(c.site.slug) : 'Draft, not published'}</small>
+              </span>
+            </a>
+          ))}
+        </nav>
+        <button type="button" class="key" data-sheet="new-site">
+          New site
+        </button>
+      </div>
+
+      <div class="desk-grid">
+        <section class="desk-view" aria-label={`Preview of ${featured.site.name}`}>
+          <div class="frame">
+            <div class="frame-bar">
+              <span class="frame-address">{short(featured.site.slug)}</span>
+              {featured.site.liveCommitId && (
+                <Fragment>
+                  <div class="seg device-switch" role="group" aria-label="Preview size">
+                    <button
+                      type="button"
+                      data-device="1280"
+                      data-target="canvas"
+                      aria-pressed="true"
+                    >
+                      Desktop
+                    </button>
+                    <button
+                      type="button"
+                      data-device="834"
+                      data-target="canvas"
+                      aria-pressed="false"
+                    >
+                      Tablet
+                    </button>
+                    <button
+                      type="button"
+                      data-device="390"
+                      data-target="canvas"
+                      aria-pressed="false"
+                    >
+                      Phone
+                    </button>
+                  </div>
+                  <a
+                    href={address(featured.site.slug)}
+                    target="_blank"
+                    rel="noopener"
+                    class="frame-open"
+                  >
+                    Open ↗
+                  </a>
+                </Fragment>
+              )}
+            </div>
+            <div class="frame-body">
               {featured.site.liveCommitId ? (
                 <Screen
+                  id="canvas"
                   src={address(featured.site.slug)}
                   title={`Preview of ${featured.site.name}`}
                 />
               ) : (
-                <span class="tile-empty">Nothing published yet</span>
+                <span class="frame-empty">Nothing published yet</span>
               )}
-            </a>
-            <div class="lead-foot">
-              <div class="min-w-0 flex-1 basis-44">
-                <h2 class="truncate text-[1.1875rem]">{featured.site.name}</h2>
-                <p class="flex items-center gap-1.5 font-mono text-[0.6875rem] text-ink-soft">
-                  <span
-                    class:list={['live-dot', featured.site.liveCommitId && 'on']}
-                    aria-hidden="true"
-                  />
-                  <span class="truncate">{short(featured.site.slug)}</span>
-                </p>
-              </div>
-              <div class="visits">
-                <p>
-                  <strong>{featured.week.toLocaleString('en-GB')}</strong>
-                  <span>visits this week</span>
-                </p>
-                <svg width="104" height="34" viewBox="0 0 104 34" aria-hidden="true">
-                  <polygon points={`0,34 ${sparkline(featured.daily, 104, 34)} 104,34`} />
-                  <polyline pathLength="1" points={sparkline(featured.daily, 104, 34)} />
-                </svg>
-              </div>
-              <div class="flex gap-2">
-                {editable && <TouchLink siteId={featured.site.id} installed={touch} />}
-                <a href={`/dashboard/${featured.site.id}`} class="stage-publish">
-                  Open
-                </a>
-              </div>
+              <a href={studio} class="frame-cover" aria-label={`Manage ${featured.site.name}`} />
             </div>
-          </article>
+          </div>
+          <div class="command">
+            <Ask
+              about={about}
+              connector={mcp}
+              agents={names}
+              hint="What should change on this site?"
+              send="Ask Claude"
+            />
+            {names.length > 0 && (
+              <p class="linked">
+                <i class="mark live" />
+                {names.length === 1 ? names[0] : `${names.length} agents`} connected
+              </p>
+            )}
+          </div>
+        </section>
 
-          <ul class="shelf">
-            {others.map((c) => (
-              <li>
-                <a href={`/dashboard/${c.site.id}`}>
-                  {c.site.liveCommitId ? (
-                    <Screen src={address(c.site.slug)} title={`Preview of ${c.site.name}`} />
-                  ) : (
-                    <span class="tile-empty">Nothing published yet</span>
-                  )}
-                  <span class="shelf-name">
-                    <span class="truncate">{c.site.name}</span>
-                    <small>
-                      <span
-                        class:list={['live-dot', c.site.liveCommitId && 'on']}
-                        aria-hidden="true"
-                      />
-                      {c.waiting
-                        ? 'Needs your OK'
-                        : c.site.liveCommitId
-                          ? `${c.week.toLocaleString('en-GB')} visits`
-                          : 'Draft'}
-                    </small>
-                  </span>
-                </a>
-              </li>
-            ))}
-            <li>
-              <button type="button" class="shelf-new" data-sheet="new-site">
-                <b aria-hidden="true">+</b>
-                <em>New site</em>
-                <small>ask, import or claim</small>
-              </button>
-            </li>
-          </ul>
-        </div>
-
-        <aside class="home-side">
-          <section class="ask-card on-dark">
-            <p class="flex items-center gap-2 text-xs text-[#9fb0cc]">
-              <span class:list={['live-dot', agents.length > 0 && 'on']} aria-hidden="true" />
-              {agents.length === 0
-                ? 'No agent connected'
-                : `${agents.length === 1 ? agents[0] : `${agents.length} agents`} connected`}
-            </p>
+        <aside class="desk-side">
+          <section>
             <h2>
-              What should we do <em>today?</em>
+              Status
+              {featured.head && <span>Version {featured.head.seq}</span>}
             </h2>
-            <Ask about={about} connector={mcp} agents={agents} placeholder="help…" />
-            <div class="ideas">
-              {ideas.map((idea) => (
-                <button type="button" data-idea={idea}>
-                  {idea}
-                </button>
-              ))}
+            <p class="state">
+              <i class:list={['mark', status.dot]} />
+              {status.text}
+            </p>
+            {featured.head && (
+              <p class="soft">
+                Published {ago(featured.head.at)} by{' '}
+                {featured.head.by.toLowerCase().replace('eolian', 'Eolian')}:{' '}
+                {featured.head.message}
+              </p>
+            )}
+            <div class="keys">
+              {editable && (
+                <a href={`${studio}/editor`} class="key key-main">
+                  Edit text
+                </a>
+              )}
+              {editable && touch && (
+                <a href={`${studio}/editor?mode=design`} class="key">
+                  Design with Touch
+                </a>
+              )}
+              {featured.head && (
+                <a href={`${studio}?open=versions`} class="key">
+                  History
+                </a>
+              )}
+              <a href={studio} class:list={['key', !editable && 'key-main']}>
+                Manage site
+              </a>
             </div>
           </section>
 
-          {events.length > 0 && (
+          {needs.length > 0 && (
             <section>
-              <h2 class="lately-title">Lately</h2>
-              <ul class="lately">
-                {events.map((e) => (
+              <h2>
+                Waiting for you <span>{needs.length}</span>
+              </h2>
+              <ul class="rows">
+                {needs.slice(0, 4).map((n) => (
                   <li>
-                    <a href={e.href}>
-                      <span class:list={['pip', e.kind]} aria-hidden="true" />
-                      <span class="min-w-0">
-                        <strong>{e.title}</strong>
-                        <small>
-                          {e.by} · {e.siteName} · {ago(e.at)}
-                        </small>
-                      </span>
+                    <i class:list={['mark', n.kind === 'messages' ? 'news' : 'wait']} />
+                    <p>{n.text}</p>
+                    <a href={n.href} class="key">
+                      {n.action}
                     </a>
                   </li>
                 ))}
               </ul>
             </section>
           )}
+
+          <section class="desk-week">
+            <h2>
+              Last 7 days
+              <a href={`${studio}?days=30`}>All visits</a>
+            </h2>
+            <dl class="figures">
+              <div>
+                <dt>visits</dt>
+                <dd>{featured.week.toLocaleString('en-GB')}</dd>
+              </div>
+              <div>
+                <dt>messages</dt>
+                <dd>{featured.leads.toLocaleString('en-GB')}</dd>
+              </div>
+              {change && (
+                <div>
+                  <dt>on last week</dt>
+                  <dd>{change}</dd>
+                </div>
+              )}
+            </dl>
+            {featured.week > 0 && (
+              <ol class="bars">
+                {featured.daily.map((d) => (
+                  <li title={`${d.visitors} on ${weekday(d.day)}`}>
+                    <i style={`height:${Math.max(3, Math.round((d.visitors / top) * 72))}px`} />
+                    <span>{weekday(d.day)}</span>
+                    <span class="sr-only">{d.visitors} visits</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </aside>
+
+        {events.length > 0 && (
+          <section class="desk-log">
+            <h2>Activity</h2>
+            <ul>
+              {events.map((e) => (
+                <li>
+                  <a href={e.href}>
+                    <time>{ago(e.at)}</time>
+                    <b>{e.title}</b>
+                    <span>{e.detail}</span>
+                    <small>{cards.length > 1 ? `${e.by} · ${e.siteName}` : e.by}</small>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-    )}
-  </div>
+    </div>
+  )}
 
   <Sheet id="new-site" title="New site" open={!!importError}>
     <section>
@@ -438,16 +501,10 @@ const about = featured
 </Dash>
 
 <script>
-  const hour = new Date().getHours();
-  const hello = document.querySelector('[data-greeting]');
-  if (hello) {
-    hello.textContent = `Good ${hour < 5 ? 'evening' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}.`;
-  }
-  for (const b of document.querySelectorAll<HTMLElement>('[data-idea]')) {
-    b.addEventListener('click', () => {
-      const input = document.getElementById('ask-text') as HTMLInputElement;
-      input.value = b.dataset.idea!;
-      input.focus();
-    });
-  }
+  // The preview size switch and the scaling of the previews.
+  import '../../scripts/screens';
+  // A long row of sites starts at the one that is open.
+  document
+    .querySelector('.desk-sites [aria-current]')
+    ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 </script>

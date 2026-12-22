@@ -2,6 +2,7 @@
 import Page from '../layouts/Page.astro';
 import Cta from '../components/Cta.astro';
 import { FAQ } from '../lib/faq';
+import { jsonLd } from '../lib/seo';
 
 const ld = {
   '@context': 'https://schema.org',
@@ -38,7 +39,7 @@ const ld = {
       ))}
     </div>
   </section>
-  <script type="application/ld+json" set:html={JSON.stringify(ld)} />
+  <script is:inline type="application/ld+json" set:html={jsonLd(ld)} />
   <Cta
     heading="Still have a question?"
     text="Ask through WYSB.eu for now. Or skip the reading: connect your agent and ask it."

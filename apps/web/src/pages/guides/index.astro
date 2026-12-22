@@ -1,0 +1,45 @@
+---
+import Page from '../../layouts/Page.astro';
+import Cta from '../../components/Cta.astro';
+
+const guides = [
+  [
+    '/guides/publish-website-from-claude',
+    'How to publish a website from Claude',
+    'Add one connector, ask for a site, look it over and publish.',
+  ],
+  [
+    '/guides/website-not-working',
+    'Why is my website not working?',
+    'Seven things to check, in order, from the domain registration to the certificate.',
+  ],
+  [
+    '/guides/make-website-readable-by-ai',
+    'How to make a website readable by AI assistants',
+    'robots.txt, text without scripts, structured data, llms.txt and Markdown.',
+  ],
+];
+---
+
+<Page
+  title="Guides"
+  description="Practical guides: publish a website from Claude, find out why a website is not working, and make a website readable by AI assistants."
+  eyebrow="Guides"
+  heading="Short guides, <em>real steps.</em>"
+>
+  <section class="py-12 md:py-20">
+    <ul class="wrap md:max-w-4xl">
+      {guides.map(([href, name, text]) => (
+        <li class="border-t border-ink py-6 last:border-b">
+          <h2 class="text-xl font-medium">
+            <a href={href} class="hover:underline">
+              {name}
+            </a>
+          </h2>
+          <p class="mt-2 max-w-[60ch] leading-relaxed text-ink-soft">{text}</p>
+        </li>
+      ))}
+    </ul>
+  </section>
+  <Cta />
+</Page>
