@@ -13,6 +13,7 @@
  * Block helpers return HTML strings. Anything that is not hard-coded must go through
  * `esc()`; `heading()` takes trusted markup so the accent `<em>` can be used.
  */
+import { OPERATOR } from '../../legal';
 
 export interface RenderedEmail {
   subject: string;
@@ -36,8 +37,8 @@ export const FONT_SANS =
   "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 export const FONT_MONO = "'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
 
-/** Shown in every footer. Replace with the registered entity and address before launch. */
-export const LEGAL_LINE = 'Eolian · Powered by WYSB · Czech Republic';
+/** Shown in every footer: who sends the email. */
+export const LEGAL_LINE = `Eolian · ${OPERATOR.name}, IČO ${OPERATOR.id} · ${OPERATOR.address}`;
 
 export function esc(value: string): string {
   return value

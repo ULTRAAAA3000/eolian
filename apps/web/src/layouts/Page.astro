@@ -11,10 +11,8 @@ interface Props {
   heading: string;
   lede?: string;
   noindex?: boolean;
-  /** Show a "draft" banner under the heading (legal pages). */
-  draft?: boolean;
 }
-const { title, description, eyebrow, heading, lede, noindex, draft } = Astro.props;
+const { title, description, eyebrow, heading, lede, noindex } = Astro.props;
 ---
 
 <Base title={`${title} — Eolian`} description={description} noindex={noindex}>
@@ -45,11 +43,6 @@ const { title, description, eyebrow, heading, lede, noindex, draft } = Astro.pro
             style="--i:2"
           >
             {lede}
-          </p>
-        )}
-        {draft && (
-          <p class="mt-8 max-w-[60ch] border border-[#e0a040] px-4 py-3 text-sm text-[#e0a040]">
-            Draft. This text has not been reviewed by a lawyer yet and may change.
           </p>
         )}
       </div>

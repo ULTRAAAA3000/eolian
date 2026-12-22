@@ -40,6 +40,9 @@ export const FOOTER_GROUPS = [
     links: [
       { href: '/privacy', label: 'Privacy' },
       { href: '/terms', label: 'Terms' },
+      { href: '/cookies', label: 'Cookies' },
+      { href: '/dpa', label: 'Data processing' },
+      { href: '/imprint', label: 'Imprint' },
       { href: '/report', label: 'Report abuse' },
     ],
   },
@@ -58,4 +61,7 @@ export const SITEMAP: PageEntry[] = [
   { path: '/changelog', label: 'Changelog', priority: 0.4 },
   { path: '/privacy', label: 'Privacy', priority: 0.2 },
   { path: '/terms', label: 'Terms', priority: 0.2 },
+  { path: '/cookies', label: 'Cookies', priority: 0.2 },
+  { path: '/dpa', label: 'Data processing', priority: 0.2 },
+  { path: '/imprint', label: 'Imprint', priority: 0.2 },
 ];
