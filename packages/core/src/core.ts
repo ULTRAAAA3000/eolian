@@ -53,6 +53,7 @@ import { createPlans, siteLimitMessage } from './plans';
 import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
+import { injectBadge } from './badge';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { SHRINK_MAX_INPUT, isShrinkable, shrinkPicture } from './shrink';
@@ -84,6 +85,8 @@ interface SiteRow {
   brief: string;
   status: Site['status'];
   publish_mode: Site['publishMode'];
+  /** Missing between a deploy and migration 37. */
+  badge?: number;
   live_commit_id: string | null;
   created_at: number;
   expires_at: number | null;
@@ -107,6 +110,7 @@ const toSite = (r: SiteRow): Site => ({
   brief: r.brief,
   status: r.status,
   publishMode: r.publish_mode,
+  badge: r.badge !== 0,
   liveCommitId: r.live_commit_id,
   createdAt: r.created_at,
   expiresAt: r.expires_at,
@@ -178,6 +182,14 @@ export function createCore(
     const r = await db.prepare(`SELECT * FROM sites WHERE id = ?`).bind(siteId).first<SiteRow>();
     if (!r) throw new CoreError('not_found', 'Site not found.');
     return toSite(r);
+  }
+
+  /** Owner only: callers check the session. Agents have no tool for it. */
+  async function setBadge(siteId: string, shown: boolean): Promise<void> {
+    await db
+      .prepare(`UPDATE sites SET badge = ? WHERE id = ?`)
+      .bind(shown ? 1 : 0, siteId)
+      .run();
   }
 
   async function getSiteBySlug(slug: string): Promise<Site | null> {
@@ -1151,6 +1163,8 @@ export function createCore(
       baseUrl?: string;
       /** Puts a "report abuse" line into pages (for unclaimed sites). */
       reportUrl?: string;
+      /** Puts the "Made with Eolian" line into pages, linking here. */
+      badgeUrl?: string;
       /** A signed-in member or the owner. Without it, closed parts of the site are not served. */
       viewer?: Viewer;
     } = {},
@@ -1352,6 +1366,7 @@ export function createCore(
             : '',
           opts.baseUrl ? versionOf(entries, opts.baseUrl, false) : '',
           opts.reportUrl ? shortHash(opts.reportUrl) : '',
+          opts.badgeUrl ? `b${shortHash(opts.badgeUrl)}` : '',
         ].filter(Boolean);
         return answer(
           `"${hit!.hash.slice(0, 32)}${extra.map((x) => `-${x}`).join('')}${stamp}"`,
@@ -1363,7 +1378,7 @@ export function createCore(
             const raw = await bytesOf(hit!);
             if (
               raw.length > 5_000_000 ||
-              (!scripts.length && !opts.baseUrl && !opts.reportUrl && !facts)
+              (!scripts.length && !opts.baseUrl && !opts.reportUrl && !opts.badgeUrl && !facts)
             ) {
               return raw;
             }
@@ -1380,12 +1395,13 @@ export function createCore(
                 absoluteUrl(p, opts.baseUrl!),
               );
             }
-            if (!filled && !ld && localized === html && !scripts.length && !opts.reportUrl)
-              return raw;
+            const lines = opts.reportUrl || opts.badgeUrl;
+            if (!filled && !ld && localized === html && !scripts.length && !lines) return raw;
             html = localized;
             if (ld) html = injectJsonLd(html, ld);
             if (scripts.length) html = injectHeadScripts(html, scripts);
             if (opts.reportUrl) html = injectReportBar(html, opts.reportUrl);
+            if (opts.badgeUrl) html = injectBadge(html, opts.badgeUrl);
             return encode(html);
           },
         );
@@ -1403,6 +1419,9 @@ export function createCore(
         body = new TextEncoder().encode(
           injectReportBar(new TextDecoder().decode(body), opts.reportUrl),
         );
+      }
+      if (opts.badgeUrl) {
+        body = encode(injectBadge(new TextDecoder().decode(body), opts.badgeUrl));
       }
       return {
         status: 404,
@@ -1648,6 +1667,7 @@ export function createCore(
     limits: platformLimits,
     siteLimits,
     getSite,
+    setBadge,
     getSiteBySlug,
     setBrief,
     issueSiteToken,
