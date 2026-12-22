@@ -75,7 +75,7 @@ export function toolCtx(core: ReturnType<typeof createCore>, siteId?: string): T
     },
     urls: {
       live: (s) => `https://${s.slug}.example.site/`,
-      preview: (s) => `https://preview.example.site/${s.slug}/`,
+      preview: async (s) => `https://preview.example.site/${s.slug}/`,
     },
   };
 }

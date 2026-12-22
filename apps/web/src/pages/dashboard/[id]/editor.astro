@@ -5,6 +5,10 @@ import { CoreError, isPagePath, pageUrl } from '@eolian/core';
 import { getCms } from '../../../lib/cms/runtime';
 import { editorDocument } from '../../../lib/cms/editor-frame';
 import { savePage } from '../../../lib/cms/editor-save';
+import TouchLayer from '../../../components/app/TouchLayer.astro';
+import { touchAsk, touchSave } from '../../../lib/touch/actions';
+import { touchDocument } from '../../../lib/touch/frame';
+import { askModelsOfHost } from '../../../lib/touch/runtime';
 import { isSameOrigin } from '../../../lib/auth/cookies';
 import { accountFromRequest } from '../../../lib/auth/flow';
 import { signInPath } from '../../../lib/auth/next';
@@ -33,6 +37,11 @@ if (Astro.request.method === 'POST') {
   path = String(form.get('path') ?? path);
   // The page editor saves in the background and keeps the screen if something is wrong.
   if (action === 'save') return savePage(core, site.id, form);
+  if (action === 'touch-save') return touchSave(core, site.id, form);
+  if (action === 'touch-ask') {
+    const { models, counter } = await askModelsOfHost();
+    return touchAsk(models, counter, account.id, form);
+  }
   try {
     if (action === 'publish') {
       await core.publish(site.id, {
@@ -131,6 +140,14 @@ const changed = draft.changes.length;
       <button type="button" class="btn btn-sm" data-sheet="page">
         Page settings
       </button>
+      <div class="seg" role="group" aria-label="What you are changing">
+        <button type="button" data-mode="text" aria-pressed="true">
+          Text
+        </button>
+        <button type="button" data-mode="design" aria-pressed="false">
+          Design
+        </button>
+      </div>
       <div class="seg device-switch" role="group" aria-label="Preview size">
         <button type="button" data-device="1280" data-target="canvas" aria-pressed="true">
           Desktop
@@ -160,9 +177,12 @@ const changed = draft.changes.length;
       <iframe
         title={`Editing ${current?.title || path}`}
         sandbox="allow-scripts"
-        srcdoc={editorDocument(page.document)}
+        srcdoc={touchDocument(editorDocument(page.document))}
       />
+      <TouchLayer part="layer" />
     </div>
+
+    <TouchLayer part="dock" />
 
     <div class="picture card hidden" data-picture>
       <label class="btn btn-blue">
@@ -347,4 +367,5 @@ const changed = draft.changes.length;
 <script>
   import '../../../scripts/screens';
   import '../../../scripts/editor';
+  import '../../../scripts/touch';
 </script>

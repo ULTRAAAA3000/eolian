@@ -3,6 +3,7 @@ import { PAGE, enc, setup } from './helpers';
 
 async function publishedSite(core: Awaited<ReturnType<typeof setup>>['core'], accountId?: string) {
   const site = await core.createSite({ name: 'Bakery', accountId });
+  await core.setPublishMode(site.id, 'auto');
   await core.writeDraft(site.id, [{ path: 'index.html', content: enc(PAGE()) }]);
   await core.publish(site.id, { message: 'first' });
   return site;

@@ -18,8 +18,8 @@ const steps = [
     d: 'The agent writes to a draft, never straight to the live site. A short brief about your business is saved with the site, so the next chat can carry on where this one stopped.',
   },
   {
-    t: 'Checks run, then it publishes',
-    d: 'Broken links, leaked keys, missing titles, unlisted scripts and size limits block publishing, and the agent gets the reason so it can fix it. There is no way to skip the checks.',
+    t: 'Checks run, you say yes, it publishes',
+    d: 'Broken links, leaked keys, missing titles, unlisted scripts and size limits block publishing, and the agent gets the reason so it can fix it. There is no way to skip the checks. On a site in your account the agent then asks: you see it before and after and publish with one button.',
   },
   {
     t: 'You can step back at any time',
@@ -52,7 +52,7 @@ const steps = [
         {[
           ['site_create', 'Make a new site and get its address.'],
           ['draft_write', 'Write or delete files in the draft.'],
-          ['publish', 'Run the checks and put the draft live.'],
+          ['publish', 'Run the checks and put the draft live, after your OK on a site you own.'],
           ['history', 'List published versions.'],
           ['rollback', 'Make an earlier version live again.'],
         ].map(([n, d]) => (

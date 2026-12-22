@@ -7,6 +7,8 @@ import { PAGE, dec, enc, setup } from './helpers';
 async function siteWithHome() {
   const s = await setup();
   const site = await s.core.createSite({ name: 'Blue Door Café', accountId: 'acc_1' });
+  // These tests are about drafts and versions; approval has its own file.
+  await s.core.setPublishMode(site.id, 'auto');
   await s.core.writeDraft(site.id, [
     {
       path: 'index.html',
