@@ -286,3 +286,32 @@ describe('security: the bare sites domain', () => {
     }
   });
 });
+
+describe('the "Made with Eolian" line', () => {
+  it('shows under a claimed site until the owner switches it off', async () => {
+    const { env, core, site, host } = await world();
+    const page = async () => (await handleFetch(new Request(`https://${host}/`), env)).text();
+    expect(await page()).toContain('href="https://eolian.app/?ref=badge"');
+    await core.setBadge(site.id, false);
+    expect(await page()).not.toContain('data-eolian-badge');
+  });
+
+  it('is not added to an unclaimed site, which has the report line', async () => {
+    const { env, core } = await world();
+    const anon = await core.createSite({ name: 'Temp' });
+    await core.writeDraft(anon.id, [
+      {
+        path: 'index.html',
+        content: new TextEncoder().encode(
+          '<!doctype html><title>T</title><meta name="description" content="d">',
+        ),
+      },
+    ]);
+    await core.publish(anon.id, { message: 'v1', author: 'user' });
+    const html = await (
+      await handleFetch(new Request(`https://${anon.slug}.sites.test/`), env)
+    ).text();
+    expect(html).toContain('data-eolian-report');
+    expect(html).not.toContain('data-eolian-badge');
+  });
+});

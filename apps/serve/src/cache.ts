@@ -67,6 +67,7 @@ export async function cacheKey(
       state.canonNextEnd !== null && state.canonNextEnd <= now ? Math.floor(now / 60_000) : 0,
       state.headScripts,
       state.closedAreas,
+      state.badge,
     ]),
   );
   return new Request(

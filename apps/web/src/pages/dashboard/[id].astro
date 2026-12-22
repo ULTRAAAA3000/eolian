@@ -74,6 +74,7 @@ const PANELS: Record<string, string> = {
   'delete-site': 'files',
   legal: 'legal',
   'legal-approve': 'legal',
+  badge: 'badge',
 };
 
 if (Astro.request.method === 'POST') {
@@ -153,6 +154,9 @@ if (Astro.request.method === 'POST') {
       const q = new URLSearchParams({ legal: approve ? 'checked' : 'made' });
       if (r.kept.length) q.set('kept', String(r.kept.length));
       return Astro.redirect(`${here}?${q}`, 303);
+    } else if (action === 'badge') {
+      await core.setBadge(site.id, form.get('shown') === 'on');
+      return Astro.redirect(`${here}?badge=saved`, 303);
     } else if (action === 'revoke-token') {
       await core.revokeSiteToken(site.id, String(form.get('token') ?? ''));
       return Astro.redirect(`${here}?revoked=1`, 303);
@@ -186,6 +190,7 @@ else if (Astro.url.searchParams.get('imported')) {
 if (Astro.url.searchParams.get('revoked')) panel = 'agent';
 if (Astro.url.searchParams.get('publishing')) panel = 'agent';
 if (Astro.url.searchParams.get('domain')) panel = 'domain';
+if (Astro.url.searchParams.get('badge')) panel = 'badge';
 // The home page links straight to the history.
 if (Astro.url.searchParams.get('open') === 'versions') panel = 'versions';
 
@@ -500,6 +505,10 @@ const fmt = (ms: number) =>
                 : `${tokens.length} ${tokens.length === 1 ? 'token' : 'tokens'}`}
           </small>
         </button>
+        <button type="button" data-sheet="badge">
+          <span>Eolian line</span>
+          <small>{site.badge ? 'Shown' : 'Off'}</small>
+        </button>
         <button type="button" data-sheet="files">
           <span>Files and export</span>
           <small />
@@ -563,6 +572,23 @@ const fmt = (ms: number) =>
   </Sheet>
 
   <Languages status={translations} live={site.liveCommitId ? live : ''} />
+
+  <Sheet id="badge" title="Eolian line" open={panel === 'badge'}>
+    <section>
+      <p class="mt-4 max-w-[60ch] text-ink-soft">
+        {site.badge
+          ? 'A small "Made with Eolian" line shows at the bottom of your site and links to us. It is free to switch off.'
+          : 'Your site shows no Eolian line.'}
+      </p>
+      <form method="post" class="mt-6">
+        <input type="hidden" name="action" value="badge" />
+        <input type="hidden" name="shown" value={site.badge ? 'off' : 'on'} />
+        <button type="submit" class="btn btn-line min-h-11">
+          {site.badge ? 'Switch it off' : 'Show it again'}
+        </button>
+      </form>
+    </section>
+  </Sheet>
 
   <Sheet id="domain" title="Your own domain" open={panel === 'domain'}>
     {panel === 'domain' && problem && (
