@@ -1,3 +1,4 @@
+import { PNG } from './fixtures';
 import { describe, expect, it } from 'vitest';
 import { slugify } from '../src/core';
 import type { CoreError } from '../src';
@@ -6,6 +7,8 @@ import { PAGE, dec, enc, setup } from './helpers';
 async function siteWithHome() {
   const s = await setup();
   const site = await s.core.createSite({ name: 'Blue Door Café', accountId: 'acc_1' });
+  // These tests are about drafts and versions; approval has its own file.
+  await s.core.setPublishMode(site.id, 'auto');
   await s.core.writeDraft(site.id, [
     {
       path: 'index.html',
@@ -15,7 +18,7 @@ async function siteWithHome() {
     },
     { path: 'about.html', content: enc(PAGE('About')) },
     { path: 'style.css', content: enc('body{background:url(bg.png)}') },
-    { path: 'bg.png', content: new Uint8Array([1, 2, 3]) },
+    { path: 'bg.png', content: PNG },
     { path: 'site.json', content: enc('{"name":"Blue Door"}') },
   ]);
   return { ...s, site };

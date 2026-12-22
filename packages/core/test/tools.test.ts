@@ -1,3 +1,4 @@
+import { PNG } from './fixtures';
 import { describe, expect, it } from 'vitest';
 import { callTool, toolList } from '../src';
 import { PAGE, setup, toolCtx } from './helpers';
@@ -27,7 +28,7 @@ describe('agent tools', () => {
         { path: 'index.html', content: PAGE('Cafe', '<img src="logo.png">') },
         {
           path: 'logo.png',
-          content: Buffer.from([1, 2, 3]).toString('base64'),
+          content: Buffer.from(PNG).toString('base64'),
           encoding: 'base64',
         },
       ],
