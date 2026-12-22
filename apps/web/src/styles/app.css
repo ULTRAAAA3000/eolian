@@ -679,6 +679,9 @@ body:has(> .app) {
 .app .ext-art-touch {
   background: #0d1426;
 }
+.app .ext-art-transplant {
+  background: #e2f6f1;
+}
 .app .ext-art-vane {
   background: #eeecff;
 }

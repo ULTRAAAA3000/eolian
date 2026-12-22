@@ -5,6 +5,7 @@ import { createAdminDirectory } from './admin-directory';
 import { createAdminOps } from './admin-ops';
 import { createApprovals, needsApproval } from './approvals';
 import { writeTar } from './archive';
+import { createTransplants } from './transplant/store';
 import { createDomains } from './domains';
 import { createAnalytics } from './analytics';
 import { createBooking } from './booking/store';
@@ -957,7 +958,14 @@ export function createCore(
         const filtered = !preview && isCollectionPath(hit!.path);
         return answer(
           `"${hit!.hash.slice(0, 32)}${filtered ? '-public' : ''}"`,
-          { 'content-type': contentTypeOf(hit!.path) },
+          {
+            'content-type': contentTypeOf(hit!.path),
+            // Fonts are only loaded across origins with this, and the dashboard shows a site in
+            // a sandboxed frame, which counts as another origin.
+            ...(contentTypeOf(hit!.path).startsWith('font/')
+              ? { 'access-control-allow-origin': '*' }
+              : {}),
+          },
           async () => {
             const raw = await bytesOf(hit!);
             if (!filtered) return raw;
@@ -1231,6 +1239,7 @@ export function createCore(
     ...createAnalytics(db, rt),
     ...createBooking(db, rt),
     ...createDomains(db, rt),
+    transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),
     ...createSocial(db, rt, { listFiles, readFile }),
     ...headScripts,

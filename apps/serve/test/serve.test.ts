@@ -166,6 +166,7 @@ describe('serve worker', () => {
       'purge_auth_data',
       'purge_bookings',
       'purge_expired_sites',
+      'purge_transplants',
       'recheck_domains',
     ]);
     expect(jobs.every((j) => j.lastOk)).toBe(true);

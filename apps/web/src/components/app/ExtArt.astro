@@ -24,6 +24,17 @@ const { id, name } = Astro.props;
         <b style="background:#00a6ff" />
       </span>
     </Fragment>
+  ) : id === 'transplant' ? (
+    <Fragment>
+      <span class="art-note">
+        www.yourshop.com
+        <small>12 pages · 2 forms</small>
+      </span>
+      <span class="art-note">
+        Copied into a draft
+        <small>Same page addresses</small>
+      </span>
+    </Fragment>
   ) : id === 'slot' ? (
     <Fragment>
       <span class="art-note">

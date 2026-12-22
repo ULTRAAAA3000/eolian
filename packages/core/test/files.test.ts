@@ -23,6 +23,9 @@ describe('what may be stored', () => {
       '<svg><script>x()</script></svg>',
       '<svg onload="x()"></svg>',
       '<svg/onload=x()>',
+      '<svg id=">" onload="x()"></svg>',
+      '<svg><a href="java&#10;script:x()"/></svg>',
+      '<?xml-stylesheet type="text/xsl" href="a.xsl"?><svg/>',
       '<svg><a href="jav&#x61;script:x()"/></svg>',
       '<svg><foreignObject/></svg>',
     ]) {

@@ -324,17 +324,37 @@ const about = featured
 
   <Sheet id="new-site" title="New site" open={!!importError}>
     <section>
-      <h3 class="font-semibold">Ask your agent</h3>
+      <h3 class="font-semibold">I already have a website</h3>
       <p class="mt-1 text-ink-soft">
-        Connect it to this address, then ask for a site. It shows up here by itself.
+        Enter its domain. Show that it is yours, and its pages move into a new draft here. This adds
+        the Transplant extension.
       </p>
-      <code class="hash mt-3 block break-all p-3">{mcp}</code>
-      <button type="button" class="btn mt-2" data-copy={mcp}>
-        Copy address
-      </button>
+      <form
+        method="post"
+        action="/dashboard/extensions/transplant"
+        class="mt-3 flex flex-wrap gap-2"
+      >
+        <input type="hidden" name="action" value="scan" />
+        <input type="hidden" name="from" value="new-site" />
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="sr-only">Your domain</span>
+          <input
+            name="url"
+            required
+            inputmode="url"
+            autocapitalize="none"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="www.example.com"
+          />
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Take a look
+        </button>
+      </form>
     </section>
     <section>
-      <h3 class="font-semibold">Import a website you already have</h3>
+      <h3 class="font-semibold">Or upload its files</h3>
       <p class="mt-1 text-ink-soft">
         A zip of the built site, or a public GitHub or GitLab repository.
       </p>
@@ -369,6 +389,16 @@ const about = featured
           Import and publish
         </button>
       </form>
+    </section>
+    <section>
+      <h3 class="font-semibold">Ask your agent</h3>
+      <p class="mt-1 text-ink-soft">
+        Connect it to this address, then ask for a site. It shows up here by itself.
+      </p>
+      <code class="hash mt-3 block break-all p-3">{mcp}</code>
+      <button type="button" class="btn mt-2" data-copy={mcp}>
+        Copy address
+      </button>
     </section>
     <section>
       <h3 class="font-semibold">Already built one without signing in?</h3>

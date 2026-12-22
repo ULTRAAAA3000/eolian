@@ -6,7 +6,8 @@ export { observe, type ObserveOptions } from './observe';
 export { buildReport, runRules, computeScore } from './engine';
 export { defaultRules } from './rules';
 export { normalizeDomain, InvalidDomainError } from './domain';
-export { isPublicIp, safeFetch, BlockedTargetError } from './ssrf';
+export { isPublicIp, safeFetch, assertSafeUrl, BlockedTargetError, DnsFailure } from './ssrf';
+export type { Resolver } from './ssrf';
 export * from './types';
 
 /** One call: observe the domain and produce the report. */

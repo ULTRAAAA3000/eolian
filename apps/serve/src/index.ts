@@ -223,6 +223,13 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
   );
   await tracked(
     core,
+    'purge_transplants',
+    async () => ({ closed: await core.transplant.purge() }),
+    (r) => r.closed > 0,
+    { rethrow: false },
+  );
+  await tracked(
+    core,
     'purge_auth_data',
     () => purgeAuthData({ db: env.CMS_DB }),
     () => false,

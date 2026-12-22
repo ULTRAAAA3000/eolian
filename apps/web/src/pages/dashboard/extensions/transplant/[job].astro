@@ -1,0 +1,381 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import { cancelCopy, CoreError, RenderBusy, stepCopy, type Job } from '@eolian/core';
+import { getCms } from '../../../../lib/cms/runtime';
+import { reservedHosts } from '../../../../lib/cms/domains';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { liveUrl, previewUrl } from '../../../../lib/cms/urls';
+import { shoot } from '../../../../lib/cms/screenshot';
+import { transplant } from '../../../../lib/extensions/defs/transplant';
+import { allowed, SHOT_POLICY, transplantDeps } from '../../../../lib/transplant/runtime';
+
+export const prerender = false;
+
+const cms = await getCms();
+if (!cms) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, cms.core);
+const id = Astro.params.job ?? '';
+if (!account) return Astro.redirect(signInPath(`${transplant.home}/${id}`));
+let job = await cms.core.transplant.getJob(account.id, id);
+if (!job) return new Response('Not found', { status: 404 });
+
+/** "/о-нас" as people read it, not as the address bar encodes it. */
+const readable = (address: string) => {
+  try {
+    return decodeURI(address);
+  } catch {
+    return address;
+  }
+};
+
+const running = (j: Job) => ['rendering', 'assets', 'building'].includes(j.status);
+const site = await cms.core.siteOfAccount(account.id, job.siteId);
+const oldHost = job.startUrl ? new URL(job.startUrl).hostname : '';
+let error: string | null = null;
+
+/** Public address of the copy: the draft while it waits, the live site once published. */
+async function copyUrl(): Promise<string | null> {
+  if (!site) return null;
+  const draft = await cms!.core.draftStatus(site.id);
+  if (draft.exists) return previewUrl(cms!, await cms!.core.previewLabel(site.id));
+  return site.liveCommitId ? liveUrl(cms!, site) : null;
+}
+
+const progress = (j: Job) => {
+  const pages = j.data.pages.filter((p) => p.status !== 'waiting').length;
+  const files = j.data.assets.filter((a) => a.status !== 'waiting').length;
+  const label =
+    j.status === 'rendering'
+      ? `Opening page ${Math.min(pages + 1, j.data.pages.length)} of ${j.data.pages.length}`
+      : j.status === 'assets'
+        ? `Copying files, ${files} of ${j.data.assets.length}`
+        : j.status === 'building'
+          ? 'Putting the site together'
+          : '';
+  const share =
+    j.status === 'rendering'
+      ? (pages / Math.max(1, j.data.pages.length)) * 0.6
+      : j.status === 'assets'
+        ? 0.6 + (files / Math.max(1, j.data.assets.length)) * 0.35
+        : j.status === 'building'
+          ? 0.97
+          : 1;
+  return { running: running(j), label, percent: Math.round(share * 100) };
+};
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, cms.dashOrigin))
+    return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  if (action === 'step') {
+    const deps = transplantDeps(cms);
+    if (!deps) return Response.json({ running: false }, { status: 503 });
+    try {
+      return Response.json(progress(await stepCopy(account.id, job.id, deps)));
+    } catch (e) {
+      if (e instanceof RenderBusy)
+        return Response.json({ ...progress(job), wait: 12, label: 'The browser is busy, waiting' });
+      throw e;
+    }
+  }
+  if (action === 'cancel') {
+    await cancelCopy(cms.core, account.id, job.id);
+    return Astro.redirect(transplant.home!, 303);
+  }
+  if (action === 'domain' && site && oldHost && cms.saas) {
+    try {
+      if (!(await cms.core.getDomain(site.id, oldHost))) {
+        // Same TXT name as the proof of the move: a record already there verifies this too.
+        await cms.core.addDomain(site.id, oldHost, {
+          reserved: reservedHosts(cms),
+          token: await cms.core.transplant.proofToken(account.id, oldHost),
+        });
+      }
+      return Astro.redirect(`/dashboard/${site.id}?domain=added`, 303);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      error = e.message;
+    }
+  } else if (action === 'shot') {
+    const page = job.data.pages[Number(form.get('page'))];
+    const base = await copyUrl();
+    const url =
+      !page || page.status !== 'copied'
+        ? null
+        : form.get('side') === 'new'
+          ? base && base + page.address.slice(1)
+          : page.url;
+    if (!url || !cms.browser) return Response.json({ error: 'There is nothing to show.' });
+    if (!(await allowed(account.id, SHOT_POLICY)))
+      return Response.json({ error: 'Too many screenshots. Open the pages instead.' });
+    const device = form.get('device') === 'phone' ? 'phone' : 'desktop';
+    return Response.json(await shoot(cms.browser, url, device));
+  }
+  if (!error) return new Response('Bad request', { status: 400 });
+}
+
+const now = progress(job);
+const base = await copyUrl();
+const done = job.status === 'done' && !!site;
+const host = oldHost || 'Your move';
+---
+
+<Dash
+  title={`${transplant.name}: ${host}`}
+  eyebrow={account.email}
+  heading={host}
+  intro={transplant.name}
+  signedIn
+  tab={transplant.id}
+  ext={{ id: transplant.id, name: transplant.name }}
+>
+  <span slot="hero" class:list={['chip', done && 'ok', job.status === 'failed' && 'bad']}>
+    <span class="dot" aria-hidden="true"></span>
+    {running(job)
+      ? 'Copying'
+      : done
+        ? 'Ready to check'
+        : job.status === 'failed'
+          ? 'Did not finish'
+          : 'Closed'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href={transplant.home} class="linkbtn inline-block">
+      ← Transplant
+    </a>
+    {job.data.error && <Note tone="warn">{job.data.error}</Note>}
+    {error && <Note tone="warn">{error}</Note>}
+
+    {running(job) && (
+      <section class="card p-5 md:p-6" data-run>
+        <h2 class="display" data-label aria-live="polite">
+          {now.label}
+        </h2>
+        <progress max="100" value={now.percent} class="mt-4 h-2 w-full" data-bar></progress>
+        <p class="sub mt-3">
+          Keep this page open. If you close it, the copy continues when you return.
+        </p>
+        <form method="post" class="mt-5">
+          <input type="hidden" name="action" value="cancel" />
+          <button type="submit" class="btn text-bad">
+            Cancel and delete the draft
+          </button>
+        </form>
+      </section>
+    )}
+
+    {done && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Your draft is ready</h2>
+        <p class="mt-3 max-w-[64ch] text-ink-soft">
+          Nothing is public yet. Compare the pages below, then open the site to edit and publish it.
+        </p>
+        {job.data.problems.length > 0 && (
+          <Note tone="warn" class="mt-4">
+            Fix these before publishing: {job.data.problems.join(' · ')}
+          </Note>
+        )}
+        <div class="mt-5 flex flex-wrap gap-3">
+          <a href={`/dashboard/${site.id}`} class="btn btn-solid">
+            Open the site <span class="arrow">→</span>
+          </a>
+          {base && (
+            <a href={base} class="btn" target="_blank" rel="noopener">
+              Preview ↗
+            </a>
+          )}
+        </div>
+      </section>
+    )}
+
+    {done && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Before and after</h2>
+        <ul class="mt-3 divide-y divide-rule">
+          {job.data.pages.map((p, i) => (
+            <li class="py-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="break-all font-semibold">{p.title || readable(p.address)}</p>
+                  <p class="break-all text-sm text-ink-soft">
+                    {readable(p.address)}
+                    {p.status === 'failed' ? ' · not copied' : ''}
+                    {p.notes.length ? ` · ${p.notes.join(' · ')}` : ''}
+                  </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <a href={p.url} class="btn btn-sm" target="_blank" rel="noopener noreferrer">
+                    Old ↗
+                  </a>
+                  {p.status === 'copied' && base && (
+                    <Fragment>
+                      <a
+                        href={base + p.address.slice(1)}
+                        class="btn btn-sm"
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        New ↗
+                      </a>
+                      <button type="button" class="btn btn-sm" data-compare={i}>
+                        Compare pictures
+                      </button>
+                    </Fragment>
+                  )}
+                </div>
+              </div>
+              <div class="mt-3 hidden grid-cols-2 gap-3" data-shots={i}>
+                <figure>
+                  <figcaption class="sub">Before</figcaption>
+                  <div data-side="old"></div>
+                </figure>
+                <figure>
+                  <figcaption class="sub">After</figcaption>
+                  <div data-side="new"></div>
+                </figure>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {done && job.data.forms.length > 0 && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Forms</h2>
+        <p class="mt-3 max-w-[64ch] text-ink-soft">
+          They now send messages to Eolian, where you read them under Messages. Send a test after
+          you publish.
+        </p>
+        <ul class="mt-3 space-y-1 text-sm">
+          {job.data.forms.map((f) => (
+            <li class="break-words">
+              <strong>{f.name}</strong> on {readable(f.page)}: {f.fields.join(', ')}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    {done && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Your domain</h2>
+        {cms.saas ? (
+          <Fragment>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">
+              Optional. Publish the copy first, then connect {oldHost}. Keep the old hosting until{' '}
+              <a href="/doctor" class="underline underline-offset-4">
+                Site Doctor
+              </a>{' '}
+              says the new address is healthy.
+            </p>
+            <form method="post" class="mt-4">
+              <input type="hidden" name="action" value="domain" />
+              <button type="submit" class="btn">
+                Connect {oldHost}
+              </button>
+            </form>
+          </Fragment>
+        ) : (
+          <p class="mt-3 max-w-[64ch] text-ink-soft">
+            Connecting your own domain is not switched on yet. Publish the copy to get its Eolian
+            address, and keep {oldHost} on the old hosting for now.
+          </p>
+        )}
+      </section>
+    )}
+
+    {(job.data.lost.length > 0 || job.data.warnings.length > 0) && (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Before you switch</h2>
+        <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-soft">
+          {[...job.data.lost, ...job.data.warnings].map((t) => (
+            <li>{t}</li>
+          ))}
+        </ul>
+      </section>
+    )}
+  </section>
+</Dash>
+
+<script>
+  interface Answer {
+    running?: boolean;
+    label?: string;
+    percent?: number;
+    wait?: number;
+    data?: string;
+    mimeType?: string;
+    error?: string;
+  }
+  const post = async (fields: Record<string, string>): Promise<Answer> => {
+    const res = await fetch(location.pathname, {
+      method: 'POST',
+      body: new URLSearchParams(fields),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    return (await res.json()) as Answer;
+  };
+  const sleep = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
+
+  const run = document.querySelector('[data-run]');
+  if (run) {
+    const label = run.querySelector('[data-label]')!;
+    const bar = run.querySelector<HTMLProgressElement>('[data-bar]')!;
+    let last = '';
+    let same = 0;
+    let failed = 0;
+    (async () => {
+      for (;;) {
+        try {
+          const p = await post({ action: 'step' });
+          failed = 0;
+          if (!p.running) break;
+          label.textContent = p.label ?? '';
+          bar.value = p.percent ?? 0;
+          // No movement usually means another tab holds the step.
+          same = p.label === last ? same + 1 : 0;
+          last = p.label ?? '';
+          await sleep(p.wait ?? (same > 1 ? 5 : 0.3));
+        } catch {
+          if (++failed > 4) {
+            label.textContent = 'The copy stopped. Reload the page to continue.';
+            return;
+          }
+          await sleep(5 * failed);
+        }
+      }
+      location.reload();
+    })();
+  }
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-compare]')) {
+    button.addEventListener('click', async () => {
+      const page = button.dataset.compare!;
+      const box = document.querySelector<HTMLElement>(`[data-shots="${page}"]`)!;
+      box.classList.remove('hidden');
+      box.classList.add('grid');
+      button.disabled = true;
+      const device = innerWidth < 700 ? 'phone' : 'desktop';
+      for (const side of ['old', 'new']) {
+        const at = box.querySelector(`[data-side="${side}"]`)!;
+        at.textContent = 'Taking a picture…';
+        const shot = await post({ action: 'shot', page, side, device }).catch((): Answer => ({
+          error: 'No picture this time.',
+        }));
+        if (shot.data) {
+          const img = new Image();
+          img.src = `data:${shot.mimeType};base64,${shot.data}`;
+          img.alt = side === 'old' ? 'The old page' : 'The copied page';
+          img.className = 'w-full rounded-lg border border-rule';
+          at.replaceChildren(img);
+        } else at.textContent = shot.error ?? '';
+      }
+      button.disabled = false;
+    });
+  }
+</script>

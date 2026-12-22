@@ -2,6 +2,7 @@ import { resolveRef } from './checks';
 import type { Core } from './core';
 import type { BlobStore, Runtime, SqlDatabase } from './ports';
 import { blobKey } from './hash';
+import { dropStage } from './transplant/store';
 import { buildSourceKey } from './builds';
 import { REPORT_RETENTION_MS } from './moderation';
 import { systemRuntime } from './ports';
@@ -212,7 +213,23 @@ export async function deleteSiteData(
       .all<{ id: string }>()
   ).results;
   for (const q of queued) await deps.blobs.delete(buildSourceKey(q.id));
+  // Staged pages of a copy that was still running.
+  const copies = (
+    await deps.db
+      .prepare(`SELECT id, data FROM transplant_jobs WHERE site_id = ?`)
+      .bind(id)
+      .all<{ id: string; data: string }>()
+  ).results;
+  for (const c of copies) await dropStage(deps.blobs, { id: c.id, data: JSON.parse(c.data) });
   await deps.db.batch([
+    deps.db
+      .prepare(
+        `UPDATE transplant_jobs SET data = '{"pages":[],"assets":[],"bytes":0,"warnings":[],"lost":[],"forms":[],"problems":[]}',
+           start_url = '',
+           status = CASE WHEN status IN ('done','cancelled') THEN status ELSE 'cancelled' END
+         WHERE site_id = ?1`,
+      )
+      .bind(id),
     // The rows stay: they are what the monthly build limits count.
     deps.db
       .prepare(
@@ -298,6 +315,8 @@ export async function deleteAccountData(
     deps.db.prepare(`DELETE FROM usage_monthly WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM pro_interest WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM build_jobs WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM transplant_jobs WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM transplant_proofs WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM accounts WHERE id = ?1`).bind(accountId),
   ]);
   return { sites: sites.length, domains };

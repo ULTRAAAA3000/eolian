@@ -1,0 +1,299 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import {
+  CoreError,
+  MAX_PAGES,
+  parseSiteUrl,
+  proofRecord,
+  scanSite,
+  startCopy,
+  type ScanResult,
+} from '@eolian/core';
+import { getCms, getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { transplant } from '../../../../lib/extensions/defs/transplant';
+import { installBuiltin, isInstalled, uninstallBuiltin } from '../../../../lib/extensions/builtin';
+import {
+  allowed,
+  SCAN_POLICY,
+  START_POLICY,
+  transplantDeps,
+} from '../../../../lib/transplant/runtime';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+const cms = await getCms();
+if (!rt || !cms) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect(signInPath(transplant.home!));
+
+const deps = transplantDeps(cms);
+let installed = await isInstalled(rt.core, account.id, transplant.id);
+let address = '';
+let error: string | null = null;
+let scan: ScanResult | null = null;
+let proof: ReturnType<typeof proofRecord> | null = null;
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = form.get('action');
+  if (action === 'install') {
+    await installBuiltin(rt.core, account.id, transplant.id);
+    return Astro.redirect(transplant.home!, 303);
+  }
+  if (action === 'uninstall') {
+    await uninstallBuiltin(rt.core, account.id, transplant.id);
+    return Astro.redirect(transplant.home!, 303);
+  }
+  address = String(form.get('url') ?? '').slice(0, 500);
+  // "New site" says it adds the extension, so the press there is the Install.
+  if (action === 'scan' && form.get('from') === 'new-site' && !installed) {
+    await installBuiltin(rt.core, account.id, transplant.id);
+    installed = true;
+  }
+  if (installed && deps && (action === 'scan' || action === 'start')) {
+    try {
+      const url = parseSiteUrl(address);
+      if (!(await allowed(account.id, action === 'scan' ? SCAN_POLICY : START_POLICY)))
+        throw new CoreError('limit', 'Too many attempts. Wait an hour and try again.');
+      if (action === 'start') {
+        const job = await startCopy(url.toString(), account.id, deps);
+        return Astro.redirect(`${transplant.home}/${job.id}`, 303);
+      }
+      scan = await scanSite(url.toString(), deps.download);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      error = e.message;
+      // A missing proof keeps the report on screen, so the instructions stay in view.
+      if (action === 'start' && e.code === 'blocked') {
+        scan = await scanSite(address, deps.download).catch(() => null);
+      }
+    }
+    if (scan) {
+      const host = new URL(scan.url).hostname;
+      proof = proofRecord(host, await rt.core.transplant.proofToken(account.id, host));
+      address = scan.url;
+    }
+  }
+}
+installed = await isInstalled(rt.core, account.id, transplant.id);
+const jobs = installed ? await rt.core.transplant.listJobs(account.id) : [];
+const status: Record<string, string> = {
+  rendering: 'Copying',
+  assets: 'Copying',
+  building: 'Copying',
+  done: 'Ready',
+  failed: 'Did not finish',
+  cancelled: 'Cancelled',
+};
+---
+
+<Dash
+  title={transplant.name}
+  eyebrow={account.email}
+  heading={transplant.name}
+  intro={transplant.tagline}
+  signedIn
+  tab={installed ? transplant.id : 'extensions'}
+  ext={{ id: transplant.id, name: transplant.name }}
+>
+  <span slot="hero" class:list={['chip', installed && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {installed ? 'Installed' : 'Not installed'}
+  </span>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions" class="linkbtn inline-block">
+      ← All extensions
+    </a>
+    {error && <Note tone="warn">{error}</Note>}
+    {!deps && <Note tone="warn">Copying is switched off on this server for now.</Note>}
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_23.75rem]">
+      <div class="min-w-0 space-y-6">
+        {!installed ? (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Install</h2>
+            <p class="mt-3 max-w-[64ch] text-ink-soft">{transplant.description}</p>
+            <form method="post" class="mt-5">
+              <input type="hidden" name="action" value="install" />
+              <button type="submit" class="btn btn-solid">
+                Install Transplant <span class="arrow">→</span>
+              </button>
+            </form>
+          </section>
+        ) : (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Your site's address</h2>
+            <form method="post" class="mt-4 flex flex-wrap items-end gap-3" data-wait="Looking…">
+              <input type="hidden" name="action" value="scan" />
+              <label class="block min-w-0 flex-1">
+                <span class="sr-only">Address</span>
+                <input
+                  name="url"
+                  value={address}
+                  required
+                  inputmode="url"
+                  autocapitalize="none"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="www.example.com"
+                />
+              </label>
+              <button type="submit" class="btn btn-solid" disabled={!deps}>
+                Take a look
+              </button>
+            </form>
+            <p class="sub mt-3">Looking is free and changes nothing.</p>
+          </section>
+        )}
+
+        {scan && proof && (
+          <>
+            <section class="card p-5 md:p-6">
+              <h2 class="display break-words">{scan.title}</h2>
+              <p class="mt-2 text-ink-soft">
+                {scan.found} {scan.found === 1 ? 'page' : 'pages'} found
+                {scan.found > MAX_PAGES ? `, the first ${MAX_PAGES} are copied` : ''}
+                {scan.builder ? ` · built with ${scan.builder}` : ''}
+                {scan.forms.message ? ` · ${scan.forms.message} form(s) on the start page` : ''}
+              </p>
+              <details class="mt-3">
+                <summary class="linkbtn cursor-pointer select-none">Show the pages</summary>
+                <ul class="mt-2 space-y-1 text-sm text-ink-soft">
+                  {scan.pages.map((p) => (
+                    <li class="break-all">{p}</li>
+                  ))}
+                </ul>
+              </details>
+              {scan.lost.length > 0 && (
+                <Fragment>
+                  <h3 class="mt-5 font-semibold">What will not move</h3>
+                  <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-soft">
+                    {scan.lost.map((t) => (
+                      <li>{t}</li>
+                    ))}
+                  </ul>
+                </Fragment>
+              )}
+              {scan.warnings.map((w) => (
+                <Note tone="warn" class="mt-4">
+                  {w}
+                </Note>
+              ))}
+              <p class="mt-4">
+                <a
+                  class="linkbtn"
+                  href={`/doctor?domain=${encodeURIComponent(new URL(scan.url).hostname)}`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Check this domain with Site Doctor ↗
+                </a>
+              </p>
+            </section>
+            <section class="card p-5 md:p-6">
+              <h2 class="display">Show that it is yours</h2>
+              <p class="mt-3 max-w-[64ch] text-ink-soft">
+                Do one of these three, then press the button. It stops others from copying your
+                site.
+              </p>
+              <dl class="mt-4 space-y-4 text-sm">
+                <div>
+                  <dt class="font-semibold">A DNS record (type TXT)</dt>
+                  <dd class="mt-1 break-all text-ink-soft">
+                    Name <code>{proof.dns.name}</code>
+                    <br />
+                    Value <code>{proof.dns.value}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt class="font-semibold">Or a tag in the &lt;head&gt; of your start page</dt>
+                  <dd class="mt-1 break-all text-ink-soft">
+                    <code>{proof.meta}</code>
+                    <br />
+                    Site builders have a "custom code" or "head code" field for this.
+                  </dd>
+                </div>
+                <div>
+                  <dt class="font-semibold">Or a file</dt>
+                  <dd class="mt-1 break-all text-ink-soft">
+                    <code>{proof.file.path}</code> containing <code>{proof.file.content}</code>
+                  </dd>
+                </div>
+              </dl>
+              <form method="post" class="mt-5" data-wait="Checking…">
+                <input type="hidden" name="action" value="start" />
+                <input type="hidden" name="url" value={scan.url} />
+                <button type="submit" class="btn btn-blue">
+                  Check and copy <span class="arrow">→</span>
+                </button>
+              </form>
+            </section>
+          </>
+        )}
+
+        {jobs.length > 0 && (
+          <section class="card p-5 md:p-6">
+            <h2 class="display">Your moves</h2>
+            <ul class="mt-3 divide-y divide-rule">
+              {jobs
+                .filter((j) => j.startUrl)
+                .map((j) => (
+                  <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <span class="min-w-0 truncate font-semibold">
+                      {new URL(j.startUrl).hostname}
+                    </span>
+                    <a href={`${transplant.home}/${j.id}`} class="btn">
+                      {status[j.status]}
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </section>
+        )}
+        {installed && (
+          <form method="post">
+            <input type="hidden" name="action" value="uninstall" />
+            <button type="submit" class="btn text-bad">
+              Uninstall
+            </button>
+          </form>
+        )}
+      </div>
+      <aside class="min-w-0">
+        <section class="card p-5">
+          <h2 class="display">How it works</h2>
+          <ol class="mt-3 space-y-2 text-sm text-ink-soft">
+            {[
+              'Paste the address and see what can move.',
+              'Show the site is yours with a DNS record, a tag or a file.',
+              'Eolian opens each page in a browser and copies it into a draft.',
+              'Compare old and new, then publish and point your domain here.',
+            ].map((text, i) => (
+              <li class="flex items-start gap-2.5">
+                <span class="step av !h-5 !w-5 shrink-0 !text-[0.6875rem]">{i + 1}</span>
+                {text}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </aside>
+    </div>
+  </section>
+</Dash>
+
+<script>
+  // These requests take seconds: say so, and take no second press.
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-wait]')) {
+    form.addEventListener('submit', () => {
+      const button = form.querySelector('button');
+      if (!button) return;
+      button.disabled = true;
+      button.textContent = form.dataset.wait ?? '';
+    });
+  }
+</script>

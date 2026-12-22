@@ -95,7 +95,8 @@ export function createDomains(db: SqlDatabase, rt: Runtime) {
   async function addDomain(
     siteId: string,
     input: string,
-    opts: { reserved?: string[] } = {},
+    /** `token`: a TXT value this account already publishes for the name (Transplant). */
+    opts: { reserved?: string[]; token?: string } = {},
   ): Promise<CustomDomain> {
     const n = normalizeHostname(input);
     if ('error' in n) throw new CoreError('invalid', n.error);
@@ -120,7 +121,7 @@ export function createDomains(db: SqlDatabase, rt: Runtime) {
       .prepare(
         `INSERT INTO custom_domains (hostname, site_id, status, dns_records, verify_token, created_at) VALUES (?, ?, 'pending', '[]', ?, ?)`,
       )
-      .bind(n.hostname, siteId, rt.id('v').slice(2), rt.now())
+      .bind(n.hostname, siteId, opts.token ?? rt.id('v').slice(2), rt.now())
       .run();
     return (await getDomain(siteId, n.hostname))!;
   }

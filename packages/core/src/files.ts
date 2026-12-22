@@ -218,20 +218,33 @@ function cleanWebp(b: Uint8Array): Uint8Array | null {
 
 const SVG_ACTIVE: [string, RegExp][] = [
   ['a script', /<\s*(?:\w+:)?script\b/i],
-  ['an event handler', /<[^>]*[\s/"']on[a-z]+\s*=/i],
-  ['a javascript: link', /(?:javascript|vbscript)\s*:/i],
+  ['an event handler', /[\s/"']on[a-z]{3,}\s*=/i],
+  ['a javascript: link', /(?:j\s*a\s*v\s*a|v\s*b)\s*s\s*c\s*r\s*i\s*p\s*t\s*:/i],
   ['embedded HTML', /<\s*(?:\w+:)?(?:foreignObject|iframe|embed|object)\b/i],
   ['an XML entity definition', /<!ENTITY/i],
+  // XSLT can write a whole page with scripts.
+  ['a transformation stylesheet', /<\?xml-stylesheet(?![^>]{0,500}text\/css)/i],
 ];
 
 const PDF_ACTIVE = /\/(?:JavaScript|JS|Launch|EmbeddedFile)(?=[\s/<>([]|$)/;
 
 /** The readable part of a PDF: stream data is skipped, "#41" escapes in names are undone. */
-const pdfObjects = (bytes: Uint8Array) =>
-  new TextDecoder('latin1')
-    .decode(bytes)
-    .replace(/\bstream\r?\n[\s\S]*?endstream/g, '')
-    .replace(/#([0-9a-f]{2})/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)));
+const pdfObjects = (bytes: Uint8Array) => {
+  const text = new TextDecoder('latin1').decode(bytes);
+  // Found by hand: a file of nothing but opened streams would keep one regular expression busy.
+  const opening = /\bstream\r?\n/g;
+  let rest = '';
+  let at = 0;
+  for (let m; (m = opening.exec(text));) {
+    const end = text.indexOf('endstream', opening.lastIndex);
+    if (end < 0) break;
+    rest += text.slice(at, m.index);
+    at = opening.lastIndex = end + 'endstream'.length;
+  }
+  return (rest + text.slice(at)).replace(/#([0-9a-f]{2})/gi, (_, n: string) =>
+    String.fromCharCode(parseInt(n, 16)),
+  );
+};
 
 const MAGIC: Record<string, (b: Uint8Array) => boolean> = {
   woff: (b) => ascii(b, 0, 4) === 'wOFF',
