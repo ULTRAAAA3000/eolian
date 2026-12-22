@@ -224,3 +224,13 @@ describe('analytics and inbox', () => {
     expect(compact(25000)).toBe('25k');
   });
 });
+
+describe('VaneClient in Workers', () => {
+  it('calls fetch as a plain function, never as a method of the client', async () => {
+    const strict = async function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+      return new Response(JSON.stringify({ ok: true, channels: [] }));
+    } as unknown as typeof fetch;
+    await expect(new VaneClient(KEY, strict).channels()).resolves.toEqual([]);
+  });
+});
