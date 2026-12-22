@@ -6,17 +6,12 @@ interface Props {
   size?: 'md' | 'lg' | 'xl';
 }
 const { id, name, size = 'md' } = Astro.props;
-const marks: Record<string, 'svg' | 'png'> = {
-  vane: 'svg',
-  gladnod: 'svg',
-  touch: 'svg',
-  transplant: 'png',
-};
+const marks = ['vane', 'gladnod', 'touch', 'transplant'];
 ---
 
 <span class:list={['ext-logo', size === 'lg' && 'lg', size === 'xl' && 'xl']} aria-hidden="true">
-  {marks[id] ? (
-    <img src={`/ext/${id}.${marks[id]}`} alt="" width="56" height="56" loading="lazy" />
+  {marks.includes(id) ? (
+    <img src={`/ext/${id}.svg`} alt="" width="56" height="56" loading="lazy" />
   ) : (
     name.charAt(0).toUpperCase()
   )}

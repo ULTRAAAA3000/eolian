@@ -681,7 +681,6 @@ body:has(> .app) {
 }
 .app .ext-art-transplant {
   background: #e2f6f1;
-  align-items: center;
 }
 .app .ext-art-vane {
   background: #eeecff;
