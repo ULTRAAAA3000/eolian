@@ -12,6 +12,7 @@ export const ALL: APIRoute = async ({ request }) => {
   if (!cms) return new Response('Not found', { status: 404 });
   return handleDeploy(request, {
     core: cms.core,
+    builds: cms.builds,
     store: getDoctorDeps().store,
     liveUrl: (site) => siteUrl(cms, site),
     reviewUrl: (site) => reviewUrl(cms, site),

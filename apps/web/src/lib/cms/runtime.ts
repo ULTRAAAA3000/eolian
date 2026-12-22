@@ -6,8 +6,10 @@ import type { BrowserBinding } from './screenshot';
 import { createResendMailer, type Mailer } from '../waitlist/mailer';
 import {
   applyMigrations,
+  createBuilds,
   createCore,
   r2BlobStore,
+  type Builds,
   type Core,
   type R2BucketLike,
   type SqlDatabase,
@@ -62,6 +64,8 @@ const migrated = new WeakSet<object>();
 
 export interface CmsRuntime {
   core: Core;
+  /** Cloud build queue; `available()` says whether apps/build is there to serve it. */
+  builds: Builds;
   origin: string;
   /** Origin of dashboard, sign-in and claim pages (see lib/hosts.ts). */
   dashOrigin: string;
@@ -108,6 +112,7 @@ export async function getCms(): Promise<CmsRuntime | null> {
   });
   return {
     core,
+    builds: createBuilds({ db: e.CMS_DB, blobs: r2BlobStore(e.CMS_FILES) }),
     origin: mainOrigin(e),
     dashOrigin: cleanOrigin(e.DASH_URL) ?? mainOrigin(e),
     sitesDomain: cleanDomain(e.SITES_DOMAIN),

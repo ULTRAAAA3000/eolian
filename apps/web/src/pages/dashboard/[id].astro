@@ -4,6 +4,7 @@ import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
 import Visitors from '../../components/app/Visitors.astro';
 import PublishNote from '../../components/app/PublishNote.astro';
+import BuildNote from '../../components/app/BuildNote.astro';
 import PublishMode from '../../components/app/PublishMode.astro';
 import Languages from '../../components/app/Languages.astro';
 import {
@@ -79,7 +80,9 @@ if (Astro.request.method === 'POST') {
         source: await sourceFromForm(form),
         site,
         stripExternalScripts: form.get('strip') === 'on',
+        builds: cms.builds,
       });
+      if (r.build) return Astro.redirect(here, 303);
       return Astro.redirect(`${here}?imported=${r.version}&skipped=${r.skipped.length}`, 303);
     } else if (action === 'add-domain') {
       if (!cms.saas) throw new CoreError('blocked', 'Custom domains are not switched on yet.');
@@ -278,6 +281,7 @@ const fmt = (ms: number) =>
     )}
 
     <PublishNote core={core} site={site} />
+    <BuildNote builds={cms.builds} site={site} />
 
     <div class="studio-main">
       <div id="canvas-wrap" class="canvas">
