@@ -1,0 +1,142 @@
+---
+// Examples, price, questions, the two MCP addresses and the footer.
+import Streams from '../Streams.astro';
+import { FAQ } from '../../lib/faq';
+import { FOOTER_GROUPS } from '../../lib/site';
+
+const questions = FAQ.filter((i) => i.home);
+const links: { href: string; label: string }[] = FOOTER_GROUPS.flatMap((g) => [...g.links]);
+const examples = [
+  {
+    name: "Mila's",
+    nav: 'Bread · Visit · Contact',
+    head: 'Bread that takes its time.',
+    kind: 'a bakery',
+    style: 'background:#f7f1e8;color:#2a2218',
+  },
+  {
+    name: 'Still Room',
+    nav: 'Classes · Teachers · Book',
+    head: 'Breathe before the day starts.',
+    kind: 'a yoga studio',
+    style: 'background:#e9efe9;color:#1d2b22',
+  },
+  {
+    name: 'Novak & Dvorak',
+    nav: 'Work · Studio · Write',
+    head: 'Houses that sit quietly.',
+    kind: 'an architecture studio',
+    style: 'background:#14171f;color:#eceae4',
+  },
+];
+const endpoints = [
+  {
+    url: 'https://eolian.app/mcp',
+    text: 'No account needed. Your agent publishes at once; sign in within 48 hours to keep the site.',
+  },
+  {
+    url: 'https://eolian.app/mcp/account',
+    text: 'With your account. Allow access once and sites go straight to your dashboard.',
+  },
+];
+---
+
+<div id="examples" class="examples">
+  <div class="examples-head">
+    <h2>
+      Made for places <em class="accent">like these.</em>
+    </h2>
+    <p class="sub">Made-up examples. Swipe sideways.</p>
+  </div>
+  <div class="rail" tabindex="0" aria-label="Example sites">
+    {examples.map((e) => (
+      <div class="ex" style={e.style}>
+        <div class="ex-nav">
+          <b>{e.name}</b>
+          <span>{e.nav}</span>
+        </div>
+        <h3>{e.head}</h3>
+        <span class="mono">{e.kind}</span>
+      </div>
+    ))}
+  </div>
+</div>
+
+<div class="price" id="pricing">
+  <div class="sec wide">
+    <h2>
+      Free while we are <em class="accent">in beta.</em>
+    </h2>
+    <span class="zero">€0</span>
+    <p class="sub">
+      No card needed. Downloading your site stays free.
+      <a class="textlink" href="/pricing">
+        See what comes later
+      </a>
+      .
+    </p>
+  </div>
+</div>
+
+<div class="sec faq" id="faq">
+  <h2 class="center">
+    Good <em class="accent">questions.</em>
+  </h2>
+  <div class="qa">
+    {questions.map((it) => (
+      <details>
+        <summary>{it.q}</summary>
+        <p>{it.a}</p>
+      </details>
+    ))}
+  </div>
+  <p class="morelink">
+    <a href="/faq">All questions →</a>
+  </p>
+</div>
+
+<div class="end" id="start">
+  <!-- Old links and emails point at #waitlist. -->
+  <span id="waitlist" aria-hidden="true"></span>
+  <Streams
+    class="streams"
+    width={1200}
+    height={700}
+    count={34}
+    y={330}
+    amp={210}
+    colors={['#00a6ff', '#8fd2ff', '#2d6db5']}
+    opacity={[0.05, 0.45]}
+  />
+  <h2>
+    One address,
+    <br />
+    <em>you’re in.</em>
+  </h2>
+  <div class="endpoints">
+    {endpoints.map((e) => (
+      <>
+        <div class="url">
+          <code>{e.url}</code>
+          <button type="button" data-copy={e.url} aria-label={`Copy ${e.url}`}>
+            Copy
+          </button>
+        </div>
+        <p>{e.text}</p>
+      </>
+    ))}
+    <a class="textlink" href="/docs#start">
+      Claude Code, Cursor and other clients
+    </a>
+  </div>
+  <footer>
+    <nav class="foot" aria-label="Footer">
+      {links.map((l) => (
+        <a href={l.href}>{l.label}</a>
+      ))}
+      <a href="https://WYSB.eu" target="_blank" rel="noopener">
+        Powered by <b>WYSB</b>
+      </a>
+    </nav>
+  </footer>
+</div>

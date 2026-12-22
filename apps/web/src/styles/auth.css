@@ -1,0 +1,297 @@
+/*
+ * Sign-in and sign-up: a form half and a picture half that trade places.
+ * The two are separate pages; a cross-document view transition moves the halves between them.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+.app.auth {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  font-weight: 300;
+}
+.app.auth-signup {
+  --color-paper: #eaf3fa;
+}
+:root[data-theme='dark'] .app.auth-signup {
+  --color-paper: #0c1427;
+}
+
+.auth-box {
+  display: grid;
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  width: 100%;
+  max-width: 65rem;
+  min-height: 41.25rem;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--color-card);
+  box-shadow:
+    0 0 0 1px rgb(16 20 31 / 0.08),
+    0 50px 100px -30px rgb(16 40 80 / 0.28);
+}
+.auth-pane {
+  view-transition-name: auth-pane;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 2rem 3.5rem;
+  background: var(--color-card);
+}
+.auth-art {
+  view-transition-name: auth-art;
+  position: relative;
+  min-height: 13.75rem;
+  overflow: hidden;
+}
+.auth-signup .auth-box {
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+}
+.auth-signup .auth-pane {
+  order: 2;
+}
+.auth-signup .auth-art {
+  order: 1;
+}
+.auth-form {
+  width: 100%;
+  margin-block: auto;
+  padding-block: 2rem;
+}
+
+.auth-form h1 {
+  margin: 0;
+  font-size: 2.6rem;
+  font-weight: 200;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.auth-form h1 em {
+  font-family: 'Instrument Serif', serif;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.app.auth .eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.app.auth input:not([type='hidden'], [type='checkbox']) {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+  font-size: 1rem;
+  transition: border-color 0.3s;
+}
+.app.auth input:not([type='hidden'], [type='checkbox']):focus-visible {
+  outline: none;
+  border-bottom-color: #00a6ff;
+  box-shadow: 0 1px 0 #00a6ff;
+}
+.app.auth .btn {
+  min-height: 3.1rem;
+  border-radius: 40px;
+  font-weight: 400;
+}
+
+.auth-art.dusk {
+  background: radial-gradient(120% 90% at 80% 0%, #17264a, #0b1020 65%);
+  color: #f4f5f7;
+}
+.auth-art.day {
+  background: linear-gradient(#cfe8fb, #eef7fe 60%, #fff8ee);
+  color: #10141f;
+}
+.scene svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scene .s {
+  font-family: 'Instrument Serif', serif;
+}
+.scene .m {
+  font-family: var(--font-mono);
+}
+.caption {
+  position: absolute;
+  right: 2.75rem;
+  bottom: 2.4rem;
+  left: 2.75rem;
+  font-family: 'Instrument Serif', serif;
+  font-size: 1.875rem;
+  font-style: italic;
+  line-height: 1.15;
+}
+.drift {
+  animation: drift 9s ease-in-out infinite alternate;
+}
+.leaf {
+  animation: drift 6s ease-in-out infinite alternate;
+}
+.lift {
+  animation: lift 1.4s 0.35s cubic-bezier(0.25, 1, 0.35, 1) backwards;
+}
+@keyframes drift {
+  from {
+    transform: translateY(-6px);
+  }
+  to {
+    transform: translateY(8px);
+  }
+}
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translate(-60px, 210px) rotate(-28deg);
+  }
+}
+.auth-back {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  margin-top: 0.75rem;
+  color: var(--color-ink-soft);
+}
+
+.auth-swap {
+  display: inline-block;
+  padding-block: 0.5rem;
+  color: var(--color-link);
+  font-weight: 400;
+}
+
+/* The swap itself. */
+::view-transition-group(auth-pane),
+::view-transition-group(auth-art) {
+  animation-duration: 0.9s;
+  animation-timing-function: cubic-bezier(0.75, 0, 0.2, 1);
+}
+::view-transition-group(auth-art) {
+  z-index: 2;
+}
+::view-transition-old(auth-pane),
+::view-transition-new(auth-pane),
+::view-transition-old(auth-art),
+::view-transition-new(auth-art) {
+  height: 100%;
+  overflow: clip;
+  object-fit: cover;
+  mix-blend-mode: normal;
+}
+::view-transition-old(auth-pane) {
+  animation: auth-out 0.3s both;
+}
+::view-transition-new(auth-pane) {
+  animation: auth-in 0.45s 0.45s both;
+}
+::view-transition-old(auth-art) {
+  animation: auth-out 0.6s 0.2s both;
+}
+::view-transition-new(auth-art) {
+  animation: auth-fade 0.6s 0.2s both;
+}
+@keyframes auth-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes auth-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+@keyframes auth-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Browsers without cross-document view transitions (class set by layouts/Auth.astro). */
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+  .swap-in .auth-pane,
+  .swap-in .auth-art {
+    animation: swap-in 0.9s cubic-bezier(0.75, 0, 0.2, 1) backwards;
+  }
+  .swap-in .auth-art {
+    position: relative;
+    z-index: 2;
+  }
+  .auth-signin.swap-in .auth-pane {
+    --from: 117.4%;
+  }
+  .auth-signin.swap-in .auth-art {
+    --from: -85.2%;
+  }
+  .auth-signup.swap-in .auth-pane {
+    --from: -117.4%;
+  }
+  .auth-signup.swap-in .auth-art {
+    --from: 85.2%;
+  }
+}
+@keyframes swap-in {
+  from {
+    transform: translateX(var(--from, 0));
+  }
+}
+
+/* Phones: the halves are stacked and trade places top to bottom. */
+@media (max-width: 860px) {
+  .app.auth {
+    justify-content: flex-start;
+    padding: 0.75rem;
+  }
+  .auth-box,
+  .auth-signup .auth-box {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 30rem;
+    min-height: 0;
+  }
+  .auth-pane {
+    padding: 1.25rem 1.375rem;
+  }
+  .auth-form {
+    padding-block: 1.5rem 0.5rem;
+  }
+  .auth-form h1 {
+    font-size: 2.25rem;
+  }
+  .auth-art {
+    height: 13.75rem;
+  }
+  .scene svg {
+    left: 30%;
+    width: 70%;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24%);
+    mask-image: linear-gradient(to right, transparent, #000 24%);
+  }
+  .caption {
+    top: 50%;
+    right: 62%;
+    bottom: auto;
+    left: 1.125rem;
+    transform: translateY(-50%);
+    font-size: 1.35rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth * {
+    animation: none !important;
+  }
+}

@@ -1,0 +1,86 @@
+---
+// The picture half of sign-in and sign-up. Decorative: everything on it is made up.
+import Streams from './Streams.astro';
+
+interface Props {
+  mode: 'signin' | 'signup';
+}
+const signup = Astro.props.mode === 'signup';
+const versions = [
+  { x: 84, y: 100, title: 'Open on Sunday', when: 'TODAY' },
+  { x: 190, y: 196, title: 'Auch auf Deutsch', when: 'YESTERDAY' },
+  { x: 112, y: 292, title: 'Now with prices', when: 'LAST WEEK' },
+];
+---
+
+<aside class:list={['auth-art', signup ? 'day' : 'dusk']}>
+  <div class="scene" aria-hidden="true">
+    <Streams
+      class="scene-lines"
+      lineClass="drift"
+      width={560}
+      height={660}
+      count={30}
+      y={signup ? 380 : 360}
+      amp={signup ? 170 : 150}
+      colors={signup ? ['#0071b3', '#00a6ff', '#7cc7f5'] : ['#00a6ff', '#8fd2ff', '#2d6db5']}
+      opacity={signup ? [0.05, 0.45] : [0.06, 0.55]}
+      preserve="xMidYMid slice"
+    />
+    <svg class="scene-things" viewBox="0 0 560 660" preserveAspectRatio="xMidYMid slice">
+      {signup ? (
+        <g class="lift">
+          <g class="leaf">
+            <g transform="translate(176,108) rotate(7)">
+              <rect
+                width="216"
+                height="284"
+                rx="12"
+                fill="#ffffff"
+                stroke="#10141f"
+                stroke-opacity=".08"
+              />
+              <text x="26" y="44" class="s" font-size="17" fill="#10141f">
+                Your site
+              </text>
+              <path d="M26 62H190" stroke="#e3e6ea" />
+              <text x="26" y="112" class="s" font-size="34" fill="#10141f">
+                Hello,
+              </text>
+              <text x="26" y="146" class="s" font-style="italic" font-size="34" fill="#0071b3">
+                world.
+              </text>
+              <path d="M26 178H174M26 194H150M26 210H166" stroke="#d3d7de" stroke-width="2" />
+              <rect x="26" y="232" width="92" height="28" rx="14" fill="none" stroke="#0071b3" />
+            </g>
+          </g>
+        </g>
+      ) : (
+        versions.map((v, i) => (
+          <g class="leaf" style={`animation-delay:${i * -2}s`}>
+            <g transform={`translate(${v.x},${v.y})`}>
+              <rect
+                width="270"
+                height="74"
+                rx="12"
+                fill="#ffffff"
+                fill-opacity=".08"
+                stroke="#ffffff"
+                stroke-opacity=".22"
+              />
+              <text x="22" y="33" class="s" font-size="21" fill="#f4f5f7">
+                {v.title}
+              </text>
+              <text x="22" y="56" class="m" font-size="10" letter-spacing="1.5" fill="#9fb0cc">
+                {v.when}
+              </text>
+            </g>
+          </g>
+        ))
+      )}
+    </svg>
+  </div>
+  <p class="caption">
+    {signup ? 'Your first site is one sentence away.' : 'Every version, right where you left it.'}
+  </p>
+</aside>
