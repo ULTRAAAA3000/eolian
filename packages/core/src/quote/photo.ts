@@ -7,8 +7,6 @@ export const PHOTO_LIMITS = {
   bytes: 1_500_000,
   /** All request photos of one site together. */
   perSiteBytes: 200_000_000,
-  /** Pixels on a side; a tiny file can declare a huge picture. */
-  side: 8000,
 } as const;
 
 export type PhotoKind = 'jpeg' | 'png' | 'webp';

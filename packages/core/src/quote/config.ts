@@ -298,6 +298,9 @@ export interface Choice {
   options: QuoteOption[];
 }
 
+/** Tells the fixed part apart from the per-unit line of the same job. */
+const BASE_WORD: Record<string, string> = { en: 'base price', cs: 'základ', ru: 'базовая часть' };
+
 /** What a visitor picked, checked against the settings. Only ids and numbers come from outside. */
 export function chosen(c: QuoteConfig, input: unknown): Choice {
   const v = record(input);
@@ -320,7 +323,9 @@ export function chosen(c: QuoteConfig, input: unknown): Choice {
 export function draftLines({ job, size, options }: Choice, lang = 'en'): QuoteLine[] {
   const lines: QuoteLine[] = [];
   if (job.onRequest) return [{ label: job.name, qty: 1, unit: '', price: 0 }];
-  if (job.base) lines.push({ label: job.name, qty: 1, unit: '', price: job.base });
+  const both = job.base && job.unit && job.rate;
+  const base = both ? `${job.name}, ${BASE_WORD[lang] ?? BASE_WORD.en}` : job.name;
+  if (job.base) lines.push({ label: base.slice(0, 80), qty: 1, unit: '', price: job.base });
   if (job.unit && job.rate)
     lines.push({ label: job.name, qty: size, unit: job.unit, price: job.rate });
   for (const o of options)

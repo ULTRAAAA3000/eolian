@@ -59,7 +59,7 @@ const val = (name: string, saved: string | number) =>
 let typedRows = 0;
 if (typed)
   for (let i = 0; i < QUOTE_LIMITS.lines; i++) if (typed.get(`line-${i}-label`)) typedRows = i + 1;
-const rowCount = Math.min(QUOTE_LIMITS.lines, Math.max(r.draft.lines.length, typedRows) + 3);
+const rowCount = Math.min(QUOTE_LIMITS.lines, Math.max(r.draft.lines.length, typedRows) + 2);
 const NOTICES: Record<string, string> = {
   saved: 'Saved. The client does not see it until you send it.',
   sent: 'Sent. The client got an email with the link.',

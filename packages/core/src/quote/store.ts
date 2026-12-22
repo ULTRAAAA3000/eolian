@@ -390,15 +390,19 @@ export function createQuote(
     const id = rt.id('qr');
     const month = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), 1);
     const uploadKey = newSecret();
+    // A counter of its own: a deleted request's number (a payment reference) is never reused.
+    const counter = await db
+      .prepare(`UPDATE quote_sites SET seq = seq + 1 WHERE site_id = ? RETURNING seq`)
+      .bind(siteId)
+      .first<{ seq: number }>();
+    if (!counter) throw new CoreError('not_found', 'Price requests are not set up here.');
     // One statement: the limits and the number are decided where the row is written.
     const r = await db
       .prepare(
         `INSERT INTO quote_requests (id, site_id, number, status, job_name, size, unit, options,
            name, email, phone, description, lang, currency, low, high, draft, upload_hash,
            created_at, updated_at)
-         SELECT ?1, ?2,
-           (SELECT COALESCE(MAX(number), 1000) + 1 FROM quote_requests WHERE site_id = ?2),
-           'pending', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17
+         SELECT ?1, ?2, ?23, 'pending', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17
          WHERE (SELECT COUNT(*) FROM quote_requests
                   WHERE site_id = ?2 AND status = 'pending' AND created_at > ?18) < ?19
            AND (SELECT COUNT(*) FROM quote_requests
@@ -429,6 +433,7 @@ export function createQuote(
         QUOTE_CAPS.openPerEmail,
         month,
         QUOTE_CAPS.perSiteMonth,
+        1000 + counter.seq,
       )
       .run();
     if (!r.meta?.changes)

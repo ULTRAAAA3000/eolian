@@ -188,6 +188,8 @@ describe('a request', () => {
     await expect(core.addQuotePhoto(site.id, uploadKey, JPEG)).rejects.toThrow(/closed/);
     await core.deleteQuoteRequest(site.id, request.id);
     expect(blobs.map.size).toBe(0);
+    // The number was a payment reference: it is not handed out again.
+    expect((await ask()).request.number).toBe(1002);
   });
 
   it('deletes what was never confirmed after a day, and everything with the site', async () => {

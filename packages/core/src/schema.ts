@@ -722,6 +722,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         proposed TEXT,
         pay_to TEXT,
         enabled INTEGER NOT NULL DEFAULT 0,
+        seq INTEGER NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL
       ) WITHOUT ROWID`,
       `CREATE TABLE quote_requests (

@@ -56,7 +56,7 @@
       loading: 'Loading…',
       what: 'What needs doing',
       size: 'How much ({x})',
-      sizeRange: 'From {x}',
+      sizeRange: '{x}',
       extras: 'Extras',
       preliminary: 'Estimate, not a final price',
       onRequest: 'Price on request',
@@ -117,7 +117,7 @@
       loading: 'Načítání…',
       what: 'Co potřebujete',
       size: 'Rozsah ({x})',
-      sizeRange: 'Od {x}',
+      sizeRange: '{x}',
       extras: 'Příplatky',
       preliminary: 'Orientační odhad, ne konečná cena',
       onRequest: 'Cena na dotaz',
@@ -178,7 +178,7 @@
       loading: 'Загрузка…',
       what: 'Что нужно сделать',
       size: 'Объём ({x})',
-      sizeRange: 'От {x}',
+      sizeRange: '{x}',
       extras: 'Дополнительно',
       preliminary: 'Предварительная оценка, не окончательная цена',
       onRequest: 'Цена по запросу',
@@ -406,7 +406,10 @@
           size.max = job.maxSize;
           parts.push(field(t('size', job.unit), size));
           parts.push(
-            el('small', { class: 'fine', text: t('sizeRange', job.minSize + '–' + job.maxSize) }),
+            el('small', {
+              class: 'fine',
+              text: t('sizeRange', job.minSize + '–' + job.maxSize + ' ' + job.unit),
+            }),
           );
         }
         if (job && job.options.length) {
