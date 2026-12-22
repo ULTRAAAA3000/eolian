@@ -38,7 +38,9 @@ if (Astro.request.method === 'POST') {
         source: await sourceFromForm(form),
         accountId: account.id,
         stripExternalScripts: form.get('strip') === 'on',
+        builds: (await getCms())?.builds,
       });
+      if (r.build) return Astro.redirect(`/dashboard/${r.site.id}`, 303);
       return Astro.redirect(`/dashboard/${r.site.id}?imported=${r.version}`, 303);
     } catch (e) {
       // Shown in the "New site" panel, which opens again.

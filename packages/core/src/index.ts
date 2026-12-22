@@ -150,3 +150,5 @@ export {
 export type { LegalFacts, LegalPath, LegalResult, LegalStatus, SiteFeatures } from './legal';
 export { isImagePath } from './media';
 export type { ImageInfo, SiteInfo } from './media';
+export { createBuilds, buildSourceKey, BUILD_LIMITS } from './builds';
+export type { Builds, BuildJob, BuildStatus } from './builds';
