@@ -1,4 +1,5 @@
 import { isCollectionPath, validateCollection } from '../collections';
+import { complianceFindings } from '../legal/checks';
 import { extensionOf } from '../paths';
 import { analyzeAbuse, type AbuseContext } from './abuse';
 
@@ -196,8 +197,10 @@ export async function runChecks(
   files: CheckFile[],
   limits: Limits = DEFAULT_LIMITS,
   abuse: AbuseContext = {},
+  compliance: { cookieBanner?: boolean } = {},
 ): Promise<Finding[]> {
   const out: Finding[] = [];
+  const pages: { path: string; html: string }[] = [];
   const paths = new Set(files.map((f) => f.path));
 
   // C-010 limits
@@ -293,8 +296,10 @@ export async function runChecks(
         break;
       }
     }
-    if (isHtml(f.path)) scanHtml(f.path, text, paths, out);
-    else if (ext === 'css') scanCss(f.path, text, paths, out);
+    if (isHtml(f.path)) {
+      scanHtml(f.path, text, paths, out);
+      if (!f.path.startsWith('_templates/')) pages.push({ path: f.path, html: text });
+    } else if (ext === 'css') scanCss(f.path, text, paths, out);
     if (
       !isHtml(f.path) &&
       ext !== 'json' &&
@@ -311,6 +316,9 @@ export async function runChecks(
       });
     }
   }
+
+  // C-014..C-016 EU basics (warnings)
+  out.push(...complianceFindings(pages, paths, compliance.cookieBanner ?? false));
 
   // C-011 abuse: phishing and credential theft. Silent review signals are handled elsewhere.
   const { blockers } = await analyzeAbuse(files, abuse);

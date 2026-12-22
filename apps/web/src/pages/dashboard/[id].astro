@@ -2,7 +2,16 @@
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
-import { CoreError, readTar, DEFAULT_LIMITS } from '@eolian/core';
+import {
+  CoreError,
+  readTar,
+  DEFAULT_LIMITS,
+  LEGAL_FIELDS,
+  LEGAL_PATHS,
+  readLegalFacts,
+  writeLegalPages,
+} from '@eolian/core';
+import LegalSheet from '../../components/app/LegalSheet.astro';
 import { checkHostname, createHostname, deleteHostname } from '../../lib/cms/cloudflare';
 import { getCms } from '../../lib/cms/runtime';
 import { isSameOrigin } from '../../lib/auth/cookies';
@@ -34,6 +43,8 @@ const PANELS: Record<string, string> = {
   'check-domain': 'domain',
   'remove-domain': 'domain',
   'delete-site': 'files',
+  legal: 'legal',
+  'legal-approve': 'legal',
 };
 
 if (Astro.request.method === 'POST') {
@@ -113,6 +124,15 @@ if (Astro.request.method === 'POST') {
         }
       }
       return Astro.redirect('/dashboard?deleted=1', 303);
+    } else if (action === 'legal' || action === 'legal-approve') {
+      const approve = action === 'legal-approve';
+      const facts = Object.fromEntries(
+        LEGAL_FIELDS.filter((f) => form.has(f.key)).map((f) => [f.key, String(form.get(f.key))]),
+      );
+      const r = await writeLegalPages(core, site, { facts, reviewed: approve });
+      const q = new URLSearchParams({ legal: approve ? 'checked' : 'made' });
+      if (r.kept.length) q.set('kept', String(r.kept.length));
+      return Astro.redirect(`${here}?${q}`, 303);
     } else if (action === 'revoke-token') {
       await core.revokeSiteToken(site.id, String(form.get('token') ?? ''));
       return Astro.redirect(`${here}?revoked=1`, 303);
@@ -145,6 +165,15 @@ else if (Astro.url.searchParams.get('imported')) {
 if (Astro.url.searchParams.get('revoked')) panel = 'agent';
 if (Astro.url.searchParams.get('domain')) panel = 'domain';
 
+let legalDone: string | null = null;
+if (Astro.url.searchParams.get('legal')) {
+  panel = 'legal';
+  const kept = Astro.url.searchParams.get('kept');
+  legalDone =
+    'Saved to the draft. Read the pages, then publish.' +
+    (kept ? ' Pages you edited by hand were left as they are.' : '');
+}
+
 if (cms.saas) {
   for (const d of await core.listDomains(site.id)) {
     if (d.status === 'pending' && d.providerId) {
@@ -161,6 +190,23 @@ const agents = (await core.listGrants(account.id))
   .filter((g) => !g.siteId || g.siteId === site.id)
   .map((g) => g.clientName);
 const unpublished = (await core.draftStatus(site.id)).changes.length;
+
+const draftFiles = (await core.listFiles(site.id, 'draft')).map((f) => f.path);
+const draftText = async (path: string) =>
+  new TextDecoder().decode(await core.readFile(site.id, path, 'draft'));
+const legalFacts = readLegalFacts(
+  draftFiles.includes('site.json') ? await draftText('site.json') : null,
+);
+const legalPages = await Promise.all(
+  LEGAL_PATHS.filter((p) => draftFiles.includes(p)).map(async (path) => {
+    const html = await draftText(path);
+    return {
+      path,
+      draftNotice: html.includes('data-eolian-draft'),
+      todo: html.includes('data-eolian-todo'),
+    };
+  }),
+);
 
 const live = cms.sitesDomain
   ? `https://${site.slug}.${cms.sitesDomain}/`
@@ -283,6 +329,19 @@ const fmt = (ms: number) =>
           </span>
           <span class="dock-sub">Who can edit this site</span>
         </button>
+        <button type="button" class="dock-card" data-sheet="legal">
+          <span class="dock-title">Legal pages</span>
+          <span class="dock-value">
+            {legalPages.length === 0
+              ? 'Not made yet'
+              : legalPages.some((p) => p.todo)
+                ? 'Details missing'
+                : legalPages.some((p) => p.draftNotice)
+                  ? 'Drafts to check'
+                  : 'Checked'}
+          </span>
+          <span class="dock-sub">Privacy, cookies, imprint</span>
+        </button>
         <button type="button" class="dock-card" data-sheet="files">
           <span class="dock-title">Files and export</span>
           <span class="dock-value">The site is yours</span>
@@ -291,6 +350,15 @@ const fmt = (ms: number) =>
       </div>
     </div>
   </div>
+
+  <LegalSheet
+    here={here}
+    facts={legalFacts}
+    pages={legalPages}
+    open={panel === 'legal'}
+    problem={panel === 'legal' ? problem : null}
+    done={legalDone}
+  />
 
   <Sheet id="versions" title="History" open={panel === 'versions'}>
     {panel === 'versions' && problem && (
