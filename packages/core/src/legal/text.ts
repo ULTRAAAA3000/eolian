@@ -26,6 +26,9 @@ export interface LegalText {
     quote: string;
     quoteText: string;
     quoteMail: string;
+    members: string;
+    membersText: string;
+    membersMail: string;
     recipients: string;
     eolian: string;
     mail: string;
@@ -94,6 +97,10 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
         'When you ask for a price we receive your name, email address, what you type (and your phone number if you add it) and any photos you attach, and use them to prepare and discuss our offer. Legal basis: steps you asked for before a contract (art. 6(1)(b)). Unconfirmed requests are deleted within about a day, requests that led nowhere after 180 days, accepted work after a year without changes.',
       quoteMail:
         'Cloudflare and, as a backup, Resend, which deliver the emails about your request.',
+      members: 'Members area',
+      membersText:
+        'For the closed part of this site we keep your email address, your name if given, your groups, until when you have access, when you last signed in and any files meant for you, to let you in and to tell you about new material. Signing in sets one cookie that is needed for it and lasts up to 30 days. Legal basis: the agreement about your access (art. 6(1)(b)); for access requests, your consent. You can delete your data on your member page at any time; unanswered requests are deleted after 90 days.',
+      membersMail: 'Cloudflare and, as a backup, Resend, which deliver the sign-in emails.',
       eolian:
         'AKERR-SHY s.r.o., IČO 04346360 (Eolian, eolian.app), which hosts this site and stores form messages, running on Cloudflare.',
       mail: 'Resend, which delivers form messages to our email.',
@@ -170,6 +177,10 @@ export const LEGAL_TEXT: Record<LegalLang, LegalText> = {
       quoteText:
         'Když se ptáte na cenu, dostaneme vaše jméno, e-mail, to, co napíšete (a telefon, pokud ho uvedete), a přiložené fotografie a použijeme je k přípravě a projednání nabídky. Právní základ: opatření před uzavřením smlouvy na vaši žádost (čl. 6 odst. 1 písm. b). Nepotvrzené poptávky mažeme zhruba do jednoho dne, poptávky bez výsledku po 180 dnech, přijaté zakázky po roce beze změn.',
       quoteMail: 'Cloudflare a záložně Resend, které doručují e-maily o vaší poptávce.',
+      members: 'Členská část',
+      membersText:
+        'Pro uzavřenou část webu uchováváme vaši e-mailovou adresu, případně jméno, vaše skupiny, do kdy máte přístup, kdy jste se naposledy přihlásili a soubory určené pro vás, abychom vás pustili dovnitř a upozornili na novinky. Přihlášení nastaví jeden nezbytný soubor cookie na nejvýše 30 dní. Právní základ: dohoda o vašem přístupu (čl. 6 odst. 1 písm. b); u žádostí o přístup váš souhlas. Své údaje můžete kdykoli smazat na stránce člena; nevyřízené žádosti mažeme po 90 dnech.',
+      membersMail: 'Cloudflare a záložně Resend, které doručují přihlašovací e-maily.',
       eolian:
         'AKERR-SHY s.r.o., IČO 04346360 (Eolian, eolian.app), která tento web hostuje a ukládá zprávy z formulářů; běží na službách Cloudflare.',
       mail: 'Resend, který nám doručuje zprávy z formulářů e-mailem.',

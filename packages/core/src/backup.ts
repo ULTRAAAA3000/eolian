@@ -138,6 +138,8 @@ const SKIP = new Set([
   'sessions',
   'admin_sessions',
   'auth_tokens',
+  'circle_sessions',
+  'circle_tokens',
   'auth_attempts',
   'admin_attempts',
   'oauth_codes',

@@ -355,6 +355,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
             settings: `${base}/settings`,
           };
         },
+        circle: (s) => `${deps.dashOrigin ?? deps.origin}/dashboard/extensions/circle/${s.id}`,
         booking: (s) => ({
           page: `${deps.origin}/book/${s.slug}`,
           settings: `${deps.dashOrigin ?? deps.origin}/dashboard/extensions/slot/${s.id}`,

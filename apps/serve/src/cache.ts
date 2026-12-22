@@ -66,6 +66,7 @@ export async function cacheKey(
       // Without a mail key nobody moves next_end on, so a past one is read again each minute.
       state.canonNextEnd !== null && state.canonNextEnd <= now ? Math.floor(now / 60_000) : 0,
       state.headScripts,
+      state.closedAreas,
     ]),
   );
   return new Request(

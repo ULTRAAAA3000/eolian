@@ -54,6 +54,7 @@ export function configFromForm(form: FormData): unknown {
             capacity: text(form, `service-${i}-capacity`),
             maxPeople: text(form, `service-${i}-maxPeople`),
             order: form.has(`service-${i}-order`),
+            members: text(form, `service-${i}-members`),
           }
         : null,
     ),

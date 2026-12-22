@@ -52,3 +52,18 @@ export function extensionOf(path: string): string {
 export function contentTypeOf(path: string): string {
   return TYPES[extensionOf(path)] ?? 'application/octet-stream';
 }
+
+/** Site paths that can answer a request path, in priority order. */
+export function candidates(requestPath: string): string[] {
+  let p = requestPath;
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    return [];
+  }
+  p = p.replace(/^\/+/, '');
+  if (p === '') return ['index.html'];
+  if (p.endsWith('/')) return [`${p}index.html`];
+  const last = p.slice(p.lastIndexOf('/') + 1);
+  return last.includes('.') ? [p] : [p, `${p}.html`, `${p}/index.html`];
+}

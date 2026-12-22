@@ -23,6 +23,7 @@ import {
 } from './collections';
 import { setupBlog } from './blog';
 import { validatePath } from './paths';
+import { describeCircle } from './circle/config';
 import { CoreError } from './errors';
 import { stampTranslations } from './i18n';
 import { LEGAL_FIELDS, writeLegalPages } from './legal';
@@ -60,6 +61,8 @@ export interface ToolContext {
     facts?(site: Site): string;
     /** Slot: the hosted booking page and the owner's settings page. */
     booking?(site: Site): { page: string; settings: string };
+    /** Circle: where the owner manages people and approves changes. */
+    circle?(site: Site): string;
     /** Quote: the hosted request page and the owner's requests and settings. */
     quote?(site: Site): { page: string; inbox: string; settings: string };
   };
@@ -142,7 +145,8 @@ export const AGENT_RULES = `Eolian site rules
 14. No phishing: never ask for wallet recovery phrases or private keys, never imitate another company's sign-in or payment page. Unclaimed sites cannot have password or payment card fields. Publishing is blocked, and reported sites are taken down.
 15. Privacy, cookie and imprint pages: use legal_pages instead of writing legal text yourself.
 16. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.
-17. Facts and owner rules: call canon_get before writing prices, opening hours, contacts or terms. Mark every place that shows a fact: <span data-fact="price.haircut">450 Kč</span> (hours: data-fact="hours", one day: data-fact="hours" data-fact-day="sat"; a whole block that ends with a dated fact: data-fact-show="offer.spring"). The platform keeps the value current, so change a fact with canon_propose, never only in the page. The owner's rules block publishing; only the owner can loosen them.`;
+17. Facts and owner rules: call canon_get before writing prices, opening hours, contacts or terms. Mark every place that shows a fact: <span data-fact="price.haircut">450 Kč</span> (hours: data-fact="hours", one day: data-fact="hours" data-fact-day="sat"; a whole block that ends with a dated fact: data-fact-show="offer.spring"). The platform keeps the value current, so change a fact with canon_propose, never only in the page. The owner's rules block publishing; only the owner can loosen them.
+18. Members area: if something is only for some people (lessons, client files, members' prices), close its folder with circle_setup before publishing, and keep its pages and files inside that folder. Never put secret content in a public page, in script data or behind JavaScript.`;
 
 function summarizeFindings(fs: Finding[]): string {
   if (fs.length === 0) return 'All checks passed.';
@@ -282,7 +286,125 @@ function localMoment(value: unknown, timezone: string, endOfDay: boolean): numbe
   return zonedToUtc(m[1]!, minutes, timezone);
 }
 
+/** Booking services name a members' group; the settings keep its id. */
+async function withMemberGroups(
+  ctx: ToolContext,
+  site: Site,
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  if (!Array.isArray(input.services)) return input;
+  const groups = (await ctx.core.circle.get(site.id))?.config.groups ?? [];
+  return {
+    ...input,
+    services: input.services.map((s) => {
+      const name = (s as { members?: unknown } | null)?.members;
+      if (typeof name !== 'string' || !name) return s;
+      const wanted = name.trim().toLowerCase();
+      // booking_get answers with the stored form ("*" or an id), so that is understood too.
+      const group = groups.find((g) => g.name.toLowerCase() === wanted || g.id === wanted);
+      if (wanted !== 'all' && wanted !== '*' && !group)
+        throw new CoreError('invalid', `There is no group "${name}" (see circle_get).`);
+      return { ...(s as object), members: group?.id ?? '*' };
+    }),
+  };
+}
+
+/** Circle tools work only for an owner who installed the extension. */
+async function withCircle(
+  ctx: ToolContext,
+  args: Record<string, unknown>,
+  fn: (site: Site, settings: string) => Promise<ToolResult>,
+): Promise<ToolResult> {
+  return withSite(ctx, args, async (site) => {
+    const settings = ctx.urls.circle?.(site);
+    if (!settings) return fail('The members area is not available on this server.');
+    const installed =
+      site.accountId !== null &&
+      (await ctx.core.listExtensionConnections(site.accountId)).some(
+        (c) => c.extensionId === 'circle',
+      );
+    if (!installed) {
+      return fail(
+        `The members area (the Circle extension) is not installed. ${site.accountId ? `Ask the owner to install it: ${settings}` : 'The site has to be claimed by its owner first.'}`,
+      );
+    }
+    return fn(site, settings);
+  });
+}
+
+const CIRCLE_HOW =
+  'Put closed pages and their files (pictures, PDFs) into the closed folder, e.g. members/lesson-1.html and members/plan.pdf: files outside it stay open to anyone with the address. Link to the sign-in page with <a href="/_circle/signin">Sign in</a>. Previews and search engines see the sign-in page in place of closed ones. The owner adds people and gives access; you cannot.';
+
 const TOOLS: ToolDef[] = [
+  {
+    name: 'circle_get',
+    title: 'Read the members area',
+    description:
+      'The closed part of a site (members area): groups, closed pages and folders, and whether a change waits for the owner. Call it before writing pages that should only be seen by some people.',
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withCircle(ctx, args, async (site, settings) => {
+        const circle = await ctx.core.circle.get(site.id);
+        const people = (await ctx.core.circle.listMembers(site.id)).length;
+        if (!circle)
+          return text(
+            `Nothing is closed yet. Set it up with circle_setup.\n${CIRCLE_HOW}\nOwner's page: ${settings}`,
+            { setUp: false, settings },
+          );
+        return text(
+          `${describeCircle(circle.config)}\nPeople on the list: ${people}\n${circle.proposed ? 'A change is waiting for the owner.\n' : ''}\n${CIRCLE_HOW}\nOwner's page: ${settings}`,
+          { setUp: true, config: circle.config, people, settings },
+        );
+      }),
+  },
+  {
+    name: 'circle_setup',
+    title: 'Set up the members area',
+    description:
+      'Close pages or folders of a site to members, and name groups. Closing more takes effect at once, so call this BEFORE publishing closed pages. Opening, removing a group or place, the sign-in note and access requests wait for the owner. Lists you pass replace the current ones; leave a list out to keep it. A place is a page or folder path such as "members" or "lessons/b1"; the home page stays open. A place with no groups is open to every member.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        groups: { type: 'array', items: { type: 'string' }, description: 'Group names.' },
+        areas: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string' },
+              groups: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['path'],
+            additionalProperties: false,
+          },
+        },
+        requests: { type: 'boolean', description: 'Visitors may ask the owner for access.' },
+        note: { type: 'string', description: 'Plain text on the sign-in page, e.g. how to join.' },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+      idempotentHint: true,
+    },
+    run: (ctx, args) =>
+      withCircle(ctx, args, async (site, settings) => {
+        const { config, waiting } = await ctx.core.circle.propose(site.id, {
+          groups: args.groups,
+          areas: args.areas,
+          requests: args.requests,
+          note: args.note,
+        });
+        return text(
+          `${describeCircle(config)}\n\n${waiting ? `Part of the change opens or removes something, so it waits for the owner: ${settings}\n` : 'In effect now.\n'}${CIRCLE_HOW}`,
+          { config, waiting: !!waiting, settings },
+        );
+      }),
+  },
   {
     name: 'quote_get',
     title: 'Read price estimate settings',
@@ -486,6 +608,11 @@ const TOOLS: ToolDef[] = [
                 description: 'Above 1: the visitor says how many are coming, up to this.',
               },
               order: { type: 'boolean', description: 'The visitor picks items, then the time.' },
+              members: {
+                type: 'string',
+                description:
+                  'Only for signed-in members (Circle extension): "all" or a group name. "" opens it again. Leave out to keep.',
+              },
               priceFact: {
                 type: 'string',
                 description: 'Id of a price fact (canon_get): the price then follows it.',
@@ -558,7 +685,10 @@ const TOOLS: ToolDef[] = [
       withSlot(ctx, args, async (site, links) => {
         const current = await ctx.core.getSlot(site.id);
         const rest = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'site'));
-        const input = withKnownIds(rest, current?.proposed ?? current?.config ?? null);
+        const input = withKnownIds(
+          await withMemberGroups(ctx, site, rest),
+          current?.proposed ?? current?.config ?? null,
+        );
         const banned = await bannedIn(ctx, site, rest);
         if (banned) return fail(banned);
         if (current?.enabled && needsApproval(site)) {

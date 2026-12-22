@@ -61,8 +61,12 @@ export async function liveProblem(
     if (targets.size >= MAX_LINKS) break;
   }
   for (const t of targets) {
+    // Sign-in pages of a closed part are made by the platform, not stored with the site.
+    if (t === '_circle' || t.startsWith('_circle/')) continue;
     const r = await fetchLive(site, `/${t}`);
-    if (r.status >= 400) return `/${t} answered ${r.status}.`;
+    // 401 and 403 are a closed page doing its job, not a broken link.
+    if (r.status >= 400 && r.status !== 401 && r.status !== 403)
+      return `/${t} answered ${r.status}.`;
   }
   return null;
 }
@@ -238,7 +242,21 @@ export async function deleteSiteData(
       .all<{ id: string; request_id: string }>()
   ).results;
   for (const p of photos) await deps.blobs.delete(`quote/${id}/${p.request_id}/${p.id}`);
+  // Circle: private files live outside the site's own blobs.
+  const personal = (
+    await deps.db
+      .prepare(`SELECT id FROM circle_files WHERE site_id = ?`)
+      .bind(id)
+      .all<{ id: string }>()
+  ).results;
+  for (const f of personal) await deps.blobs.delete(`circle/${id}/${f.id}`);
   await deps.db.batch([
+    deps.db.prepare(`DELETE FROM circle_files WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM circle_members WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM circle_sessions WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM circle_tokens WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM circle_requests WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM circle_sites WHERE site_id = ?1`).bind(id),
     deps.db
       .prepare(
         `UPDATE transplant_jobs SET data = '{"pages":[],"assets":[],"bytes":0,"warnings":[],"lost":[],"forms":[],"problems":[]}',

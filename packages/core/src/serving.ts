@@ -1,3 +1,4 @@
+import type { CircleArea } from './circle/config';
 import type { SqlDatabase } from './ports';
 import type { Site } from './types';
 
@@ -19,6 +20,8 @@ export interface ServingState {
   canonNextEnd: number | null;
   /** Extension scripts put into pages. */
   headScripts: string;
+  /** Closed places (Circle). They decide what public pages and lists leave out, too. */
+  closedAreas: CircleArea[];
 }
 
 interface Row {
@@ -32,22 +35,31 @@ interface Row {
   canon_rev: number | null;
   canon_next_end: number | null;
   head_scripts: string | null;
+  closed_areas: string | null;
 }
 
 export function createServing(db: SqlDatabase) {
   async function servingState(by: { slug: string } | { id: string }): Promise<ServingState | null> {
     const [column, value] = 'slug' in by ? ['slug', by.slug] : ['id', by.id];
-    const r = await db
-      .prepare(
-        `SELECT s.id, s.slug, s.name, s.account_id, s.status, s.live_commit_id, s.expires_at,
+    const read = (circle: boolean) =>
+      db
+        .prepare(
+          `SELECT s.id, s.slug, s.name, s.account_id, s.status, s.live_commit_id, s.expires_at,
            k.rev AS canon_rev, k.next_end AS canon_next_end,
            (SELECT group_concat(extension_id || '=' || src, '|') FROM
               (SELECT extension_id, src FROM site_head_scripts WHERE site_id = s.id
-               ORDER BY created_at, extension_id)) AS head_scripts
+               ORDER BY created_at, extension_id)) AS head_scripts,
+           ${circle ? `(SELECT json_extract(config, '$.areas') FROM circle_sites WHERE site_id = s.id)` : 'NULL'}
+             AS closed_areas
          FROM sites s LEFT JOIN canon_sites k ON k.site_id = s.id WHERE s.${column} = ?`,
-      )
-      .bind(value)
-      .first<Row>();
+        )
+        .bind(value)
+        .first<Row>();
+    // Between a deploy and its migration there is no table, so nothing can have been closed yet.
+    const r = await read(true).catch((e) => {
+      if (/no such table:?\s*circle_/i.test(String(e))) return read(false);
+      throw e;
+    });
     return r
       ? {
           id: r.id,
@@ -60,6 +72,7 @@ export function createServing(db: SqlDatabase) {
           canonRev: r.canon_rev,
           canonNextEnd: r.canon_next_end,
           headScripts: r.head_scripts ?? '',
+          closedAreas: r.closed_areas ? (JSON.parse(r.closed_areas) as CircleArea[]) : [],
         }
       : null;
   }

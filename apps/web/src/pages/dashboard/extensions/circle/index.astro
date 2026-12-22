@@ -1,0 +1,114 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { circle } from '../../../../lib/extensions/defs/circle';
+import { installBuiltin, isInstalled, uninstallBuiltin } from '../../../../lib/extensions/builtin';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { endEverywhere } from '../../../../lib/circle/owner';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const account = await accountFromRequest(Astro.request, rt.core);
+if (!account) return Astro.redirect(signInPath(circle.home!));
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const action = (await Astro.request.formData()).get('action');
+  if (action === 'install') await installBuiltin(rt.core, account.id, circle.id);
+  if (action === 'uninstall') {
+    await endEverywhere(rt.core, account.id);
+    await uninstallBuiltin(rt.core, account.id, circle.id);
+  }
+  return Astro.redirect(circle.home!, 303);
+}
+const installed = await isInstalled(rt.core, account.id, circle.id);
+const sites = await rt.core.listSitesForAccount(account.id);
+const states = await Promise.all(sites.map((s) => rt.core.circle.get(s.id)));
+const requests = await Promise.all(
+  sites.map((s, i) => (states[i] ? rt.core.circle.listRequests(s.id) : Promise.resolve([]))),
+);
+const closed = sites.filter((_, i) => states[i]?.config.areas.length);
+---
+
+<Dash
+  title={circle.name}
+  eyebrow={account.email}
+  heading={circle.name}
+  intro={circle.tagline}
+  signedIn
+  tab={installed ? circle.id : 'extensions'}
+  ext={{ id: circle.id, name: circle.name }}
+>
+  <span slot="hero" class:list={['chip', installed && 'ok']}>
+    <span class="dot" aria-hidden="true"></span>
+    {installed ? 'Installed' : 'Not installed'}
+  </span>
+  <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions" class="linkbtn inline-block">
+      ← All extensions
+    </a>
+    {!installed ? (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">Install</h2>
+        <p class="mt-3 max-w-[64ch] text-ink-soft">{circle.description}</p>
+        {closed.length > 0 && (
+          <Note tone="info">
+            Closed pages you set up before are still closed. Installing lets members sign in again.
+          </Note>
+        )}
+        <form method="post" class="mt-5">
+          <input type="hidden" name="action" value="install" />
+          <button type="submit" class="btn btn-solid">
+            Install Eolian Circle <span class="arrow">→</span>
+          </button>
+        </form>
+      </section>
+    ) : (
+      <Fragment>
+        <section class="card p-5 md:p-6">
+          <h2 class="display">Your sites</h2>
+          {sites.length === 0 ? (
+            <Note tone="info">
+              You have no sites yet. <a href="/dashboard">Add your first site</a>, then come back.
+            </Note>
+          ) : (
+            <ul class="mt-3 divide-y divide-rule">
+              {sites.map((s, i) => (
+                <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span class="min-w-0">
+                    <span class="block truncate font-semibold">{s.name}</span>
+                    <span class="text-sm text-ink-soft">
+                      {states[i]?.config.areas.length
+                        ? `${states[i]!.config.areas.length} closed ${states[i]!.config.areas.length === 1 ? 'place' : 'places'}`
+                        : 'Nothing closed yet'}
+                      {requests[i]!.length ? ` · ${requests[i]!.length} asking for access` : ''}
+                      {states[i]?.proposed ? ' · a change is waiting for you' : ''}
+                    </span>
+                  </span>
+                  <a href={`/dashboard/extensions/circle/${s.id}`} class="btn btn-blue">
+                    {states[i] ? 'Open' : 'Set up'} <span class="arrow">→</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <p class="max-w-[64ch] text-sm text-ink-soft">{circle.description}</p>
+        <form method="post">
+          <input type="hidden" name="action" value="uninstall" />
+          <button type="submit" class="btn text-bad">
+            Uninstall
+          </button>
+          <p class="sub mt-2">
+            Members are signed out and cannot sign in. Closed pages stay closed, nothing is opened
+            to the public.
+          </p>
+        </form>
+      </Fragment>
+    )}
+  </section>
+</Dash>

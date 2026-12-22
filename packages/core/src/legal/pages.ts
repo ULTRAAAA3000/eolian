@@ -82,11 +82,13 @@ function body(path: LegalPath, i: LegalPageInput): string {
       : '';
     const booking = features.booking ? `<h3>${e(x.booking)}</h3>${p(x.bookingText)}` : '';
     const quote = features.quote ? `<h3>${e(x.quote)}</h3>${p(x.quoteText)}` : '';
+    const members = features.members ? `<h3>${e(x.members)}</h3>${p(x.membersText)}` : '';
     const recipients = [
       e(x.eolian),
       ...(features.hasForms && features.formMail !== false ? [e(x.mail)] : []),
       ...(features.booking ? [e(x.bookingMail)] : []),
       ...(features.quote ? [e(x.quoteMail)] : []),
+      ...(features.members ? [e(x.membersMail)] : []),
       ...(features.hasForms && features.webhookHost ? [e(x.webhook(features.webhookHost))] : []),
       ...(features.cookieBanner ? [e(x.banner)] : []),
       ...features.services.map((s) => `${e(x.service(s.name))} ${link(s)}`),
@@ -100,6 +102,7 @@ function body(path: LegalPath, i: LegalPageInput): string {
       forms,
       booking,
       quote,
+      members,
       h2(x.recipients),
       list(recipients),
       h2(x.transfers),

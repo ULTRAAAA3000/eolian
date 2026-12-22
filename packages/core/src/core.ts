@@ -17,6 +17,10 @@ import { factLines, withBusinessFacts } from './canon/public';
 import { factChanges } from './canon/edit';
 import { createBooking } from './booking/store';
 import { createQuote } from './quote/store';
+import { circleFindings } from './circle/checks';
+import { allowed, areaFor, PUBLIC_VIEWER, type CircleArea, type Viewer } from './circle/config';
+import { askedPaths, closedAmong, privateHeaders, visibleCollection } from './circle/serve';
+import { createCircle } from './circle/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
@@ -51,7 +55,7 @@ import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
-import { validatePath, contentTypeOf } from './paths';
+import { candidates, validatePath, contentTypeOf } from './paths';
 import { analyzeAbuse } from './checks/abuse';
 import type { PreparedSite } from './import';
 import { transliterate } from './translit';
@@ -137,6 +141,9 @@ export function createCore(
   const rt: Runtime = deps.runtime ?? systemRuntime;
 
   const headScripts = createHeadScripts(db, rt);
+  const circle = createCircle(db, rt, blobs);
+  const areasOf = async (siteId: string): Promise<CircleArea[]> =>
+    (await circle.get(siteId))?.config.areas ?? [];
   const approvals = createApprovals(db, rt);
   const canon = createCanon(db, rt, async (siteId) => {
     try {
@@ -650,13 +657,27 @@ export function createCore(
   ): Promise<Finding[]> {
     const site = await getSite(siteId);
     const entries = await listFiles(siteId, 'draft');
-    return runChecks(
+    const findings = await runChecks(
       await checkFilesOf(siteId, entries),
       await siteLimits(),
       abuseContext(site),
       await complianceContext(siteId),
       await canonFor(siteId, opts.owner),
     );
+    return [...findings, ...(await closedFindings(siteId, entries, !!opts.owner))];
+  }
+
+  async function closedFindings(siteId: string, draft: FileEntry[], owner: boolean) {
+    const areas = await areasOf(siteId);
+    if (!areas.length) return [];
+    return circleFindings({
+      areas,
+      draft,
+      live: await listFiles(siteId, 'live'),
+      builtPaths: [...(await builtPages(siteId, draft, undefined)).keys()],
+      read: (e) => readBlob(siteId, e.hash),
+      owner,
+    });
   }
 
   async function canonFor(siteId: string, owner = false) {
@@ -721,6 +742,7 @@ export function createCore(
       await complianceContext(siteId),
       await canonFor(siteId, owner),
     );
+    findings.push(...(await closedFindings(siteId, entries, owner)));
     if (hasBlockers(findings)) {
       throw new CoreError(
         'blocked',
@@ -944,21 +966,6 @@ export function createCore(
 
   // ---- serving ------------------------------------------------------------------------------
 
-  /** Candidate site paths for a request path, in priority order. */
-  function candidates(requestPath: string): string[] {
-    let p = requestPath;
-    try {
-      p = decodeURIComponent(p);
-    } catch {
-      return [];
-    }
-    p = p.replace(/^\/+/, '');
-    if (p === '') return ['index.html'];
-    if (p.endsWith('/')) return [`${p}index.html`];
-    const last = p.slice(p.lastIndexOf('/') + 1);
-    return last.includes('.') ? [p] : [p, `${p}.html`, `${p}/index.html`];
-  }
-
   const isPageAddress = (path: string) => !path.slice(path.lastIndexOf('/') + 1).includes('.');
 
   /** What the generators (llms.txt, JSON-LD, Markdown) need to read one version of a site. */
@@ -969,11 +976,17 @@ export function createCore(
     baseUrl: string,
     built: Map<string, DynamicPage> = new Map(),
     facts: { doc: CanonDoc; now: number } | null = null,
+    /** Who the result is for, when parts of the site are closed. */
+    closed: { areas: CircleArea[]; viewer: Viewer } | null = null,
   ): SiteSource {
     const byPath = new Map(entries.map((e) => [e.path, e]));
     const cache = new Map<string, Promise<string>>();
     /** A stored file as visitors get it. */
-    const shown = (path: string, text: string) => {
+    const shown = (path: string, raw: string) => {
+      const text =
+        closed && isCollectionPath(path)
+          ? visibleCollection(raw, closed.areas, closed.viewer)
+          : raw;
       if (!facts) return text;
       if (path === 'site.json') return withBusinessFacts(text || null, facts.doc, facts.now);
       return /\.html?$/i.test(path) ? fillFacts(text, facts.doc, { now: facts.now }) : text;
@@ -1011,11 +1024,16 @@ export function createCore(
     siteId: string,
     entries: FileEntry[],
     baseUrl: string | undefined,
+    closed: { areas: CircleArea[]; viewer: Viewer } | null = null,
   ): Promise<Map<string, DynamicPage>> {
     if (!entries.some((e) => isCollectionPath(e.path))) return new Map();
     const { name } = await getSite(siteId);
-    const source = siteSource(siteId, entries, name, baseUrl ?? '');
-    return (await dynamicSite({ ...source, baseUrl })).pages;
+    const source = siteSource(siteId, entries, name, baseUrl ?? '', new Map(), null, closed);
+    const { pages } = await dynamicSite({ ...source, baseUrl });
+    if (closed)
+      for (const path of pages.keys())
+        if (!allowed(closed.areas, path, closed.viewer)) pages.delete(path);
+    return pages;
   }
 
   /** Changes whenever anything a generated answer is built from changes. */
@@ -1086,11 +1104,15 @@ export function createCore(
       baseUrl?: string;
       /** Puts a "report abuse" line into pages (for unclaimed sites). */
       reportUrl?: string;
+      /** A signed-in member or the owner. Without it, closed parts of the site are not served. */
+      viewer?: Viewer;
     } = {},
   ): Promise<{
-    status: 200 | 304 | 404;
+    status: 200 | 304 | 401 | 403 | 404;
     headers: Record<string, string>;
     body: Uint8Array | null;
+    /** A closed page the viewer may not see: the host shows the sign-in page in its place. */
+    locked?: boolean;
   }> {
     const ref = opts.ref ?? 'live';
     const preview = ref === 'draft';
@@ -1103,11 +1125,17 @@ export function createCore(
     const caching: Record<string, string> = preview
       ? {}
       : { 'cache-control': 'public, max-age=0, s-maxage=300, must-revalidate' };
+    /** Set once the request turns out to be for a closed page this viewer may see. */
+    let personal = false;
     const answer = async (
       etag: string,
       headers: Record<string, string>,
       body: () => Promise<Uint8Array>,
     ) => {
+      if (personal) {
+        const own = privateHeaders({ ...base, ...headers });
+        return { status: 200 as const, headers: own, body: await body() };
+      }
       const all = { ...base, ...headers, etag, ...caching };
       if (etagMatches(opts.ifNoneMatch, etag))
         return { status: 304 as const, headers: all, body: null };
@@ -1119,6 +1147,23 @@ export function createCore(
     let cands = candidates(requestPath).filter(
       (c) => validatePath(c) === null && !isTemplatePath(c),
     );
+    // Closed parts are decided by the stored path, before and whatever is looked up.
+    const areas = await areasOf(siteId);
+    const viewer = opts.viewer ?? PUBLIC_VIEWER;
+    const asked = areas.length ? closedAmong(areas, askedPaths(cands)) : [];
+    if (asked.some((p) => !allowed(areas, p, viewer))) {
+      return {
+        status: viewer.kind === 'member' ? 403 : 401,
+        headers: privateHeaders({ ...base, 'content-type': 'text/plain; charset=utf-8' }),
+        body: new TextEncoder().encode('This page is for members.'),
+        locked: true,
+      };
+    }
+    personal = asked.length > 0;
+    // Public pages are the same for everybody: only a closed one is built for the person.
+    const closed = areas.length ? { areas, viewer: personal ? viewer : PUBLIC_VIEWER } : null;
+    const visible = (e: FileEntry) => !closed || allowed(areas, e.path, closed.viewer);
+    const rulesTag = areas.length ? `-k${shortHash(JSON.stringify(areas))}` : '';
     const found = await lookup(siteId, ref, [...cands, '404.html']);
     let hit = cands.map((c) => found.get(c)).find(Boolean);
     let markdown = false;
@@ -1128,8 +1173,8 @@ export function createCore(
     let inputs: FileEntry[] = [];
     const findBuilt = async (paths: string[]): Promise<FileEntry | undefined> => {
       if (!built) {
-        inputs = await listFiles(siteId, ref);
-        built = await builtPages(siteId, inputs, opts.baseUrl);
+        inputs = (await listFiles(siteId, ref)).filter(visible);
+        built = await builtPages(siteId, inputs, opts.baseUrl, closed);
       }
       const path = paths.find((c) => built!.has(c));
       if (!path) return undefined;
@@ -1137,7 +1182,7 @@ export function createCore(
         inputs
           .filter((e) => dynamicInput(e.path))
           .map((e) => `${e.path}:${e.hash}`)
-          .join('|') + `|${opts.baseUrl ?? ''}|${path}`,
+          .join('|') + `|${opts.baseUrl ?? ''}|${path}${rulesTag}`,
       );
       return { path, hash: `p-${version}`, size: 0 };
     };
@@ -1170,18 +1215,21 @@ export function createCore(
     const now = rt.now();
     const facts =
       known && (known.doc.facts.length || known.doc.removed) ? { doc: known.doc, now } : null;
-    const stamp = facts
-      ? `-c${known!.rev}.${[...facts.doc.facts, ...(facts.doc.removed ?? []).map((r) => r.fact)].filter((f) => !isCurrent(f, facts.doc.timezone, now)).length}`
-      : '';
+    const stamp =
+      rulesTag +
+      (facts
+        ? `-c${known!.rev}.${[...facts.doc.facts, ...(facts.doc.removed ?? []).map((r) => r.fact)].filter((f) => !isCurrent(f, facts.doc.timezone, now)).length}`
+        : '');
     const site = () => getSite(siteId);
     if (hit || generated) {
       const isPage = !!hit && contentTypeOf(hit.path).startsWith('text/html');
       if (isPage && opts.baseUrl && prefersMarkdown(opts.accept)) markdown = true;
       if (!generated && !isPage) {
         // Items marked "draft" stay out of the public JSON too.
-        const filtered = !preview && isCollectionPath(hit!.path);
+        const collection = isCollectionPath(hit!.path);
+        const filtered = !preview && collection;
         return answer(
-          `"${hit!.hash.slice(0, 32)}${filtered ? '-public' : ''}"`,
+          `"${hit!.hash.slice(0, 32)}${filtered ? '-public' : ''}${collection ? rulesTag : ''}"`,
           {
             'content-type': contentTypeOf(hit!.path),
             // Fonts are only loaded across origins with this, and the dashboard shows a site in
@@ -1191,7 +1239,13 @@ export function createCore(
               : {}),
           },
           async () => {
-            const raw = await bytesOf(hit!);
+            const stored = await bytesOf(hit!);
+            let raw = stored;
+            if (collection && closed) {
+              const text = new TextDecoder().decode(stored);
+              const seen = visibleCollection(text, areas, closed.viewer);
+              if (seen !== text) raw = encode(seen);
+            }
             if (!filtered) return raw;
             const doc = parseCollection(new TextDecoder().decode(raw));
             if (!doc || publicItems(doc.items).length === doc.items.length) return raw;
@@ -1200,12 +1254,12 @@ export function createCore(
         );
       }
 
-      const entries = opts.baseUrl ? await listFiles(siteId, ref) : [];
+      const entries = opts.baseUrl ? (await listFiles(siteId, ref)).filter(visible) : [];
       const all = opts.baseUrl
-        ? (built ?? (await builtPages(siteId, entries, opts.baseUrl)))
+        ? (built ?? (await builtPages(siteId, entries, opts.baseUrl, closed)))
         : new Map();
       const source = async () =>
-        siteSource(siteId, entries, (await site()).name, opts.baseUrl!, all, facts);
+        siteSource(siteId, entries, (await site()).name, opts.baseUrl!, all, facts, closed);
 
       if (generated) {
         const name = generated as GeneratedFile;
@@ -1507,7 +1561,11 @@ export function createCore(
     ...createServing(db),
     transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),
-    ...createSocial(db, rt, { listFiles, readFile }),
+    circle,
+    ...createSocial(db, rt, { listFiles, readFile }, async (siteId) => {
+      const areas = await areasOf(siteId);
+      return (path) => !!areaFor(areas, path);
+    }),
     ...headScripts,
     ...approvals,
     requestPublish,

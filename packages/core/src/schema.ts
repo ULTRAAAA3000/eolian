@@ -780,7 +780,79 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     ],
   },
   {
-    // 30 to 32 belong to open branches.
+    // Circle: the closed part of a site. One settings document per site, and the people.
+    id: 31,
+    name: 'circle',
+    statements: [
+      `CREATE TABLE circle_sites (
+        site_id TEXT PRIMARY KEY,
+        config TEXT NOT NULL,
+        proposed TEXT,
+        updated_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+      `CREATE TABLE circle_members (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        email TEXT NOT NULL,
+        name TEXT NOT NULL,
+        groups TEXT NOT NULL,
+        until INTEGER,
+        created_at INTEGER NOT NULL,
+        confirmed_at INTEGER,
+        last_seen_at INTEGER,
+        news INTEGER NOT NULL DEFAULT 1,
+        news_hash TEXT,
+        UNIQUE (site_id, email)
+      )`,
+      `CREATE INDEX circle_members_news ON circle_members (news_hash)`,
+      `CREATE TABLE circle_tokens (
+        hash TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('enter','request','owner','ticket')),
+        email TEXT NOT NULL,
+        data TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+      `CREATE INDEX circle_tokens_expires ON circle_tokens (expires_at)`,
+      `CREATE INDEX circle_tokens_email ON circle_tokens (site_id, email)`,
+      `CREATE TABLE circle_sessions (
+        hash TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        member_id TEXT,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+      `CREATE INDEX circle_sessions_member ON circle_sessions (site_id, member_id)`,
+      `CREATE INDEX circle_sessions_expires ON circle_sessions (expires_at)`,
+      `CREATE TABLE circle_requests (
+        site_id TEXT NOT NULL,
+        email TEXT NOT NULL,
+        name TEXT NOT NULL,
+        note TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (site_id, email)
+      ) WITHOUT ROWID`,
+      `CREATE INDEX circle_requests_age ON circle_requests (created_at)`,
+    ],
+  },
+  {
+    // Circle: files meant for one person. They are not files of the site.
+    id: 32,
+    name: 'circle_files',
+    statements: [
+      `CREATE TABLE circle_files (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        member_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX circle_files_member ON circle_files (site_id, member_id)`,
+    ],
+  },
+  {
     id: 33,
     name: 'rescan live sites with the stricter abuse checks',
     statements: [

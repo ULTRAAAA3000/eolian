@@ -63,6 +63,8 @@ async function survey(core: Core, site: Site) {
     styles,
     await core.headScriptsOf(site.id),
   );
+  // Closed places count also when no page links to the sign-in yet.
+  if ((await core.circle.get(site.id))?.config.areas.length) features.members = true;
   const settings = await core.getFormSettings(site.id);
   features.formMail = settings.notifyEmail;
   if (settings.webhookUrl) features.webhookHost = new URL(settings.webhookUrl).hostname;

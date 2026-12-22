@@ -62,6 +62,9 @@
       note: 'Note (optional)',
       details: 'Your details',
       book: 'Book',
+      forMembers: 'For members',
+      signInFirst: 'This is for members. Sign in first.',
+      signIn: 'Sign in',
       order: 'Order',
       fine: 'You confirm by email. {x} gets these details to arrange it; they are deleted 90 days after.',
       when: 'When',
@@ -122,6 +125,9 @@
       note: 'Poznámka (nepovinná)',
       details: 'Vaše údaje',
       book: 'Rezervovat',
+      forMembers: 'Pro členy',
+      signInFirst: 'Toto je jen pro členy. Nejdřív se přihlaste.',
+      signIn: 'Přihlásit se',
       order: 'Objednat',
       fine: 'Potvrdíte e-mailem. {x} tyto údaje dostane, aby vše zařídil; po 90 dnech se smažou.',
       when: 'Kdy',
@@ -182,6 +188,9 @@
       note: 'Комментарий (необязательно)',
       details: 'Ваши данные',
       book: 'Записаться',
+      forMembers: 'Для своих',
+      signInFirst: 'Это только для своих. Сначала войдите.',
+      signIn: 'Войти',
       order: 'Заказать',
       fine: 'Подтверждение придёт по почте. {x} получит эти данные, чтобы всё организовать; через 90 дней они удаляются.',
       when: 'Когда',
@@ -679,7 +688,9 @@
 
       cfg.services.forEach(function (s) {
         // A pre-order's "length" is the kitchen's business, not the visitor's.
-        var small = [s.order ? '' : t('min', s.minutes), s.price].filter(Boolean).join(' · ');
+        var small = [s.order ? '' : t('min', s.minutes), s.price, s.members ? t('forMembers') : '']
+          .filter(Boolean)
+          .join(' · ');
         services.appendChild(
           el(
             'button',
@@ -718,9 +729,44 @@
         go.disabled = true;
         status.hidden = true;
         var order = current().order;
+        if (!current().members) return send(order);
+        ticket().then(function (proof) {
+          if (!proof) return signInFirst();
+          send(order, proof);
+        });
+      });
+
+      /* A members-only service needs a one-time proof from the site's own sign-in. */
+      function ticket() {
+        return fetch('/_circle/ticket', { method: 'POST', credentials: 'same-origin' })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (v) {
+            return v && v.ok ? v.ticket : null;
+          })
+          .catch(function () {
+            return null;
+          });
+      }
+
+      function signInFirst() {
+        fill(status, [
+          document.createTextNode(t('signInFirst') + ' '),
+          el('a', {
+            href: '/_circle/signin?to=' + encodeURIComponent(location.pathname),
+            text: t('signIn'),
+          }),
+        ]);
+        status.hidden = false;
+        ready();
+      }
+
+      function send(order, proof) {
         request(
           site + '/book',
           {
+            ticket: proof,
             service: state.service,
             staff: state.staff,
             start: state.start,
@@ -753,7 +799,7 @@
           if (res.status === 409) times.reload();
           if (order && (res.status === 409 || res.status === 400)) restock();
         });
-      });
+      }
 
       fill(box, [
         // With one thing to book there is nothing to choose.
