@@ -1,3 +1,4 @@
+import { factText, isCurrent, isFactId, type CanonDoc, type Fact } from '../canon/doc';
 import { CoreError } from '../errors';
 import { transliterate } from '../translit';
 import { isTimeZone, WEEKDAYS, type Weekday } from './time';
@@ -23,6 +24,8 @@ export interface SlotService {
   maxPeople: number;
   /** A pre-order: the visitor picks items and then the time. */
   order: boolean;
+  /** A Canon price fact that decides `price`. */
+  priceFact?: string;
 }
 
 export interface SlotItem {
@@ -35,6 +38,8 @@ export interface SlotItem {
   /** A picture among the site's own files, e.g. "images/pizza.jpg"; empty for none. */
   photo: string;
   soldOut: boolean;
+  /** A Canon price fact that decides `price`. */
+  priceFact?: string;
 }
 
 export interface SlotStaff {
@@ -44,6 +49,8 @@ export interface SlotStaff {
   hours: Partial<Record<Weekday, [number, number][]>>;
   /** Services this person does; empty means all. */
   services: string[];
+  /** A Canon hours fact that decides `hours`. */
+  hoursFact?: string;
 }
 
 export interface SlotConfig {
@@ -113,6 +120,12 @@ function picture(value: unknown, what: string): string {
     throw new CoreError('invalid', `${what}: give a picture of the site, like images/a.jpg.`);
   return s;
 }
+
+/** A link to a Canon fact: `{ priceFact: id }`, or nothing. */
+const factRef = <K extends 'priceFact' | 'hoursFact'>(key: K, value: unknown) => {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return (isFactId(id) ? { [key]: id } : {}) as { [P in K]?: string };
+};
 
 const yes = (v: unknown) => v === true || v === 'true' || v === 'on' || v === 1;
 
@@ -274,6 +287,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
       price: plainLabel(s.price, 'Price', 30, true),
       ...sizes(s, name),
       order,
+      ...factRef('priceFact', s.priceFact),
     };
   });
 
@@ -289,6 +303,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
       allergens: plainLabel(it.allergens, `Allergens of "${name}"`, 100, true),
       photo: picture(it.photo, `Photo of "${name}"`),
       soldOut: yes(it.soldOut),
+      ...factRef('priceFact', it.priceFact),
     };
   });
   if (services.some((s) => s.order) && !items.length)
@@ -316,7 +331,7 @@ export function validateSlotConfig(input: unknown): SlotConfig {
         return hit.id;
       })
       .filter((id, i, all) => all.indexOf(id) === i);
-    return { id, name, hours, services: does };
+    return { id, name, hours, services: does, ...factRef('hoursFact', s.hoursFact) };
   });
 
   return {
@@ -358,8 +373,20 @@ export function withKnownIds(input: unknown, current: SlotConfig | null): unknow
     services:
       c.services === undefined ? current.services : keep(c.services, current.services, true),
     items: c.items === undefined ? current.items : keep(c.items, current.items, true),
-    staff: c.staff === undefined ? current.staff : keep(c.staff, current.staff),
+    staff: c.staff === undefined ? current.staff : keepHoursLink(keep(c.staff, current.staff)),
   };
+
+  /** A person described again without hours of their own keeps following the fact. */
+  function keepHoursLink(list: unknown): unknown {
+    if (!Array.isArray(list)) return list;
+    return list.map((v) => {
+      const p = record(v);
+      const linked = current!.staff.find((k) => k.id === p.id)?.hoursFact;
+      return linked && p.hours === undefined && p.hoursFact === undefined
+        ? { ...p, hoursFact: linked }
+        : p;
+    });
+  }
 }
 
 /**
@@ -373,6 +400,34 @@ export function clashingStaff(c: SlotConfig): string[] {
       return does.length > 1 && does.some((s) => s.order || s.capacity > 1);
     })
     .map((p) => p.name);
+}
+
+/**
+ * The settings as they apply today: a linked price or opening hours come from the fact, a
+ * removed one from its last value. A fact that is over, or in another currency, leaves what was
+ * saved.
+ */
+export function withFacts(c: SlotConfig, doc: CanonDoc, now: number): SlotConfig {
+  const known = [...doc.facts, ...(doc.removed ?? []).map((r) => r.fact)];
+  const fact = (id: string | undefined, type: Fact['type']) =>
+    id
+      ? known.find((f) => f.id === id && f.type === type && isCurrent(f, doc.timezone, now))
+      : undefined;
+  return {
+    ...c,
+    services: c.services.map((s) => {
+      const f = fact(s.priceFact, 'price');
+      return f ? { ...s, price: factText(f) } : s;
+    }),
+    items: c.items.map((i) => {
+      const f = fact(i.priceFact, 'price');
+      return f && f.currency === c.currency ? { ...i, price: Number(f.value) } : i;
+    }),
+    staff: c.staff.map((p) => {
+      const f = fact(p.hoursFact, 'hours');
+      return f ? { ...p, hours: f.hours! } : p;
+    }),
+  };
 }
 
 /** The settings in words, for a person or an agent to check. */

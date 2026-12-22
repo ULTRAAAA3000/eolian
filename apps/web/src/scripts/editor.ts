@@ -59,6 +59,9 @@ addEventListener('message', (e) => {
   selected = id;
   picture.classList.toggle('hidden', type !== 'image');
   link.classList.toggle('hidden', type !== 'focus' || region.href === undefined);
+  if (type === 'focus' && (e.data as { fact?: boolean }).fact) {
+    state.textContent = 'This is a fact. Changing it here changes it everywhere when you save.';
+  }
   if (type === 'image') pictureAlt.value = changes.get(id)?.alt ?? region.text;
   if (region.href !== undefined) linkInput.value = changes.get(id)?.href ?? region.href;
 });
@@ -123,9 +126,11 @@ async function save(): Promise<boolean> {
   let error = 'Could not save. Check the connection and try again.';
   try {
     const res = await fetch(root.dataset.action!, { method: 'POST', body: form });
-    const body = (await res.json()) as { ok: boolean; error?: string };
+    const body = (await res.json()) as { ok: boolean; error?: string; facts?: string[] };
     if (body.ok) {
       changes.clear();
+      // Said after the reload, which is when the owner reads again.
+      if (body.facts?.length) sessionStorage.setItem('eol-facts', body.facts.join(', '));
       return true;
     }
     error = body.error ?? error;
@@ -147,6 +152,12 @@ publishButton?.addEventListener('click', async () => {
   if (await save()) root.querySelector<HTMLFormElement>('[data-publish-form]')!.submit();
   else publishButton.disabled = false;
 });
+
+const changedFacts = sessionStorage.getItem('eol-facts');
+if (changedFacts) {
+  sessionStorage.removeItem('eol-facts');
+  state.textContent = `${changedFacts} changed everywhere on the site, already live. The rest is a draft until you publish.`;
+}
 
 (document.querySelector('[data-page-switch]') as HTMLElement).addEventListener('change', (e) => {
   location.href = (e.target as HTMLSelectElement).value;

@@ -1,4 +1,7 @@
 import { needsApproval } from './approvals';
+import { describeRule, FACT_TYPES, factText, type Rule } from './canon/doc';
+import { bannedPhrase, jsonWords } from './canon/checks';
+import { proposalSize, type CanonSite } from './canon/store';
 import { bookingSnippet, describeSlotConfig, withKnownIds, WEEKDAY_PROPS } from './booking/config';
 import { formatWhen, formatMoney, localDate, zonedToUtc } from './booking/time';
 import { FORM_NAME } from './forms';
@@ -45,6 +48,8 @@ export interface ToolContext {
     review?(site: Site): string;
     claim?(code: string): string;
     form?(site: Site, name: string): string;
+    /** Where the owner confirms facts and rules. */
+    facts?(site: Site): string;
     /** Slot: the hosted booking page and the owner's settings page. */
     booking?(site: Site): { page: string; settings: string };
   };
@@ -126,7 +131,8 @@ export const AGENT_RULES = `Eolian site rules
 13. AI and search readiness is automatic: llms.txt, sitemap.xml, robots.txt, JSON-LD and a Markdown copy of each page (/page.md) are generated. Feed them: put "description" in site.json and, for a business, "business" {"type" (schema.org, e.g. "Restaurant"), "telephone", "email", "address", "openingHours", "sameAs"} with only facts the owner gave; "currency" for prices. Collections named faq, products, menu, services, posts or events get structured data on the page of the same name. "ai": {"training": false} or {"search": false} only if the owner asks to block AI bots. Keep page text in the HTML, not only rendered by scripts.
 14. No phishing: never ask for wallet recovery phrases or private keys, never imitate another company's sign-in or payment page. Unclaimed sites cannot have password or payment card fields. Publishing is blocked, and reported sites are taken down.
 15. Privacy, cookie and imprint pages: use legal_pages instead of writing legal text yourself.
-16. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.`;
+16. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.
+17. Facts and owner rules: call canon_get before writing prices, opening hours, contacts or terms. Mark every place that shows a fact: <span data-fact="price.haircut">450 Kč</span> (hours: data-fact="hours", one day: data-fact="hours" data-fact-day="sat"; a whole block that ends with a dated fact: data-fact-show="offer.spring"). The platform keeps the value current, so change a fact with canon_propose, never only in the page. The owner's rules block publishing; only the owner can loosen them.`;
 
 function summarizeFindings(fs: Finding[]): string {
   if (fs.length === 0) return 'All checks passed.';
@@ -169,6 +175,30 @@ async function askOwner(ctx: ToolContext, site: Site, message: string): Promise<
       warnings,
     },
   );
+}
+
+function describeCanon(canon: CanonSite, card: string | undefined): string {
+  const { doc, proposed } = canon;
+  const facts = doc.facts.map(
+    (f) => `- ${f.id} (${f.label}): ${factText(f)}${f.until ? `, until ${f.until}` : ''}`,
+  );
+  const rules = doc.rules.map((r) => `- ${r.id}: ${r.words}. ${describeRule(r, doc.facts)}`);
+  return [
+    facts.length ? `Facts:\n${facts.join('\n')}` : 'No confirmed facts yet.',
+    rules.length ? `Rules of the owner:\n${rules.join('\n')}` : 'No rules.',
+    proposed
+      ? `${proposalSize(proposed)} proposed item(s) still wait for the owner${card ? `: ${card}` : '.'}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** The owner's banned phrases also hold for the booking page. */
+async function bannedIn(ctx: ToolContext, site: Site, config: unknown): Promise<string | null> {
+  const rules = (await ctx.core.getCanon(site.id))?.doc.rules ?? [];
+  const hit = bannedPhrase(rules, jsonWords(config));
+  return hit && `The owner's rule forbids "${hit.phrase}": ${hit.rule.words}. Nothing was saved.`;
 }
 
 async function withSite(
@@ -278,6 +308,10 @@ const TOOLS: ToolDef[] = [
                 description: 'Above 1: the visitor says how many are coming, up to this.',
               },
               order: { type: 'boolean', description: 'The visitor picks items, then the time.' },
+              priceFact: {
+                type: 'string',
+                description: 'Id of a price fact (canon_get): the price then follows it.',
+              },
             },
             required: ['name'],
             additionalProperties: false,
@@ -300,6 +334,10 @@ const TOOLS: ToolDef[] = [
                 items: { type: 'string' },
                 description: 'Service names this person does. Empty: all.',
               },
+              hoursFact: {
+                type: 'string',
+                description: 'Id of an hours fact: the hours then follow it (leave hours out).',
+              },
             },
             required: ['name'],
             additionalProperties: false,
@@ -317,6 +355,7 @@ const TOOLS: ToolDef[] = [
               allergens: { type: 'string' },
               photo: { type: 'string', description: 'A picture file of the site.' },
               soldOut: { type: 'boolean' },
+              priceFact: { type: 'string', description: 'Id of a price fact to follow.' },
             },
             required: ['name', 'price'],
             additionalProperties: false,
@@ -342,6 +381,8 @@ const TOOLS: ToolDef[] = [
         const current = await ctx.core.getSlot(site.id);
         const rest = Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'site'));
         const input = withKnownIds(rest, current?.proposed ?? current?.config ?? null);
+        const banned = await bannedIn(ctx, site, rest);
+        if (banned) return fail(banned);
         if (current?.enabled && needsApproval(site)) {
           const config = await ctx.core.proposeSlotConfig(site.id, input);
           return text(
@@ -526,14 +567,149 @@ const TOOLS: ToolDef[] = [
     inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     run: (ctx, args) =>
-      withSite(ctx, args, async (site) =>
-        text(
-          `${AGENT_RULES}\n\nSite brief:\n${site.brief || '(empty: ask the owner, then save it with site_brief_set)'}`,
-          {
-            brief: site.brief,
+      withSite(ctx, args, async (site) => {
+        const canon = await ctx.core.getCanon(site.id);
+        const rules = canon?.doc.rules ?? [];
+        const own = rules.length
+          ? `\n\nThe owner's rules for this site:\n${rules.map((r) => `- ${r.words} (${describeRule(r, canon!.doc.facts)})`).join('\n')}`
+          : '';
+        const facts = canon?.doc.facts.length
+          ? `\n\nThis site has ${canon.doc.facts.length} confirmed facts: read them with canon_get.`
+          : '';
+        return text(
+          `${AGENT_RULES}${own}${facts}\n\nSite brief:\n${site.brief || '(empty: ask the owner, then save it with site_brief_set)'}`,
+          { brief: site.brief, rules: rules.map((r) => r.words) },
+        );
+      }),
+  },
+  {
+    name: 'canon_get',
+    title: 'Read the business facts and rules',
+    description:
+      "The confirmed facts of the business (prices, hours, contacts, terms), the owner's publishing rules, and what still waits for the owner. Call it before writing any of these on a page.",
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const canon = await ctx.core.getCanon(site.id);
+        const card = ctx.urls.facts?.(site);
+        if (!canon)
+          return text(
+            `No facts yet. Collect them from the site and the owner (prices, opening hours, phone, email, address, terms), then call canon_propose; the owner confirms them.${card ? ` Card: ${card}` : ''}`,
+            { facts: [], rules: [], waiting: null },
+          );
+        return text(describeCanon(canon, card), {
+          timezone: canon.doc.timezone,
+          facts: canon.doc.facts,
+          rules: canon.doc.rules,
+          waiting: canon.proposed,
+        });
+      }),
+  },
+  {
+    name: 'canon_propose',
+    title: 'Propose facts and rules to the owner',
+    description:
+      'Propose facts of the business and rules for its site. Nothing takes effect until the owner confirms it on the Facts card; only then is it shown on bound places (data-fact) and enforced at publish. Use only what the owner or the site really says. Rules: "ban" (phrases that must not appear, a trailing * matches any ending), "require" (a fact or phrase that must be on every page or on the listed pages), "note" (cannot be checked; agents just read it). Put the owner\'s own wording in "words".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        facts: {
+          type: 'array',
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: {
+              id: {
+                type: 'string',
+                description:
+                  'Small letters and dots: phone, email, address, hours, price.haircut, terms.cancel. Same id replaces the fact.',
+              },
+              type: { type: 'string', enum: [...FACT_TYPES] },
+              label: { type: 'string', description: 'What the owner reads, e.g. "Haircut".' },
+              value: {
+                type: 'string',
+                description: 'For price only the number ("450"). Not used for hours.',
+              },
+              currency: { type: 'string', description: 'Prices: ISO code such as CZK.' },
+              hours: {
+                type: 'object',
+                description: 'Opening hours; a day left out is closed.',
+                properties: WEEKDAY_PROPS,
+                additionalProperties: false,
+              },
+              i18n: {
+                type: 'object',
+                description: 'Address or text in other languages, e.g. {"de": "..."}.',
+              },
+              until: {
+                type: 'string',
+                description: 'Last day it holds (YYYY-MM-DD); then it leaves the pages.',
+              },
+            },
+            required: ['id', 'type'],
+            additionalProperties: false,
           },
-        ),
-      ),
+        },
+        rules: {
+          type: 'array',
+          maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'Only to change an existing rule.' },
+              kind: { type: 'string', enum: ['ban', 'require', 'note'] },
+              words: { type: 'string', description: "The rule in the owner's words." },
+              phrases: { type: 'array', items: { type: 'string' } },
+              fact: { type: 'string', description: 'require: fact id.' },
+              text: { type: 'string', description: 'require: phrase.' },
+              pages: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'require: page files; empty for every page.',
+              },
+            },
+            required: ['kind'],
+            additionalProperties: false,
+          },
+        },
+        removeFacts: { type: 'array', items: { type: 'string' } },
+        removeRules: { type: 'array', items: { type: 'string' } },
+        timezone: { type: 'string', description: 'IANA zone of the business, e.g. Europe/Prague.' },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        if (!site.accountId)
+          return fail(
+            'Facts need an owner who can confirm them. Give the user the claim link (site_claim_link) first.',
+          );
+        const list = <T>(v: unknown) => (Array.isArray(v) ? (v as T[]) : undefined);
+        let timezone = str(args.timezone);
+        if (!timezone && !(await ctx.core.getCanon(site.id))) {
+          timezone = (await ctx.core.getSlot(site.id))?.config.timezone;
+        }
+        const { proposal } = await ctx.core.proposeCanon(site.id, {
+          facts: list(args.facts),
+          rules: list(args.rules),
+          removeFacts: list<string>(args.removeFacts),
+          removeRules: list<string>(args.removeRules),
+          timezone,
+        });
+        const count = proposalSize(proposal);
+        const card = ctx.urls.facts?.(site) ?? '(open the site in the dashboard)';
+        if (!count) return text('That is what is already confirmed: nothing to ask the owner.');
+        const checks = Object.values(proposal.rules)
+          .filter((r): r is Rule => r !== null)
+          .map((r) => `- ${r.words}: ${describeRule(r)}`);
+        return text(
+          `NOT IN FORCE YET: ${count} item(s) wait for the owner. Give them this link; they tick what is right:\n${card}${checks.length ? `\n\nTell them what will be checked:\n${checks.join('\n')}` : ''}\n\nYou may already mark places on pages with data-fact.`,
+          { status: 'awaiting_approval', card, waiting: proposal },
+        );
+      }),
   },
   {
     name: 'site_brief_set',

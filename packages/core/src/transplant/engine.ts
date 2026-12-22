@@ -1,3 +1,5 @@
+import { collectFacts } from '../canon/collect';
+import { isPagePath } from '../pages';
 import { DEFAULT_LIMITS } from '../checks';
 import type { LookupTxt } from '../dns';
 import { CoreError } from '../errors';
@@ -415,7 +417,27 @@ async function buildStep(job: Job, deps: EngineDeps): Promise<void> {
     path: 'site.json',
     content: encoder.encode(`${JSON.stringify({ name }, null, 2)}\n`),
   });
+  // Contacts the old site states plainly are offered to the owner as facts.
+  const collected = collectFacts(
+    ops.flatMap((op) =>
+      'content' in op && isPagePath(op.path)
+        ? [{ path: op.path, html: decoder.decode(op.content) }]
+        : [],
+    ),
+  );
+  for (const page of collected.pages) {
+    const op = ops.find((o) => o.path === page.path);
+    if (op && 'content' in op) op.content = encoder.encode(page.html);
+  }
   await writeAll(deps, job.siteId, ops);
+  if (collected.facts.length) {
+    try {
+      await deps.core.proposeCanon(job.siteId, { facts: collected.facts });
+    } catch (e) {
+      // A copy never fails over this; the owner can add the facts by hand.
+      if (!(e instanceof CoreError)) throw e;
+    }
+  }
   const missing = data.assets.filter((a) => a.status === 'skipped').length;
   if (missing)
     data.lost.push(

@@ -60,9 +60,12 @@ export async function savePage(core: Core, siteId: string, form: FormData): Prom
       if (!edit) edits.push((edit = { id: Number(id) }));
       edit.src = `/${upload.path}`;
     }
+    // A bound place typed over is a new value of the fact, in force everywhere at once.
+    const facts = await core.factChangesOf(siteId, path, edits);
     if (uploads.length) await core.writeDraft(siteId, uploads);
     await core.editPage(siteId, path, { edits });
-    return json(200, { ok: true });
+    await core.setFacts(siteId, facts);
+    return json(200, { ok: true, facts: facts.map((f) => f.label) });
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;
     return json(e.code === 'conflict' ? 409 : 400, { ok: false, error: e.message });

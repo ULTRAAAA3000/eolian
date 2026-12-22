@@ -108,15 +108,21 @@ export function llmsTxt(
   pages: PageSummary[],
   collections: { name: string; items: number }[],
   baseUrl: string,
+  confirmed: string[] = [],
 ): string {
   const label = (s: string) => s.replace(/[[\]\n]/g, ' ').trim();
   const out = [`# ${label(info.name)}`, ''];
   if (description) out.push(`> ${description}`, '');
   const business = info.business ?? {};
   const facts = (['telephone', 'phone', 'email', 'address', 'openingHours'] as const)
-    .filter((k) => typeof business[k] === 'string' && business[k])
-    .map((k) => `- ${k}: ${String(business[k]).replace(/\s+/g, ' ').slice(0, 300)}`);
+    .filter((k) => (typeof business[k] === 'string' || Array.isArray(business[k])) && business[k])
+    .map((k) => {
+      const v = business[k];
+      const text = Array.isArray(v) ? v.join(', ') : String(v);
+      return `- ${k}: ${text.replace(/\s+/g, ' ').slice(0, 300)}`;
+    });
   if (facts.length) out.push(...facts, '');
+  if (confirmed.length) out.push('## Facts', '', ...confirmed, '');
   const { main, others } = info.languages;
   for (const lang of [main, ...others]) {
     const of = pages.filter((p) => {

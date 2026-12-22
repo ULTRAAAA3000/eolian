@@ -1,5 +1,7 @@
 import { analyzeAbuse, REVIEW_SCORE, type AbuseSignal } from './checks/abuse';
 import { CoreError } from './errors';
+import type { CanonDoc } from './canon/doc';
+import { withFilledPages } from './canon/render';
 import { blobKey } from './hash';
 import type { BlobStore, Runtime, SqlDatabase } from './ports';
 import type { Site } from './types';
@@ -319,14 +321,21 @@ export async function scanLive(deps: {
   const rows = (
     await deps.db
       .prepare(
-        `SELECT c.id AS commit_id, s.id AS site_id, s.slug, s.account_id FROM sites s
+        `SELECT c.id AS commit_id, s.id AS site_id, s.slug, s.account_id, k.doc AS canon FROM sites s
          JOIN commits c ON c.id = s.live_commit_id
+         LEFT JOIN canon_sites k ON k.site_id = s.id
          WHERE (c.abuse_scanned_at IS NULL OR c.abuse_scanned_at BETWEEN -4 AND -1)
            AND s.status != 'suspended'
          ORDER BY c.abuse_scanned_at IS NOT NULL, c.created_at LIMIT ?`,
       )
       .bind(deps.limit ?? 3)
-      .all<{ commit_id: string; site_id: string; slug: string; account_id: string | null }>()
+      .all<{
+        commit_id: string;
+        site_id: string;
+        slug: string;
+        account_id: string | null;
+        canon: string | null;
+      }>()
   ).results;
 
   let scanned = 0;
@@ -339,16 +348,17 @@ export async function scanLive(deps: {
         .all<{ path: string; blob_hash: string; size: number }>()
     ).results;
     try {
+      const files = entries.map((e) => ({
+        path: e.path,
+        size: e.size,
+        bytes: async () => {
+          const data = await deps.blobs.get(blobKey(r.site_id, e.blob_hash));
+          if (!data) throw new Error(`Missing file ${e.path}`);
+          return data;
+        },
+      }));
       const result = await analyzeAbuse(
-        entries.map((e) => ({
-          path: e.path,
-          size: e.size,
-          bytes: async () => {
-            const data = await deps.blobs.get(blobKey(r.site_id, e.blob_hash));
-            if (!data) throw new Error(`Missing file ${e.path}`);
-            return data;
-          },
-        })),
+        r.canon ? withFilledPages(files, JSON.parse(r.canon) as CanonDoc, now()) : files,
         { anonymous: !r.account_id, slug: r.slug },
       );
       if (result.score >= REVIEW_SCORE || result.blockers.length > 0) {

@@ -2035,3 +2035,11 @@ body:has(> .app) {
     transition: none;
   }
 }
+
+/* A linked price or hours takes its own line in a booking settings row. */
+.app .slot-fact {
+  display: block;
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  margin-top: 0.5rem;
+}

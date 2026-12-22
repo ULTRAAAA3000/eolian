@@ -18,6 +18,7 @@ import {
   type SqlDatabase,
 } from '@eolian/core';
 import { sitesDomainOf, slugFromHost } from './host';
+import { sendEndedMail } from '../../web/src/lib/canon/ended';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
 import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
@@ -264,6 +265,21 @@ export async function handleScheduled(env: Env): Promise<{ purged: number; verif
         sendReminders({
           core,
           ...mail,
+          origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+        }),
+      (r) => r.sent > 0,
+      { rethrow: false },
+    );
+  }
+
+  if (mail) {
+    await tracked(
+      core,
+      'ended_facts',
+      () =>
+        sendEndedMail({
+          core,
+          mailer: mail.mailer,
           origin: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
         }),
       (r) => r.sent > 0,

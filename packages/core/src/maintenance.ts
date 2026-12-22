@@ -244,6 +244,8 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM slot_sites WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM drafts WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM publish_requests WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM canon_history WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM canon_sites WHERE site_id = ?1`).bind(id),
     deps.db
       .prepare(
         `DELETE FROM commit_files WHERE commit_id IN (SELECT id FROM commits WHERE site_id = ?1)`,

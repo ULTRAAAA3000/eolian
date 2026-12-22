@@ -27,6 +27,8 @@ export interface SiteSource {
   read(path: string): Promise<string>;
   /** Public address of the site root, ending with "/". */
   baseUrl: string;
+  /** Confirmed facts of the business, listed in llms.txt. */
+  facts?: string[];
 }
 
 async function infoOf(src: SiteSource): Promise<SiteInfo> {
@@ -80,6 +82,7 @@ export async function generatedFile(src: SiteSource, name: GeneratedFile): Promi
     pages,
     collections,
     src.baseUrl,
+    src.facts,
   );
 }
 

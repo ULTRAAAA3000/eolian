@@ -222,11 +222,37 @@ const NAMED: Record<string, string> = {
   euro: '€',
   rarr: '→',
   larr: '←',
+  shy: '\u00ad',
+  zwnj: '\u200c',
+  zwj: '\u200d',
+  ensp: '\u2002',
+  emsp: '\u2003',
+  thinsp: '\u2009',
+  szlig: 'ß',
 };
 
+const MARKS: Record<string, string> = {
+  acute: '\u0301',
+  grave: '\u0300',
+  circ: '\u0302',
+  tilde: '\u0303',
+  uml: '\u0308',
+  ring: '\u030a',
+  caron: '\u030c',
+  cedil: '\u0327',
+};
+
+/** "&eacute;" and its like: a letter and the name of its mark. */
+function accented(name: string): string | undefined {
+  const m = /^([a-zA-Z])(acute|grave|circ|tilde|uml|ring|caron|cedil)$/.exec(name);
+  return m ? `${m[1]}${MARKS[m[2]!]}`.normalize('NFC') : undefined;
+}
+
 export function decodeEntities(s: string): string {
-  return s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (all, e: string) => {
-    if (e[0] !== '#') return NAMED[e.toLowerCase()] ?? all;
+  // Browsers read a numeric entity without its semicolon too.
+  return s.replace(/&(?:(#x[0-9a-f]+|#\d+);?|([a-z]+);)/gi, (all, num?: string, word?: string) => {
+    if (word) return NAMED[word.toLowerCase()] ?? accented(word) ?? all;
+    const e = num!;
     const code = e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
   });
