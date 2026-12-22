@@ -3,6 +3,7 @@ import { previewUrl } from '../../lib/cms/urls';
 import Dash from '../../layouts/Dash.astro';
 import Ask from '../../components/app/Ask.astro';
 import Sheet from '../../components/app/Sheet.astro';
+import CopyValue from '../../components/app/CopyValue.astro';
 import NeedsBuildHelp from '../../components/app/NeedsBuildHelp.astro';
 import Icon from '../../components/app/Icon.astro';
 import TouchLink from '../../components/app/TouchLink.astro';
@@ -606,23 +607,9 @@ const fmt = (ms: number) =>
                     ].map((r) => (
                       <>
                         <dt class="font-mono text-xs text-ink-soft">{r.type}</dt>
-                        <dd class="space-y-1 font-mono text-xs">
-                          {[
-                            ['name', r.name],
-                            ['value', r.value],
-                          ].map(([what, text]) => (
-                            <div class="flex items-center justify-between gap-2">
-                              <span class="min-w-0 break-all">{text}</span>
-                              <button
-                                type="button"
-                                class="btn shrink-0"
-                                data-copy={text}
-                                aria-label={`Copy the ${r.type} ${what}`}
-                              >
-                                Copy
-                              </button>
-                            </div>
-                          ))}
+                        <dd class="min-w-0 space-y-2">
+                          <CopyValue label="Name" value={r.name} what={`${r.type} name`} />
+                          <CopyValue label="Value" value={r.value} what={`${r.type} value`} />
                         </dd>
                       </>
                     ))}

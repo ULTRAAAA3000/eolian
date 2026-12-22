@@ -1,6 +1,7 @@
 ---
 import Dash from '../../../../layouts/Dash.astro';
 import Note from '../../../../components/app/Note.astro';
+import CopyValue from '../../../../components/app/CopyValue.astro';
 import {
   CoreError,
   MAX_PAGES,
@@ -201,36 +202,12 @@ const status: Record<string, string> = {
                 Do one of these three, then press the button. It stops others from copying your
                 site.
               </p>
-              <dl class="mt-4 space-y-4 text-sm">
+              <dl class="mt-4 space-y-5 text-sm">
                 <div>
                   <dt class="font-semibold">A DNS record (type TXT)</dt>
                   <dd class="mt-2 space-y-2 text-ink-soft">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="min-w-0 break-all">
-                        Name <code>{proof.dns.name}</code>
-                      </span>
-                      <button
-                        type="button"
-                        class="btn shrink-0"
-                        data-copy={proof.dns.name}
-                        aria-label="Copy the record name"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="min-w-0 break-all">
-                        Value <code>{proof.dns.value}</code>
-                      </span>
-                      <button
-                        type="button"
-                        class="btn shrink-0"
-                        data-copy={proof.dns.value}
-                        aria-label="Copy the record value"
-                      >
-                        Copy
-                      </button>
-                    </div>
+                    <CopyValue label="Name" value={proof.dns.name} what="record name" />
+                    <CopyValue label="Value" value={proof.dns.value} what="record value" />
                     <p>
                       Some providers add your domain to the name themselves. Then leave that part
                       off.
@@ -240,19 +217,7 @@ const status: Record<string, string> = {
                 <div>
                   <dt class="font-semibold">Or a tag in the &lt;head&gt; of your start page</dt>
                   <dd class="mt-2 space-y-2 text-ink-soft">
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="min-w-0 break-all">
-                        <code>{proof.meta}</code>
-                      </span>
-                      <button
-                        type="button"
-                        class="btn shrink-0"
-                        data-copy={proof.meta}
-                        aria-label="Copy the tag"
-                      >
-                        Copy
-                      </button>
-                    </div>
+                    <CopyValue value={proof.meta} what="tag" />
                     <p>Site builders have a "custom code" or "head code" field for this.</p>
                   </dd>
                 </div>
@@ -269,19 +234,11 @@ const status: Record<string, string> = {
                     >
                       Download the file
                     </a>
-                    <div class="flex items-center justify-between gap-3">
-                      <span class="min-w-0 break-all">
-                        Or create it with this text: <code>{proof.file.content}</code>
-                      </span>
-                      <button
-                        type="button"
-                        class="btn shrink-0"
-                        data-copy={proof.file.content}
-                        aria-label="Copy the file text"
-                      >
-                        Copy
-                      </button>
-                    </div>
+                    <CopyValue
+                      label="Or create it with this text"
+                      value={proof.file.content}
+                      what="file text"
+                    />
                   </dd>
                 </div>
               </dl>
@@ -347,9 +304,6 @@ const status: Record<string, string> = {
 </Dash>
 
 <script>
-  // The Copy buttons.
-  import '../../../../scripts/sheets';
-
   // These requests take seconds: say so, and take no second press.
   for (const form of document.querySelectorAll<HTMLFormElement>('form[data-wait]')) {
     form.addEventListener('submit', () => {
