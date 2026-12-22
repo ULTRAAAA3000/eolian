@@ -78,7 +78,14 @@ export { isTemplatePath, type PagesConfig } from './pages-config';
 export { setupBlog, BLOG_SCHEMA } from './blog';
 export { readTar, writeTar } from './archive';
 export type { ReadResult, TarLimits } from './archive';
-export { normalizeHostname, MAX_DOMAINS_PER_SITE } from './domains';
+export {
+  normalizeHostname,
+  challengeRecord,
+  MAX_DOMAINS_PER_SITE,
+  CLAIM_TTL_MS,
+  MISSING_GRACE_MS,
+} from './domains';
+export { dohTxt, type LookupTxt } from './dns';
 export type { CustomDomain, DomainStatus } from './domains';
 export { createAdminStore, ADMIN_ABSOLUTE_MS, ADMIN_IDLE_MS } from './admin';
 export type { AdminSession, AdminStore, AuditEntry, DayCount, OverviewStats } from './admin';
