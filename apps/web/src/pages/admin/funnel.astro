@@ -15,7 +15,9 @@ const week2 = (n: number, due: number) => ({
   label: 'Edited in their second week',
   n,
   of: due,
-  hint: due ? `Out of ${due} at least 14 days old.` : 'Too early: none of these is 14 days old yet.',
+  hint: due
+    ? `Out of ${due} at least 14 days old.`
+    : 'Too early: none of these is 14 days old yet.',
 });
 const people = [
   { label: 'Accounts created', n: a.made },
