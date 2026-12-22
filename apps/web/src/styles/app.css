@@ -1882,3 +1882,10 @@ body:has(> .app) {
     display: none;
   }
 }
+
+/* The dashboard header stays on top of what scrolls under it. */
+.app > header {
+  background: color-mix(in srgb, var(--color-card) 96%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
