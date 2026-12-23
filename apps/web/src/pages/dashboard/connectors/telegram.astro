@@ -1,0 +1,133 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import Note from '../../../components/app/Note.astro';
+import { CoreError } from '@eolian/core';
+import { getExtensionRuntime } from '../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { telegram } from '../../../lib/extensions/defs/telegram';
+import { installBuiltin } from '../../../lib/extensions/builtin';
+import { connectorConfig } from '../../../lib/connectors/config';
+import { startLink } from '../../../lib/connectors/link';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const core = rt.core;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath(telegram.home!));
+const bot = connectorConfig().telegram;
+
+let problem: string | null = null;
+let link: string | null = null;
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  try {
+    if (action === 'install' && bot) await installBuiltin(core, account.id, telegram.id);
+    if (action === 'link' && bot) link = await startLink(core, account.id, bot, rt.origin);
+    if (action === 'save') {
+      const site = await core.siteOfAccount(account.id, String(form.get('site') ?? ''));
+      if (site)
+        await core.connectors.save(site.id, 'telegram', {
+          bookings: form.has('bookings'),
+          quotes: form.has('quotes'),
+          messages: form.has('messages'),
+          approvals: form.has('approvals'),
+        });
+    }
+    if (action !== 'link') return Astro.redirect(telegram.home!, 303);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const conn = (await core.listExtensionConnections(account.id)).find(
+  (c) => c.extensionId === 'telegram',
+);
+const linked = !!conn?.meta.linked && !conn.meta.broken;
+const sites = linked ? await core.listSitesForAccount(account.id) : [];
+const rows = await Promise.all(
+  sites.map(async (s) => ({ site: s, on: (await core.connectors.get(s.id, 'telegram')).config })),
+);
+const KINDS = [
+  ['bookings', 'Bookings'],
+  ['quotes', 'Price requests and answers'],
+  ['messages', 'Form messages'],
+  ['approvals', 'My agent waits for my OK'],
+] as const;
+---
+
+<Dash
+  title={telegram.name}
+  eyebrow={account.email}
+  heading={telegram.name}
+  intro={telegram.tagline}
+  signedIn
+  tab="connectors"
+>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/connectors" class="linkbtn inline-block">
+      ← All connectors
+    </a>
+    {problem && <Note tone="warn">{problem}</Note>}
+    {!bot ? (
+      <Note tone="info">Telegram is coming soon.</Note>
+    ) : !conn ? (
+      <form method="post" class="card p-5 md:p-6">
+        <p class="max-w-[64ch] text-ink-soft">{telegram.description}</p>
+        <input type="hidden" name="action" value="install" />
+        <button type="submit" class="btn btn-solid mt-4">
+          Connect
+        </button>
+      </form>
+    ) : (
+      <section class="card p-5 md:p-6">
+        <h2 class="display">{linked ? 'Your chat is linked' : 'Link your chat'}</h2>
+        {conn.meta.broken && (
+          <Note tone="warn">The bot can no longer write to you. Link the chat again.</Note>
+        )}
+        {link ? (
+          <Fragment>
+            <p class="mt-3 text-ink-soft">
+              Open the bot and press Start. The link works once, for 30 minutes. Then come back and
+              reload this page.
+            </p>
+            <a href={link} target="_blank" rel="noopener" class="btn btn-solid mt-4">
+              Open Telegram
+            </a>
+          </Fragment>
+        ) : (
+          <form method="post" class="mt-4">
+            <input type="hidden" name="action" value="link" />
+            <button type="submit" class:list={['btn', !linked && 'btn-solid']}>
+              {linked ? 'Link another chat' : 'Link my Telegram'}
+            </button>
+          </form>
+        )}
+      </section>
+    )}
+    <div class="grid items-start gap-6 lg:grid-cols-2">
+      {rows.map((r) => (
+        <form method="post" class="card min-w-0 p-5">
+          <input type="hidden" name="action" value="save" />
+          <input type="hidden" name="site" value={r.site.id} />
+          <h2 class="display break-words">{r.site.name}</h2>
+          {KINDS.map(([key, label]) => (
+            <label class="mt-2 flex gap-3">
+              <input type="checkbox" name={key} checked={r.on[key]} />
+              <span>{label}</span>
+            </label>
+          ))}
+          <button type="submit" class="btn btn-solid mt-4">
+            Save
+          </button>
+        </form>
+      ))}
+    </div>
+  </section>
+</Dash>

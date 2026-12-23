@@ -9,7 +9,7 @@ import { isInstalled } from '../../lib/extensions/builtin';
 import { ago, homeData, trend, weekday } from '../../lib/cms/home';
 import { isSameOrigin } from '../../lib/auth/cookies';
 import { accountFromRequest, claimForSignedIn } from '../../lib/auth/flow';
-import { CoreError, type NeedsBuild } from '@eolian/core';
+import { CoreError, isOnline, type NeedsBuild } from '@eolian/core';
 import { ACCOUNT_CREATE_POLICY } from '../../lib/cms/mcp';
 import { consume } from '../../lib/doctor/rate-limit';
 import { getDoctorDeps } from '../../lib/doctor/runtime';
@@ -28,6 +28,7 @@ const account = await accountFromRequest(Astro.request, deps.core);
 if (!account) return Astro.redirect('/signin');
 
 let importError: string | null = null;
+let connectError: string | null = null;
 /** Set when the upload was a project that still has to be built. */
 let importBuild: NeedsBuild | undefined;
 if (Astro.request.method === 'POST') {
@@ -54,10 +55,25 @@ if (Astro.request.method === 'POST') {
       importError = problemText(p);
       importBuild = p.build;
     }
+  } else if (form.get('action') === 'connect') {
+    try {
+      const rate = await consume(getDoctorDeps().store, account.id, ACCOUNT_CREATE_POLICY);
+      if (!rate.allowed)
+        throw new CoreError('limit', 'Too many sites added in a short time. Try again later.');
+      const site = await deps.core.connectSite({
+        url: String(form.get('url') ?? ''),
+        name: String(form.get('name') ?? ''),
+        accountId: account.id,
+      });
+      return Astro.redirect(`/dashboard/${site.id}/connected`, 303);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      connectError = e.message;
+    }
   } else if (form.get('action') === 'claim') {
     return claimForSignedIn(Astro.request, deps, String(form.get('link') ?? ''));
   }
-  if (!importError) return Astro.redirect('/dashboard', 303);
+  if (!importError && !connectError) return Astro.redirect('/dashboard', 303);
 }
 const cms = await getCms();
 // Asked together: each is a trip to the database.
@@ -94,9 +110,11 @@ const status = !featured
   ? null
   : featured.waiting
     ? { dot: 'wait', text: 'Waiting for your OK' }
-    : featured.site.liveCommitId
-      ? { dot: 'live', text: 'Live' }
-      : { dot: 'draft', text: 'Not published yet' };
+    : featured.site.externalUrl
+      ? { dot: 'live', text: 'Connected' }
+      : featured.site.liveCommitId
+        ? { dot: 'live', text: 'Live' }
+        : { dot: 'draft', text: 'Not published yet' };
 ---
 
 <Dash title="Dashboard" eyebrow={account.email} heading="Your sites" signedIn tab="sites" bare>
@@ -189,12 +207,16 @@ const status = !featured
               href={`/dashboard?show=${c.site.id}`}
               aria-current={c.site.id === featured.site.id ? 'true' : undefined}
             >
-              <i
-                class:list={['mark', c.waiting ? 'wait' : c.site.liveCommitId ? 'live' : 'draft']}
-              />
+              <i class:list={['mark', c.waiting ? 'wait' : isOnline(c.site) ? 'live' : 'draft']} />
               <span>
                 <b>{c.site.name}</b>
-                <small>{c.site.liveCommitId ? short(c.site.slug) : 'Draft, not published'}</small>
+                <small>
+                  {c.site.externalUrl
+                    ? new URL(c.site.externalUrl).host
+                    : c.site.liveCommitId
+                      ? short(c.site.slug)
+                      : 'Draft, not published'}
+                </small>
               </span>
             </a>
           ))}
@@ -208,7 +230,11 @@ const status = !featured
         <section class="desk-view" aria-label={`Preview of ${featured.site.name}`}>
           <div class="frame">
             <div class="frame-bar">
-              <span class="frame-address">{short(featured.site.slug)}</span>
+              <span class="frame-address">
+                {featured.site.externalUrl
+                  ? new URL(featured.site.externalUrl).host
+                  : short(featured.site.slug)}
+              </span>
               {featured.site.liveCommitId && (
                 <Fragment>
                   <div class="seg device-switch" role="group" aria-label="Preview size">
@@ -256,7 +282,9 @@ const status = !featured
                   title={`Preview of ${featured.site.name}`}
                 />
               ) : (
-                <span class="frame-empty">Nothing published yet</span>
+                <span class="frame-empty">
+                  {featured.site.externalUrl ? 'Hosted elsewhere' : 'Nothing published yet'}
+                </span>
               )}
               <a href={studio} class="frame-cover" aria-label={`Manage ${featured.site.name}`} />
             </div>
@@ -266,7 +294,11 @@ const status = !featured
               about={about}
               connector={mcp}
               agents={names}
-              hint="What should change on this site?"
+              hint={
+                featured.site.externalUrl
+                  ? 'Add booking or price estimates to this site'
+                  : 'What should change on this site?'
+              }
               send="Ask Claude"
             />
             {names.length > 0 && (
@@ -336,7 +368,7 @@ const status = !featured
             </section>
           )}
 
-          <section class="desk-week">
+          <section class="desk-week" hidden={!!featured.site.externalUrl}>
             <h2>
               Last 7 days
               <a href={`${studio}?days=30`}>All visits</a>
@@ -392,7 +424,40 @@ const status = !featured
     </div>
   )}
 
-  <Sheet id="new-site" title="New site" open={!!importError}>
+  <Sheet id="new-site" title="New site" open={!!importError || !!connectError}>
+    <section>
+      <h3 class="font-semibold">Keep my website where it is</h3>
+      <p class="mt-1 text-ink-soft">
+        Add booking, price estimates or a contact form to a site hosted anywhere. Nothing moves.
+      </p>
+      {connectError && (
+        <p role="alert" class="mt-3 border border-bad px-4 py-3 text-sm text-bad">
+          {connectError}
+        </p>
+      )}
+      <form method="post" class="mt-3 flex flex-wrap gap-2">
+        <input type="hidden" name="action" value="connect" />
+        <label class="min-w-0 flex-1 basis-40">
+          <span class="sr-only">Business name</span>
+          <input name="name" required maxlength="80" placeholder="Business name" />
+        </label>
+        <label class="min-w-0 flex-1 basis-56">
+          <span class="sr-only">Address of the website</span>
+          <input
+            name="url"
+            required
+            inputmode="url"
+            autocapitalize="none"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="www.example.com"
+          />
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Connect
+        </button>
+      </form>
+    </section>
     <section>
       <h3 class="font-semibold">I already have a website</h3>
       <p class="mt-1 text-ink-soft">

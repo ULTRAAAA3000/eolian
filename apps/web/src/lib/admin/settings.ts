@@ -30,7 +30,7 @@ export const EXTENSION_SETTINGS: SettingSpec[] = [
     kind: 'secret',
     where: 'eolian',
     required: true,
-    purpose: 'seals Vane and Gladnod keys in the database',
+    purpose: 'seals the keys of connected services (also needed on eolian-serve)',
     example: 'output of: node scripts/extensions-setup.mjs',
     validate: (v) => (v.length >= 24 ? null : 'shorter than 24 characters'),
   },

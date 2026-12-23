@@ -1,0 +1,99 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import Note from '../../../components/app/Note.astro';
+import { CoreError } from '@eolian/core';
+import { getExtensionRuntime } from '../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { googleSheets as google } from '../../../lib/extensions/defs/google';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const core = rt.core;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath(google.home!));
+const conn = (await core.listExtensionConnections(account.id)).find(
+  (c) => c.extensionId === 'google-sheets',
+);
+if (!conn) return Astro.redirect('/dashboard/connectors');
+
+let problem: string | null = null;
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const site = await core.siteOfAccount(account.id, String(form.get('site') ?? ''));
+  if (site) {
+    try {
+      await core.connectors.save(site.id, 'sheets', { enabled: form.has('sheets') });
+      return Astro.redirect(`${google.home}?saved=1`, 303);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      problem = e.message;
+    }
+  }
+}
+
+const sites = await core.listSitesForAccount(account.id);
+const rows = await Promise.all(
+  sites.map(async (s) => ({
+    site: s,
+    sheets: await core.connectors.get(s.id, 'sheets'),
+  })),
+);
+---
+
+<Dash
+  title={google.name}
+  eyebrow={account.email}
+  heading={google.name}
+  intro={google.tagline}
+  signedIn
+  tab="connectors"
+>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    {Astro.url.searchParams.get('saved') && <Note tone="ok">Saved.</Note>}
+    {Astro.url.searchParams.get('installed') && <Note tone="ok">{google.name} is connected.</Note>}
+    {conn.meta.broken && (
+      <Note tone="warn">
+        Google no longer accepts the connection. <a href="/dashboard/connectors">Disconnect</a> and
+        connect it again.
+      </Note>
+    )}
+    {problem && <Note tone="warn">{problem}</Note>}
+    {rows.length === 0 && <Note tone="info">You have no sites yet.</Note>}
+    <div class="grid items-start gap-6 lg:grid-cols-2">
+      {rows.map((r) => (
+        <form method="post" class="card min-w-0 p-5">
+          <input type="hidden" name="site" value={r.site.id} />
+          <h2 class="display break-words">{r.site.name}</h2>
+          <label class="mt-3 flex gap-3">
+            <input type="checkbox" name="sheets" checked={r.sheets.config.enabled} />
+            <span>Log bookings, requests and messages in a spreadsheet</span>
+          </label>
+          {r.sheets.externalId && (
+            <a
+              href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(r.sheets.externalId)}`}
+              rel="noopener"
+              target="_blank"
+              class="mt-2 inline-block text-sm underline underline-offset-4"
+            >
+              Open the spreadsheet
+            </a>
+          )}
+          <button type="submit" class="btn btn-solid mt-4">
+            Save
+          </button>
+        </form>
+      ))}
+    </div>
+    <p class="text-sm text-ink-soft">
+      Eolian sees only the spreadsheets it made, none of your other files.{' '}
+      <a href="/dashboard/connectors" class="underline underline-offset-4">
+        All connectors
+      </a>
+    </p>
+  </section>
+</Dash>

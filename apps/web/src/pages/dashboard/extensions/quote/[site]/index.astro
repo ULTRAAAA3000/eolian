@@ -1,4 +1,5 @@
 ---
+import Connectors from '../../../../../components/app/Connectors.astro';
 import Dash from '../../../../../layouts/Dash.astro';
 import Note from '../../../../../components/app/Note.astro';
 import { CoreError, describeQuoteConfig, formatMoney } from '@eolian/core';
@@ -170,7 +171,11 @@ const chipClass = (s: string) => (s === 'accepted' || s === 'done' ? 'ok' : '');
               {state.enabled ? 'Switch the form off' : 'Switch the form on'}
             </button>
           </form>
-          {onPage ? (
+          {site.externalUrl ? (
+            <a href={`/dashboard/${site.id}/connected`} class="btn mt-3">
+              Get the code for your page
+            </a>
+          ) : onPage ? (
             <p class="mt-3 text-sm text-ink-soft">The form is on {onPage}.</p>
           ) : (
             pages.length > 0 && (
@@ -190,6 +195,7 @@ const chipClass = (s: string) => (s === 'accepted' || s === 'done' ? 'ok' : '');
               </form>
             )
           )}
+          <Connectors core={core} accountId={account.id} siteId={site.id} place="Quotes" />
           {changes > 0 && (
             <p class="mt-3 text-sm">
               <a href={`/dashboard/${site.id}`} class="underline underline-offset-4">

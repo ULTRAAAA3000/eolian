@@ -26,6 +26,10 @@ import { sitesDomainOf, slugFromHost } from './host';
 import { cached, cacheKey, edgeCache, ttlFor, type Answer } from './cache';
 import { raiseAlerts } from './alerts';
 import { sendEndedMail } from '../../web/src/lib/canon/ended';
+// Google Calendar, Sheets and Telegram of the owners who connected them.
+import { readConnectorConfig, type ConnectorEnv } from '../../web/src/lib/connectors/config';
+import { runConnectors } from '../../web/src/lib/connectors/sync';
+import { createVault } from '../../web/src/lib/extensions/vault';
 // The booking reminders: the same email code the main Worker uses.
 import { sendReminders } from '../../web/src/lib/slot/notify';
 // The closed part of a site: sign-in by email link, the member's page, private files.
@@ -41,6 +45,13 @@ import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 import { sendSilentReminders } from '../../web/src/lib/quote/notify';
 
 export interface Env extends SlotMailEnv {
+  /** The same secret and variables as on `eolian`, for the connectors (docs/connectors.md). */
+  EXTENSIONS_SECRET?: string;
+  GOOGLE_CLIENT_ID?: ConnectorEnv['GOOGLE_CLIENT_ID'];
+  GOOGLE_CLIENT_SECRET?: ConnectorEnv['GOOGLE_CLIENT_SECRET'];
+  GOOGLE_CONNECTORS?: ConnectorEnv['GOOGLE_CONNECTORS'];
+  TELEGRAM_BOT_TOKEN?: ConnectorEnv['TELEGRAM_BOT_TOKEN'];
+  TELEGRAM_BOT_NAME?: ConnectorEnv['TELEGRAM_BOT_NAME'];
   CMS_DB: SqlDatabase;
   CMS_FILES: R2BucketLike;
   /** Overrides the built-in base domain of published sites (host.ts). Optional. */
@@ -527,6 +538,27 @@ export async function handleScheduled(
     );
   }
   if (failed.length) throw new Error(`Background jobs failed: ${failed.join(', ')}`);
+  // Last: it is the one job that talks to outside services for every account, so whatever it uses
+  // up or runs out of does not take the checks above with it.
+  const connectors = readConnectorConfig(env);
+  const vault = await createVault(env.EXTENSIONS_SECRET || undefined);
+  if (vault && (connectors.google || connectors.telegram)) {
+    await tracked(
+      core,
+      'connectors',
+      () =>
+        runConnectors({
+          core,
+          vault,
+          dash: (env.DASH_URL || env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+          google: connectors.google,
+          telegramToken: connectors.telegram?.token,
+        }),
+      (r) => r.sent > 0 || r.failed > 0,
+      failed,
+    );
+  }
+
   return { purged, verified };
 }
 

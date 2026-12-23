@@ -226,6 +226,35 @@ const latinised = (s: string): string =>
 const brandIn = (s: string): string | undefined =>
   (brandRe.exec(s) ?? brandRe.exec(latinised(s)))?.[1];
 
+const plain = (s: string) => latinised(s).normalize('NFD').replace(/\p{M}/gu, '');
+
+/**
+ * A site hosted elsewhere has no files to scan, only what it calls itself and where it says it
+ * is. A known brand in either puts it in the review queue, as on a published page.
+ */
+export function connectedSiteSignals(name: string, address: string): AbuseSignal[] {
+  const host = new URL(address).hostname;
+  const labels = host.split(/[.-]/);
+  const inHost =
+    brandIn(host.replace(/[.-]/g, ' ')) ??
+    BRANDS.find((b) => labels.includes(plain(b).replace(/ /g, '')));
+  const signals: AbuseSignal[] = [];
+  const inName = brandIn(name) ?? brandIn(plain(name));
+  if (inName)
+    signals.push({
+      code: 'brand_heading',
+      detail: `Connected site is named after ${inName}: ${address}`,
+      weight: REVIEW_SCORE,
+    });
+  if (inHost)
+    signals.push({
+      code: 'brand_address',
+      detail: `Connected address mentions ${inHost}, and nothing proves it is theirs: ${address}`,
+      weight: REVIEW_SCORE,
+    });
+  return signals;
+}
+
 /** A text field that hides what is typed is a password field under another name. */
 const MASKED_BY_CSS = /-(?:webkit|moz)-text-security\s*:\s*(?:disc|circle|square)/i;
 const PASSWORD_AUTOCOMPLETE = /\b(?:current-password|new-password|one-time-code)\b/i;

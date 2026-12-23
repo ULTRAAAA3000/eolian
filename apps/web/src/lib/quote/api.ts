@@ -7,6 +7,7 @@
 import {
   chosen,
   CoreError,
+  isOnline,
   estimate,
   formatMoney,
   paymentCode,
@@ -130,7 +131,7 @@ async function ownedSite(d: Pick<QuoteDeps, 'core' | 'now'>, site: Site | null):
     !site ||
     site.status !== 'claimed' ||
     !site.accountId ||
-    !site.liveCommitId ||
+    !isOnline(site) ||
     (site.expiresAt !== null && site.expiresAt <= now)
   )
     return false;
@@ -230,6 +231,7 @@ export async function handleQuote(
   try {
     if (op === '' && request.method === 'GET') {
       lang = pickLang(asked, await siteLang(d.core, site.id));
+      await d.core.noteExternalSeen(site, request.headers.get('origin'));
       return json(200, {
         ok: true,
         lang,

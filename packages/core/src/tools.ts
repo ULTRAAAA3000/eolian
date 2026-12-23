@@ -1,3 +1,4 @@
+import { embedCode } from './external';
 import { needsApproval } from './approvals';
 import { describeRule, FACT_TYPES, factText, type Rule } from './canon/doc';
 import { bannedPhraseIn } from './canon/banned';
@@ -61,6 +62,8 @@ export interface ToolContext {
     facts?(site: Site): string;
     /** Slot: the hosted booking page and the owner's settings page. */
     booking?(site: Site): { page: string; settings: string };
+    /** Where the owner connects Google and Telegram. */
+    connectors?(site: Site): { calendar: string; sheets: string; telegram: string };
     /** Circle: where the owner manages people and approves changes. */
     circle?(site: Site): string;
     /** Quote: the hosted request page and the owner's requests and settings. */
@@ -233,6 +236,19 @@ const clipItem = (item: Item) =>
     ]),
   );
 
+/** The block for a page, and how it gets there: a connected site needs the script too. */
+function placement(site: Site, block: string, page: string, widgetPath: string) {
+  if (!site.externalUrl)
+    return {
+      snippet: block,
+      how: 'add this block with draft_write (no script tag needed)',
+    };
+  return {
+    snippet: embedCode(block, new URL(widgetPath, page).href),
+    how: `add this code to the pages of ${site.externalUrl} where it lives (not with draft_write). The host must allow scripts and requests to ${new URL(page).origin}; its privacy page should say that Eolian processes what visitors send`,
+  };
+}
+
 /** Slot tools work only for an owner who installed the extension. */
 async function withSlot(
   ctx: ToolContext,
@@ -319,6 +335,9 @@ async function withCircle(
   return withSite(ctx, args, async (site) => {
     const settings = ctx.urls.circle?.(site);
     if (!settings) return fail('The members area is not available on this server.');
+    // Closing pages needs us to serve them.
+    if (site.externalUrl)
+      return fail('A members area needs the site to be hosted on Eolian; this one is not.');
     const installed =
       site.accountId !== null &&
       (await ctx.core.listExtensionConnections(site.accountId)).some(
@@ -416,7 +435,12 @@ const TOOLS: ToolDef[] = [
     run: (ctx, args) =>
       withQuote(ctx, args, async (site, links) => {
         const q = await ctx.core.getQuoteSite(site.id);
-        const snippet = quoteSnippet(site.slug, links.page);
+        const { snippet, how } = placement(
+          site,
+          quoteSnippet(site.slug, links.page),
+          links.page,
+          '/quote/widget.js',
+        );
         if (!q) {
           return text(
             `Quotes are not set up yet. Ask the owner what work they price, the base price, the price per unit and the options, then call quote_setup.\nSettings page: ${links.settings}`,
@@ -424,7 +448,7 @@ const TOOLS: ToolDef[] = [
           );
         }
         return text(
-          `${describeQuoteConfig(q.config)}\n\nThe form is ${q.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${q.proposed ? '\nA change is waiting for the owner to approve it.' : ''}${q.payTo ? '' : '\nNo bank account yet: only the owner can add one on the settings page.'}\n\nTo show the form on a page, add this block with draft_write (no script tag needed):\n${snippet}`,
+          `${describeQuoteConfig(q.config)}\n\nThe form is ${q.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${q.proposed ? '\nA change is waiting for the owner to approve it.' : ''}${q.payTo ? '' : '\nNo bank account yet: only the owner can add one on the settings page.'}\n\nTo show the form on a page, ${how}:\n${snippet}`,
           {
             setUp: true,
             enabled: q.enabled,
@@ -568,7 +592,12 @@ const TOOLS: ToolDef[] = [
     run: (ctx, args) =>
       withSlot(ctx, args, async (site, links) => {
         const slot = await ctx.core.getSlot(site.id);
-        const snippet = bookingSnippet(site.slug, links.page);
+        const { snippet, how } = placement(
+          site,
+          bookingSnippet(site.slug, links.page),
+          links.page,
+          '/slot/widget.js',
+        );
         if (!slot) {
           return text(
             `Booking is not set up yet. Ask the owner for services (with length), who works and when, and the time zone, then call booking_setup.\nSettings page: ${links.settings}`,
@@ -576,7 +605,7 @@ const TOOLS: ToolDef[] = [
           );
         }
         return text(
-          `${describeSlotConfig(slot.config)}\n\nBooking is ${slot.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${slot.proposed ? '\nA change is waiting for the owner to approve it.' : ''}\n\nTo show it on a page, add this block with draft_write (no script tag needed):\n${snippet}`,
+          `${describeSlotConfig(slot.config)}\n\nBooking is ${slot.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${slot.proposed ? '\nA change is waiting for the owner to approve it.' : ''}\n\nTo show it on a page, ${how}:\n${snippet}`,
           { setUp: true, enabled: slot.enabled, config: slot.config, snippet, ...links },
         );
       }),
@@ -843,6 +872,136 @@ const TOOLS: ToolDef[] = [
         },
       );
     },
+  },
+  {
+    name: 'site_connect',
+    title: 'Connect a site hosted elsewhere',
+    description:
+      'For a website that stays on its own hosting (Lovable, WordPress, any other): registers it in the signed-in account, so that Eolian online booking, price estimates and contact forms can run on it. No files move and nothing on that site changes. Afterwards: booking_setup, quote_setup or form_snippet give the code to add to its pages. To move a site to Eolian instead, use import_site.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'Address of the site, e.g. https://www.example.com.' },
+        name: { type: 'string', description: 'Name of the business, shown to visitors.' },
+      },
+      required: ['url', 'name'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+      idempotentHint: true,
+    },
+    async run(ctx, args) {
+      if (!ctx.accountId) return fail('Connecting a site needs a signed-in Eolian account.');
+      const site = await ctx.core.connectSite({
+        url: str(args.url) ?? '',
+        name: str(args.name) ?? '',
+        accountId: ctx.accountId,
+      });
+      return text(
+        `Connected: ${site.name} (id ${site.id}), ${site.externalUrl}\nNext: booking_setup or quote_setup (the owner installs the extension and switches it on), or form_snippet for a contact form. Each returns the code to add to the pages of the site.`,
+        { site: { id: site.id, slug: site.slug, url: site.externalUrl } },
+      );
+    },
+  },
+  {
+    name: 'connectors_get',
+    title: 'Read the connectors of a site',
+    description:
+      "Which of the owner's services this site reaches (Google Calendar, Google Sheets, Telegram), what is sent to each, and the page where the owner connects them. Keys are never shown.",
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const links = ctx.urls.connectors?.(site);
+        if (!links || !site.accountId) return fail('Connectors need a signed-in owner.');
+        const have = new Set(
+          (await ctx.core.listExtensionConnections(site.accountId)).map((c) => c.extensionId),
+        );
+        const [telegram, calendar, sheets] = await Promise.all([
+          ctx.core.connectors.get(site.id, 'telegram'),
+          ctx.core.connectors.get(site.id, 'calendar'),
+          ctx.core.connectors.get(site.id, 'sheets'),
+        ]);
+        const state = {
+          calendar: { connected: have.has('google-calendar'), connectAt: links.calendar },
+          sheets: { connected: have.has('google-sheets'), connectAt: links.sheets },
+          telegram: { connected: have.has('telegram'), connectAt: links.telegram },
+          settings: {
+            telegram: telegram.config,
+            calendar: calendar.config,
+            sheets: sheets.config,
+          },
+        };
+        return text(
+          `${(['calendar', 'sheets', 'telegram'] as const)
+            .map(
+              (k) =>
+                `${{ calendar: 'Google Calendar', sheets: 'Google Sheets', telegram: 'Telegram' }[k]}: ${state[k].connected ? 'connected' : `not connected, the owner connects it at ${links[k]}`}.`,
+            )
+            .join('\n')}\nSettings: ${JSON.stringify(state.settings)}`,
+          state,
+        );
+      }),
+  },
+  {
+    name: 'connectors_set',
+    title: "Choose what a site sends to the owner's services",
+    description:
+      "Change what a site sends to services the owner already connected. Telegram: bookings, quotes, messages, approvals (true or false). Calendar: busy (busy time in the owner's calendar closes booking slots), events (bookings appear in a calendar named Eolian), person (the name of the one whose time the calendar closes; empty for everybody). Sheets: enabled (rows in a spreadsheet of the owner's Google Drive). Connecting and disconnecting is done by the owner only.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        connector: { type: 'string', enum: ['telegram', 'calendar', 'sheets'] },
+        settings: { type: 'object', description: 'Only the choices to change.' },
+      },
+      required: ['connector', 'settings'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+      idempotentHint: true,
+    },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const links = ctx.urls.connectors?.(site);
+        if (!links || !site.accountId) return fail('Connectors need a signed-in owner.');
+        const id = str(args.connector) as 'telegram' | 'calendar' | 'sheets';
+        if (!['telegram', 'calendar', 'sheets'].includes(id)) return fail('Unknown connector.');
+        const changes = args.settings;
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes))
+          return fail('Pass "settings" with the choices to change.');
+        const input = { ...(changes as Record<string, unknown>) };
+        if (id === 'calendar' && typeof input.person === 'string' && input.person) {
+          const people = (await ctx.core.getSlot(site.id))?.config.staff ?? [];
+          const person = people.find(
+            (p) =>
+              p.id === input.person || p.name.toLowerCase() === String(input.person).toLowerCase(),
+          );
+          if (!person) return fail(`There is no one called "${input.person}" in booking.`);
+          input.person = person.id;
+        }
+        const config = await ctx.core.connectors.save(site.id, id, input);
+        const service = {
+          calendar: 'google-calendar',
+          sheets: 'google-sheets',
+          telegram: 'telegram',
+        }[id];
+        const connected = (await ctx.core.listExtensionConnections(site.accountId)).some(
+          // Telegram is installed before a chat is linked; until then nothing is sent.
+          (c) =>
+            c.extensionId === service && !c.meta.broken && (id !== 'telegram' || !!c.meta.linked),
+        );
+        return text(
+          `Saved.${connected ? '' : ` Nothing is sent until the owner connects it: ${links[id]}`}`,
+          { connected, config },
+        );
+      }),
   },
   {
     name: 'site_claim_link',
@@ -1595,12 +1754,15 @@ const TOOLS: ToolDef[] = [
         if (!ctx.urls.form) return fail('Forms are not available on this server.');
         const action = ctx.urls.form(site, name);
         const html = `<form method="post" action="${action}">\n  <label>Name <input name="name" required></label>\n  <label>Email <input name="email" type="email" required></label>\n  <label>Message <textarea name="message" required></textarea></label>\n  <input name="_gotcha" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">\n  <button type="submit">Send</button>\n</form>`;
+        const where = site.externalUrl
+          ? `\nAdd it to the pages of ${site.externalUrl} where they live (not with draft_write).`
+          : '';
         const note =
           site.status === 'anonymous'
             ? '\nNote: this site is not claimed yet, so the form will be rejected until the owner claims it (site_claim_link).'
             : '';
         return text(
-          `Use this HTML (keep the hidden _gotcha field, it blocks bots). Fields are plain text; field names are up to you.${note}\n\n${html}`,
+          `Use this HTML (keep the hidden _gotcha field, it blocks bots). Fields are plain text; field names are up to you.${where}${note}\n\n${html}`,
           { action, html },
         );
       }),

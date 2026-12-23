@@ -1,6 +1,7 @@
 ---
 import Dash from '../../../../layouts/Dash.astro';
 import Note from '../../../../components/app/Note.astro';
+import Connectors from '../../../../components/app/Connectors.astro';
 import {
   addDays,
   clashingStaff,
@@ -736,7 +737,11 @@ const DAY_LABEL = {
               </p>
             )}
             <div class="mt-4 border-t border-rule pt-4">
-              {onPage ? (
+              {site.externalUrl ? (
+                <a href={`/dashboard/${site.id}/connected`} class="btn">
+                  Get the code for your page
+                </a>
+              ) : onPage ? (
                 <p class="text-sm text-ink-soft">
                   The block is on {onPage}.{' '}
                   <a
@@ -764,6 +769,7 @@ const DAY_LABEL = {
               ) : (
                 <p class="text-sm text-ink-soft">The site has no pages yet.</p>
               )}
+              <Connectors core={core} accountId={account.id} siteId={site.id} place="Booking" />
               {changes > 0 && (
                 <a href={`/dashboard/${site.id}/review`} class="btn btn-blue mt-3">
                   Review and publish <span class="arrow">→</span>

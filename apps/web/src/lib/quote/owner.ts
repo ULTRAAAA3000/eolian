@@ -1,6 +1,7 @@
 /** What the owner's dashboard does with Quote. Every caller has checked the session and the site. */
 import {
   CoreError,
+  isOnline,
   fromMinor,
   QUOTE_LIMITS,
   quoteSnippet,
@@ -95,7 +96,7 @@ export async function switchQuote(
   if (on) {
     if (!(await core.getQuoteSite(site.id)))
       throw new CoreError('blocked', 'Save your prices first.');
-    if (!site.liveCommitId) throw new CoreError('blocked', 'Publish the site first.');
+    if (!isOnline(site)) throw new CoreError('blocked', 'Publish the site first.');
     await core.setHeadScript(site.id, 'quote', `${origin}${WIDGET_PATH}`);
     await core.setQuoteEnabled(site.id, true);
   } else {

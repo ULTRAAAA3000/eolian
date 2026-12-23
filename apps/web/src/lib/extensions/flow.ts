@@ -23,9 +23,11 @@ const STATE_COOKIE = 'eol_ext';
 const COOKIE_PATH = '/';
 const MAX_SECRET = 2_000;
 
-export const detailPath = (def: ExtensionDef, q = '') => `/dashboard/extensions/${def.id}${q}`;
+/** A connector has one row on its tab; an extension has a page of its own. */
+export const detailPath = (def: ExtensionDef, q = '') =>
+  def.area === 'connectors' ? `/dashboard/connectors${q}` : `/dashboard/extensions/${def.id}${q}`;
 export const callbackUri = (d: ExtensionDeps, def: ExtensionDef) =>
-  `${d.dash}/dashboard/extensions/${def.id}/callback`;
+  `${d.dash}/dashboard/${def.area ?? 'extensions'}/${def.id}/callback`;
 const secure = (d: ExtensionDeps) => d.dash.startsWith('https://');
 
 function randomState(): string {

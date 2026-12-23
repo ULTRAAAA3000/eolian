@@ -324,7 +324,10 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     }
 
     const creates = name === IMPORT_SITE.name && !rawArgs.site;
-    if (access && (name === 'site_create' || name === SITE_ADD.name || creates)) {
+    if (
+      access &&
+      (name === 'site_create' || name === 'site_connect' || name === SITE_ADD.name || creates)
+    ) {
       if (access.siteId)
         return fail('This connection is limited to one site, so it cannot add others.');
       const rate = await consume(deps.store, access.accountId, ACCOUNT_CREATE_POLICY);
@@ -378,6 +381,14 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
             page: `${deps.origin}/quote/${s.slug}`,
             inbox: base,
             settings: `${base}/settings`,
+          };
+        },
+        connectors: () => {
+          const base = `${deps.dashOrigin ?? deps.origin}/dashboard/connectors`;
+          return {
+            calendar: `${base}/google-calendar`,
+            sheets: `${base}/google-sheets`,
+            telegram: `${base}/telegram`,
           };
         },
         circle: (s) => `${deps.dashOrigin ?? deps.origin}/dashboard/extensions/circle/${s.id}`,

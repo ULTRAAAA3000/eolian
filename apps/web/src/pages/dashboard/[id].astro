@@ -51,6 +51,9 @@ if (!account) return Astro.redirect(signInPath(`/dashboard/${Astro.params.id}`))
 const site = await core.siteOfAccount(account.id, Astro.params.id ?? '');
 if (!site) return Astro.redirect('/dashboard?site=missing');
 
+// A site hosted elsewhere has no files, domains or versions to manage here.
+if (site.externalUrl) return Astro.redirect(`/dashboard/${site.id}/connected`);
+
 const [touch, booking, quoting] = await Promise.all([
   isInstalled(core, account.id, 'touch'),
   isInstalled(core, account.id, 'slot'),

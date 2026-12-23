@@ -16,6 +16,7 @@ import {
   type SqlDatabase,
   type ImagesBinding,
 } from '@eolian/core';
+import { readConnectorConfig, setConnectorConfig, type ConnectorEnv } from '../connectors/config';
 
 /** Bindings are declared in cloudflare.config.ts. Both are optional so deploys never break. */
 interface CmsEnv {
@@ -104,6 +105,8 @@ export async function getCms(): Promise<CmsRuntime | null> {
     await applyMigrations(e.CMS_DB);
     migrated.add(e.CMS_DB);
   }
+  // Any page may show which connectors there are, so they are told what is set up here.
+  setConnectorConfig(readConnectorConfig(env as unknown as ConnectorEnv));
   const core: Core = createCore({
     db: cachedDb(e.CMS_DB),
     blobs: cachedBlobs(r2BlobStore(e.CMS_FILES)),

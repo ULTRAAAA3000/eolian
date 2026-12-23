@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers';
-import { getCms } from '../cms/runtime';
+import { getCms, getExtensionRuntime } from '../cms/runtime';
+import { connectorConfig } from '../connectors/config';
+import { refreshBusy } from '../connectors/sync';
 import { liveUrl } from '../cms/urls';
 import type { SlotDeps } from './api';
 import { slotMail, type SlotMailEnv } from './transport';
@@ -18,5 +20,11 @@ export async function getSlotDeps(): Promise<SlotDeps | null> {
     origin: cms.origin,
     dashOrigin: cms.dashOrigin,
     filesBase: (slug) => liveUrl(cms, { slug }),
+    refreshBusy: async (site) => {
+      const rt = await getExtensionRuntime();
+      const { google } = connectorConfig();
+      if (rt?.vault && google)
+        await refreshBusy({ core: rt.core, vault: rt.vault, dash: rt.dash, google }, site);
+    },
   };
 }

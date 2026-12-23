@@ -130,29 +130,31 @@ const input = 'mt-1.5';
                 No account yet? {def.provider.name} asks you to create one first.
               </p>
             )}
-            <details class="mt-6 border-t border-rule pt-4">
-              <summary class="linkbtn cursor-pointer select-none">
-                Advanced: paste a key instead
-              </summary>
-              <form method="post" class="mt-4 max-w-[26rem]">
-                <input type="hidden" name="action" value="paste-key" />
-                <label class="block">
-                  <span class="field-label">{def.connect?.secretLabel ?? 'Key'}</span>
-                  <input
-                    name="key"
-                    type="password"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder={def.connect?.secretPlaceholder}
-                    disabled={!canConnect}
-                    class={input}
-                  />
-                </label>
-                <button type="submit" class="btn mt-4" disabled={!canConnect}>
-                  Install with this key
-                </button>
-              </form>
-            </details>
+            {!def.noPaste && (
+              <details class="mt-6 border-t border-rule pt-4">
+                <summary class="linkbtn cursor-pointer select-none">
+                  Advanced: paste a key instead
+                </summary>
+                <form method="post" class="mt-4 max-w-[26rem]">
+                  <input type="hidden" name="action" value="paste-key" />
+                  <label class="block">
+                    <span class="field-label">{def.connect?.secretLabel ?? 'Key'}</span>
+                    <input
+                      name="key"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      placeholder={def.connect?.secretPlaceholder}
+                      disabled={!canConnect}
+                      class={input}
+                    />
+                  </label>
+                  <button type="submit" class="btn mt-4" disabled={!canConnect}>
+                    Install with this key
+                  </button>
+                </form>
+              </details>
+            )}
           </section>
         )}
       </div>

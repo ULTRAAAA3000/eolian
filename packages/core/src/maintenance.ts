@@ -277,6 +277,8 @@ export async function deleteSiteData(
     deps.db.prepare(`DELETE FROM slot_bookings WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM slot_timeoff WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM slot_sites WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM connector_settings WHERE site_id = ?1`).bind(id),
+    deps.db.prepare(`DELETE FROM connector_sent WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM quote_photos WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM quote_links WHERE site_id = ?1`).bind(id),
     deps.db.prepare(`DELETE FROM quote_requests WHERE site_id = ?1`).bind(id),
@@ -348,6 +350,7 @@ export async function deleteAccountData(
     deps.db.prepare(`DELETE FROM oauth_grants WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM sessions WHERE account_id = ?1`).bind(accountId),
     deps.db.prepare(`DELETE FROM extension_connections WHERE account_id = ?1`).bind(accountId),
+    deps.db.prepare(`DELETE FROM connector_codes WHERE account_id = ?1`).bind(accountId),
     deps.db
       .prepare(
         `DELETE FROM auth_tokens WHERE account_id = ?1 OR email = (SELECT email FROM accounts WHERE id = ?1)`,

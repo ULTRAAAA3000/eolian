@@ -24,6 +24,10 @@ export interface Site {
   publishMode: PublishMode;
   /** Whether a claimed site shows the "Made with Eolian" line. */
   badge: boolean;
+  /** Set for a site hosted elsewhere that only uses Eolian's forms, booking and quotes. */
+  externalUrl: string | null;
+  /** When our block was last loaded from that address. */
+  externalSeenAt: number | null;
   liveCommitId: string | null;
   createdAt: number;
   expiresAt: number | null;

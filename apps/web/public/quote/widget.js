@@ -841,8 +841,27 @@
     });
   }
 
+  var seen = new WeakSet();
+  function scan() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-eolian-quote]'), function (n) {
+      if (seen.has(n)) return;
+      seen.add(n);
+      form(n);
+    });
+  }
+
   function start() {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-eolian-quote]'), form);
+    scan();
+    // Sites built with React and the like draw their pages, and this block, later.
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () {
+        queued = false;
+        scan();
+      }, 100);
+    }).observe(document.documentElement, { childList: true, subtree: true });
     var page = document.querySelector('[data-eolian-quote-view]');
     if (page) view(page);
   }

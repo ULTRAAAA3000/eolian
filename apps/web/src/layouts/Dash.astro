@@ -29,6 +29,7 @@ const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
   ...installed.map((e) => ({ id: e.id, label: e.name, href: e.href })),
   { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
+  { id: 'connectors', label: 'Connectors', href: '/dashboard/connectors' },
   { id: 'settings', label: 'Settings', href: '/dashboard/account' },
 ];
 ---
@@ -45,7 +46,7 @@ const tabs = [
           {signedIn && (
             <nav
               aria-label="Dashboard"
-              class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto"
+              class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto lg:order-none lg:mx-0 lg:w-auto"
             >
               {tabs.map((t) => (
                 <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
