@@ -104,7 +104,9 @@ export async function browser(w: Awaited<ReturnType<typeof world>>, extra: any =
           contentType: 'image/webp',
         });
       return route.fulfill({
-        body: w.page(u.hostname.includes('preview--') || (w as any).published === true),
+        body:
+          (u.hostname.includes('preview--') ? (w as any).draftHtml : (w as any).liveHtml) ??
+          w.page(u.hostname.includes('preview--') || (w as any).published === true),
         contentType: 'text/html',
       });
     }

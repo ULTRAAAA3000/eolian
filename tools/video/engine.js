@@ -27,9 +27,14 @@ function track(keys, t) {
 /** The newest entry of [{t, ...}] that has started. */
 const at = (list, t) => list.reduce((found, e) => (e.t <= t ? e : found), list[0]);
 
-const PHONE_W = 690,
-  BASE = PHONE_W / 390,
-  TOP = 530;
+/** w, h: the screen in CSS px of the captured page; width: its width in the video; cy: where the camera aims. */
+const DEVICES = {
+  phone: { w: 390, h: 780, width: 690, cy: 1220 },
+  window: { w: 900, h: 900, width: 1040, cy: 1120 },
+  full: { w: 390, h: 693, width: 1080, cy: 960 },
+};
+const ARROW =
+  '<svg viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.3 2.9 6.3 3-1.4-2.9-6.2h6.2z" fill="#0e1424" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 const NS = 'http://www.w3.org/2000/svg';
 function flow(parent) {
   const svg = document.createElementNS(NS, 'svg');
@@ -67,18 +72,47 @@ function build(video) {
     node.style.zIndex = n + 1;
     const scene = { ...s, node, flow: flow(node) };
     if (s.end) return Object.assign(scene, endCard(node, video));
-    scene.phone = el('div', 'phone', node);
-    el('div', 'body', scene.phone);
+    if (s.big) {
+      const box = el('div', 'big', node);
+      scene.lines = s.big.map((b) => ({
+        ...b,
+        node: el('div', 'line ' + (b.cls ?? ''), box, b.text),
+      }));
+      return scene;
+    }
+    const kind = s.device ?? 'phone';
+    const device = (scene.dev = DEVICES[kind]);
+    scene.kind = kind;
+    scene.phone = el('div', 'phone ' + kind, node);
+    Object.assign(scene.phone.style, { width: device.w + 'px', height: device.h + 'px' });
+    if (kind !== 'full') el('div', 'body', scene.phone);
+    if (kind === 'window')
+      el(
+        'div',
+        'bar',
+        scene.phone,
+        `<b></b><b></b><b></b><span>${s.address ?? 'eolian.app'}</span>`,
+      );
     const screen = el('div', 'screen', scene.phone);
     scene.images = s.screens.map((sc) => {
       const img = el('img', null, screen);
       img.src = `shots/${sc.img}.png`;
+      img.style.width = device.w + 'px';
       return img;
     });
     scene.ring = el('div', 'ring', screen);
-    scene.finger = el('div', 'finger', screen);
-    el('div', 'fade', node);
-    const head = el('div', 'head', node);
+    scene.finger = el(
+      'div',
+      kind === 'window' ? 'arrow' : 'finger',
+      screen,
+      kind === 'window' ? ARROW : null,
+    );
+    if (kind !== 'full') el('div', 'fade', node);
+    const head = el('div', 'head' + (kind === 'full' ? ' over' : ''), node);
+    scene.prompts = (s.prompts ?? []).map((q) => {
+      const n = el('div', 'prompt', node);
+      return { ...q, node: n, words: el('span', null, n), send: el('b', null, n, '↑') };
+    });
     scene.titles = s.titles.map((h) => {
       const t = el('div', 'title', head, h.text);
       // words rise one after another; an <i>accent</i> stays one word
@@ -93,6 +127,13 @@ function build(video) {
         else if (c.tagName === 'I') c.classList.add('w');
       });
       return { ...h, node: t, words: [...t.querySelectorAll('.w')] };
+    });
+    // a piece of a real screen, lifted out and shown large
+    scene.callouts = (s.callouts ?? []).map((c) => {
+      const n = el('div', 'callout', node);
+      n.style.top = c.top + 'px';
+      el('img', null, n).src = `shots/${c.img}.png`;
+      return { ...c, node: n };
     });
     scene.chips = (s.chips ?? []).map((c) => ({ ...c, node: el('div', 'chip', node, c.text) }));
     return scene;
@@ -119,6 +160,15 @@ function endCard(node, video) {
 function drawScene(s, t) {
   s.flow(t);
   const local = t - s.from;
+  if (s.big) {
+    s.lines.forEach((l) => {
+      const k = out((t - l.t) / 0.55);
+      l.node.style.display = l.until && t >= l.until ? 'none' : 'block';
+      l.node.style.opacity = k;
+      l.node.style.transform = `translateY(${(1 - k) * 70}px)`;
+    });
+    return;
+  }
   if (s.end) {
     s.mark.forEach((p, i) => {
       const k = out((local - 0.15 - i * 0.09) / 0.8);
@@ -139,10 +189,9 @@ function drawScene(s, t) {
   // camera: (fx, fy) of the screen goes to the middle of the free area, at zoom z
   const c = track(s.camera, t);
   const enter = out(local / 0.8);
-  const scale = BASE * c.z;
+  const scale = (s.dev.width / s.dev.w) * c.z;
   const x = 540 - c.fx * scale;
-  const rest = TOP + 390 * BASE; // where the middle of the screen sits at zoom 1
-  const y = rest + (c.dy ?? 0) - c.fy * scale + (1 - enter) * 420;
+  const y = s.dev.cy + (c.dy ?? 0) - c.fy * scale + (s.kind === 'full' ? 0 : (1 - enter) * 420);
   s.phone.style.transform = `translate(${x}px,${y}px) scale(${scale})`;
   s.images.forEach((img, i) => {
     const sc = s.screens[i];
@@ -151,9 +200,14 @@ function drawScene(s, t) {
     const k = i === 0 ? 1 : clamp((t - sc.t) / (sc.fade ?? 0.001));
     const hidden = next && t >= next.t + (next.fade ?? 0.001);
     img.style.display = on && !hidden ? 'block' : 'none';
-    img.style.opacity = k;
+    img.style.opacity = sc.wipe ? 1 : k;
     const scroll = sc.scroll ? track(sc.scroll, t).y : 0;
     img.style.transform = `translateY(${-scroll}px)`;
+    // a new version of a page opens as a growing circle from the send button
+    img.style.clipPath =
+      sc.wipe && k < 1
+        ? `circle(${out(k) * 900}px at ${s.dev.w / 2}px ${s.dev.h - 150}px)`
+        : 'none';
   });
   const f = s.fingers ? track(s.fingers, t) : null;
   s.finger.style.display = f && f.o > 0.01 ? 'block' : 'none';
@@ -178,10 +232,18 @@ function drawScene(s, t) {
       });
     }
   }
+  s.prompts.forEach((q) => {
+    const k = out((t - q.t) / 0.35) * (1 - clamp((t - q.until) / 0.2));
+    q.node.style.opacity = k;
+    q.node.style.transform = `translateY(${(1 - k) * 80}px)`;
+    const typed = Math.floor(clamp((t - q.t - 0.25) / (q.text.length * 0.045)) * q.text.length);
+    q.words.textContent = q.text.slice(0, typed);
+    q.send.style.transform = `scale(${1 - 0.18 * Math.sin(clamp((t - q.until + 0.35) / 0.3) * Math.PI)})`;
+  });
   const title = at(s.titles, t);
   s.titles.forEach((h) => {
     const cur = h === title;
-    h.node.style.display = cur ? 'block' : 'none';
+    h.node.style.display = cur && t >= h.t ? 'block' : 'none';
     if (!cur) return;
     h.node.style.top = (330 - h.node.offsetHeight) / 2 + 'px';
     h.words.forEach((w, i) => {
@@ -189,6 +251,11 @@ function drawScene(s, t) {
       w.style.opacity = k;
       w.style.transform = `translateY(${(1 - k) * 40}px)`;
     });
+  });
+  s.callouts.forEach((c) => {
+    const k = out((t - c.t) / 0.45) * (1 - clamp((t - c.until) / 0.25));
+    c.node.style.opacity = k;
+    c.node.style.transform = `translateY(${(1 - k) * 90}px) scale(${0.94 + 0.06 * k})`;
   });
   (s.chips ?? []).forEach((c) => {
     const k = out((t - c.t) / 0.4) * (1 - clamp((t - c.until) / 0.25));
