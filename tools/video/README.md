@@ -15,3 +15,12 @@ node render.mjs videos/01-say-it.mjs out/s --stills 1,7,20   # check single mome
 A new video is a new file in `videos/`: scenes with a title, screen pictures, camera keyframes,
 taps and labels. A scene is a phone, a computer window, the bare website, or big words. `engine.js` holds the look and the motion. Show only what is deployed.
 Keep key things above y=1500, where TikTok puts its caption.
+
+## Voice
+
+`voice.py` speaks the lines of `voice/<video>.json` with Kokoro-82M (Apache 2.0) on this machine and
+lays them on the finished video; no outside service gets the text. `pip install kokoro-onnx
+soundfile`. The models folder needs `model.onnx` (npm `kokoro-fp32{a,b,c}-shards`, parts 0 to 18
+joined in order) and `voices.npz` (the `.bin` files of npm `kokoro-js`, each reshaped to
+`(-1, 1, 256)` float32 and saved with `numpy.savez`). Chosen voices: `af_heart`, `am_michael`,
+`bf_emma`.

@@ -1,0 +1,10 @@
+[
+  { "t": 0.2, "text": "AI writes your website." },
+  { "t": 2.2, "text": "What if it gets something wrong?" },
+  { "t": 4.5, "text": "With Eolian, you set your facts and rules once." },
+  { "t": 8.3, "text": "Your agent suggests them. You confirm." },
+  { "t": 12.3, "text": "Later, the AI writes a claim you never allowed." },
+  { "t": 15.9, "text": "Your rule says no, so it does not go live." },
+  { "t": 19.5, "text": "Once it is fixed, you press publish." },
+  { "t": 23.9, "text": "Eolian. Websites without an admin panel." }
+]
