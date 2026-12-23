@@ -121,7 +121,9 @@ describe('a site hosted elsewhere', () => {
     const got = await callTool(ctx, 'booking_get', {});
     const snippet = got.structuredContent!.snippet as string;
     expect(snippet).toContain('data-eolian-booking=');
-    expect(snippet).toContain(`<script src="${ORIGIN}/slot/widget.js" defer></script>`);
+    expect(snippet).toContain(
+      `<script src="${ORIGIN}/slot/widget.js" charset="utf-8" defer></script>`,
+    );
     expect(got.content[0].text).not.toContain('no script tag needed');
     const form = await callTool(ctx, 'form_snippet', { name: 'contact' });
     expect(form.content[0].text).toContain(`${ORIGIN}/f/`);

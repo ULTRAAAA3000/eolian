@@ -78,76 +78,80 @@ const blocks = [
 ---
 
 <Dash title={site.name} eyebrow="Connected site" heading={site.name} signedIn tab="sites">
-  {problem && <Note tone="warn">{problem}</Note>}
-  <p class="max-w-[62ch] text-ink-soft">
-    This website stays where it is:{' '}
-    <a href={site.externalUrl} rel="noopener" target="_blank" class="break-all underline">
-      {site.externalUrl}
-    </a>
-    . Eolian runs the parts you add to it. Paste the code into your page yourself, or ask your agent
-    to.
-  </p>
-  <p class="mt-3 text-sm">
-    <i class:list={['mark', site.externalSeenAt ? 'live' : 'draft']}></i>{' '}
-    {site.externalSeenAt
-      ? `A booking or estimate form loaded from your site ${ago(site.externalSeenAt)}.`
-      : 'No booking or estimate form has loaded from your site yet.'}
-  </p>
-
-  <div class="mt-6 grid gap-6 lg:grid-cols-2">
-    {blocks.map((b) => (
-      <section class="card min-w-0 p-5">
-        <h2 class="display">{b.title}</h2>
-        {!b.installed ? (
-          <a href={`/dashboard/extensions/${b.id}`} class="btn mt-3">
-            Add the extension
-          </a>
-        ) : (
-          <Fragment>
-            <p class="mt-1 text-sm text-ink-soft">{b.on ? 'On.' : 'Set it up and switch it on.'}</p>
-            <a href={b.settings} class="btn btn-solid mt-3">
-              Settings
-            </a>
-            <div class="mt-4">
-              <CopyValue value={b.code} what={`${b.title} code`} label="Code for your page" />
-            </div>
-          </Fragment>
-        )}
-      </section>
-    ))}
-    <section class="card min-w-0 p-5">
-      <h2 class="display">Contact form</h2>
-      <p class="mt-1 text-sm text-ink-soft">
-        Messages come to your email and to{' '}
-        <a href={`/dashboard/${site.id}/messages`} class="underline">
-          Messages
-        </a>
-        .
-      </p>
-      <div class="mt-4">
-        <CopyValue value={form} what="contact form code" label="Code for your page" />
-      </div>
-    </section>
-  </div>
-
-  <p class="mt-6 max-w-[62ch] text-sm text-ink-soft">
-    Say on your site's privacy page that Eolian processes what visitors send through these forms. If
-    your host limits outside scripts, allow {origin}.
-  </p>
-
-  <details class="mt-8">
-    <summary class="cursor-pointer">Remove this site</summary>
-    <form method="post" class="mt-3 flex max-w-[40ch] flex-wrap items-end gap-3">
-      <label class="min-w-0 flex-1">
-        <span class="field-label">Type "delete"</span>
-        <input name="confirm" autocomplete="off" class="mt-1.5" />
-      </label>
-      <button type="submit" class="btn">
-        Remove
-      </button>
-    </form>
-    <p class="mt-2 text-sm text-ink-soft">
-      Deletes its bookings, requests and messages here. Your website itself is not touched.
+  <div class="mx-auto max-w-[77.5rem] px-5 py-6 md:px-8">
+    {problem && <Note tone="warn">{problem}</Note>}
+    <p class="max-w-[62ch] text-ink-soft">
+      This website stays where it is:{' '}
+      <a href={site.externalUrl} rel="noopener" target="_blank" class="break-all underline">
+        {site.externalUrl}
+      </a>
+      . Eolian runs the parts you add to it. Paste the code into your page yourself, or ask your
+      agent to.
     </p>
-  </details>
+    <p class="mt-3 text-sm">
+      <i class:list={['mark', site.externalSeenAt ? 'live' : 'draft']}></i>{' '}
+      {site.externalSeenAt
+        ? `A booking or estimate form loaded from your site ${ago(site.externalSeenAt)}.`
+        : 'No booking or estimate form has loaded from your site yet.'}
+    </p>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      {blocks.map((b) => (
+        <section class="card min-w-0 p-5">
+          <h2 class="display">{b.title}</h2>
+          {!b.installed ? (
+            <a href={`/dashboard/extensions/${b.id}`} class="btn mt-3">
+              Add the extension
+            </a>
+          ) : (
+            <Fragment>
+              <p class="mt-1 text-sm text-ink-soft">
+                {b.on ? 'On.' : 'Set it up and switch it on.'}
+              </p>
+              <a href={b.settings} class="btn btn-solid mt-3">
+                Settings
+              </a>
+              <div class="mt-4">
+                <CopyValue value={b.code} what={`${b.title} code`} label="Code for your page" />
+              </div>
+            </Fragment>
+          )}
+        </section>
+      ))}
+      <section class="card min-w-0 p-5">
+        <h2 class="display">Contact form</h2>
+        <p class="mt-1 text-sm text-ink-soft">
+          Messages come to your email and to{' '}
+          <a href={`/dashboard/${site.id}/messages`} class="underline">
+            Messages
+          </a>
+          .
+        </p>
+        <div class="mt-4">
+          <CopyValue value={form} what="contact form code" label="Code for your page" />
+        </div>
+      </section>
+    </div>
+
+    <p class="mt-6 max-w-[62ch] text-sm text-ink-soft">
+      Say on your site's privacy page that Eolian processes what visitors send through these forms.
+      If your host limits outside scripts, allow {origin}.
+    </p>
+
+    <details class="mt-8">
+      <summary class="cursor-pointer">Remove this site</summary>
+      <form method="post" class="mt-3 flex max-w-[40ch] flex-wrap items-end gap-3">
+        <label class="min-w-0 flex-1">
+          <span class="field-label">Type "delete"</span>
+          <input name="confirm" autocomplete="off" class="mt-1.5" />
+        </label>
+        <button type="submit" class="btn">
+          Remove
+        </button>
+      </form>
+      <p class="mt-2 text-sm text-ink-soft">
+        Deletes its bookings, requests and messages here. Your website itself is not touched.
+      </p>
+    </details>
+  </div>
 </Dash>

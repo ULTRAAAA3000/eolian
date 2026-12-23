@@ -43,5 +43,5 @@ export function sameWebsite(address: string, origin: string): boolean {
 
 /** What the owner pastes into their own page: the block and the script that draws it. */
 export function embedCode(block: string, widgetUrl: string): string {
-  return `${block}\n<script src="${widgetUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" defer></script>`;
+  return `${block}\n<script src="${widgetUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" charset="utf-8" defer></script>`;
 }
