@@ -1,5 +1,5 @@
 // Big words first, then Site Doctor on a computer: can AI assistants read your website?
-import { logo, end, camera, finger } from './common.mjs';
+import { logo, end, camera } from './common.mjs';
 const cam = camera(900, 900);
 
 export default {
