@@ -1,15 +1,28 @@
 ---
+import { jsonLd, ORG_ID } from '../lib/seo';
 import DoctorLayout from '../layouts/DoctorLayout.astro';
 
 const mcpUrl = new URL('/mcp', Astro.site).href;
 const claudeCli = `claude mcp add --transport http eolian-doctor ${mcpUrl}`;
 const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl } } }, null, 2);
+
+const ld = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'Eolian Site Doctor',
+  url: 'https://eolian.app/doctor',
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Web',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+  publisher: { '@type': 'Organization', '@id': ORG_ID, name: 'Eolian' },
+};
 ---
 
 <DoctorLayout
   title="Site Doctor — find out why your website isn’t working | Eolian"
   description="Free domain and website diagnostics: registration, nameservers, DNS, redirects, HTTPS, email records and AI readiness, with step-by-step fixes and a prompt for your AI agent."
 >
+  <script slot="head" is:inline type="application/ld+json" set:html={jsonLd(ld)} />
   <main>
     <div class="on-dark relative isolate overflow-hidden bg-night text-paper">
       <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">

@@ -777,6 +777,11 @@
 .textlink {
   color: #0071b3;
 }
+/* A link inside a sentence must not be told apart by colour alone. */
+.textlink {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .end .textlink {
   color: #8fd2ff;
   text-decoration: underline;

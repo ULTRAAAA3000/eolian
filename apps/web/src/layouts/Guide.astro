@@ -20,7 +20,10 @@ const ld = {
   description,
   dateModified: updated,
   mainEntityOfPage: url,
+  image: new URL('/og.png', Astro.site ?? 'https://eolian.app').href,
+  inLanguage: 'en',
   author: { '@type': 'Organization', '@id': ORG_ID, name: 'Eolian' },
+  publisher: { '@type': 'Organization', '@id': ORG_ID, name: 'Eolian' },
 };
 ---
 

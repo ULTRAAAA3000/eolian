@@ -2,6 +2,7 @@
 import Base from './Base.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import { breadcrumbLd, jsonLd } from '../lib/seo';
 
 interface Props {
   title: string;
@@ -13,9 +14,11 @@ interface Props {
   noindex?: boolean;
 }
 const { title, description, eyebrow, heading, lede, noindex } = Astro.props;
+const crumbs = noindex ? null : breadcrumbLd(Astro.url.pathname, title, Astro.site);
 ---
 
 <Base title={`${title} — Eolian`} description={description} noindex={noindex}>
+  {crumbs && <script slot="head" is:inline type="application/ld+json" set:html={jsonLd(crumbs)} />}
   <Header />
   <main>
     <section class="on-dark relative isolate overflow-hidden bg-night text-paper">

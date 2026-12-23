@@ -35,9 +35,12 @@ const { title, heading, intro, mode = 'signin' } = Astro.props;
       </main>
       <AuthArt mode={mode} />
     </div>
-    <a class="auth-back" href={Astro.site?.href}>
-      ← Back to the home page
-    </a>
+    <footer>
+      <a class="auth-back" href={Astro.site?.href}>
+        {' '}
+        ← Back to the home page{' '}
+      </a>
+    </footer>
   </div>
 </Base>
 

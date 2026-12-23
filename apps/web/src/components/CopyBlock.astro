@@ -17,7 +17,10 @@ const { text, label } = Astro.props;
       Copy
     </button>
   </div>
-  <pre class="max-h-72 overflow-auto whitespace-pre-wrap break-words px-4 py-3 font-mono text-xs leading-relaxed"><code>{text}</code></pre>
+  <pre
+    tabindex="0"
+    class="max-h-72 overflow-auto whitespace-pre-wrap break-words px-4 py-3 font-mono text-xs leading-relaxed"
+  ><code>{text}</code></pre>
 </div>
 
 <script>

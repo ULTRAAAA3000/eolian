@@ -4,10 +4,12 @@ export interface PageEntry {
   label: string;
   /** Shown in the sitemap. */
   priority: number;
+  /** Date of the last real change, for pages that show one (the guides). */
+  lastmod?: string;
 }
 
 export const NAV = [
-  { href: '/start', label: 'Start' },
+  { href: '/start', label: 'Publish' },
   { href: '/how-it-works', label: 'How it works' },
   { href: '/site-doctor', label: 'Site Doctor' },
   { href: '/docs', label: 'Docs' },
@@ -60,10 +62,30 @@ export const SITEMAP: PageEntry[] = [
   { path: '/about', label: 'About', priority: 0.6 },
   { path: '/faq', label: 'FAQ', priority: 0.6 },
   { path: '/guides', label: 'Guides', priority: 0.6 },
-  { path: '/guides/publish-chatgpt-website', label: 'Publish from ChatGPT', priority: 0.8 },
-  { path: '/guides/publish-website-from-claude', label: 'Publish from Claude', priority: 0.8 },
-  { path: '/guides/website-not-working', label: 'Website not working', priority: 0.8 },
-  { path: '/guides/make-website-readable-by-ai', label: 'Readable by AI', priority: 0.7 },
+  {
+    path: '/guides/publish-chatgpt-website',
+    label: 'Publish from ChatGPT',
+    priority: 0.8,
+    lastmod: '2026-12-22',
+  },
+  {
+    path: '/guides/publish-website-from-claude',
+    label: 'Publish from Claude',
+    priority: 0.8,
+    lastmod: '2026-12-22',
+  },
+  {
+    path: '/guides/website-not-working',
+    label: 'Website not working',
+    priority: 0.8,
+    lastmod: '2026-12-22',
+  },
+  {
+    path: '/guides/make-website-readable-by-ai',
+    label: 'Readable by AI',
+    priority: 0.7,
+    lastmod: '2026-12-22',
+  },
   { path: '/changelog', label: 'Changelog', priority: 0.4 },
   { path: '/privacy', label: 'Privacy', priority: 0.2 },
   { path: '/terms', label: 'Terms', priority: 0.2 },

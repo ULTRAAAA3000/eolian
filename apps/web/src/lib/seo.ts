@@ -6,6 +6,21 @@ export function canonicalUrl(pathname: string, site: URL | undefined): URL {
   return new URL(pathname.replace(/(?<=.)\/+$/, ''), site ?? 'https://eolian.app');
 }
 
+/** Where a page sits under the home page, e.g. Home > Guides > this guide. */
+export function breadcrumbLd(pathname: string, name: string, site: URL | undefined) {
+  const url = canonicalUrl(pathname, site);
+  const trail = [{ name: 'Home', item: canonicalUrl('/', site).href }];
+  if (url.pathname.startsWith('/guides/')) {
+    trail.push({ name: 'Guides', item: canonicalUrl('/guides', site).href });
+  }
+  trail.push({ name, item: url.href });
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: trail.map((t, i) => ({ '@type': 'ListItem', position: i + 1, ...t })),
+  };
+}
+
 /** JSON for a <script type="application/ld+json">: "<" is escaped so it cannot close the tag. */
 export function jsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
