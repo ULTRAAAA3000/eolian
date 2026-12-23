@@ -969,6 +969,15 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     name: 'site_badge',
     statements: [`ALTER TABLE sites ADD COLUMN badge INTEGER NOT NULL DEFAULT 1`],
   },
+  {
+    // Sites hosted elsewhere that use Eolian's booking, quotes and forms (external.ts).
+    id: 38,
+    name: 'external_sites',
+    statements: [
+      `ALTER TABLE sites ADD COLUMN external_url TEXT`,
+      `ALTER TABLE sites ADD COLUMN external_seen_at INTEGER`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

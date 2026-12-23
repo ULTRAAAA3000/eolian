@@ -1,3 +1,4 @@
+import { embedCode } from './external';
 import { needsApproval } from './approvals';
 import { describeRule, FACT_TYPES, factText, type Rule } from './canon/doc';
 import { bannedPhraseIn } from './canon/banned';
@@ -233,6 +234,19 @@ const clipItem = (item: Item) =>
     ]),
   );
 
+/** The block for a page, and how it gets there: a connected site needs the script too. */
+function placement(site: Site, block: string, page: string, widgetPath: string) {
+  if (!site.externalUrl)
+    return {
+      snippet: block,
+      how: 'add this block with draft_write (no script tag needed)',
+    };
+  return {
+    snippet: embedCode(block, new URL(widgetPath, page).href),
+    how: `add this code to the pages of ${site.externalUrl} where it lives (not with draft_write). The host must allow scripts and requests to ${new URL(page).origin}; its privacy page should say that Eolian processes what visitors send`,
+  };
+}
+
 /** Slot tools work only for an owner who installed the extension. */
 async function withSlot(
   ctx: ToolContext,
@@ -319,6 +333,9 @@ async function withCircle(
   return withSite(ctx, args, async (site) => {
     const settings = ctx.urls.circle?.(site);
     if (!settings) return fail('The members area is not available on this server.');
+    // Closing pages needs us to serve them.
+    if (site.externalUrl)
+      return fail('A members area needs the site to be hosted on Eolian; this one is not.');
     const installed =
       site.accountId !== null &&
       (await ctx.core.listExtensionConnections(site.accountId)).some(
@@ -416,7 +433,12 @@ const TOOLS: ToolDef[] = [
     run: (ctx, args) =>
       withQuote(ctx, args, async (site, links) => {
         const q = await ctx.core.getQuoteSite(site.id);
-        const snippet = quoteSnippet(site.slug, links.page);
+        const { snippet, how } = placement(
+          site,
+          quoteSnippet(site.slug, links.page),
+          links.page,
+          '/quote/widget.js',
+        );
         if (!q) {
           return text(
             `Quotes are not set up yet. Ask the owner what work they price, the base price, the price per unit and the options, then call quote_setup.\nSettings page: ${links.settings}`,
@@ -424,7 +446,7 @@ const TOOLS: ToolDef[] = [
           );
         }
         return text(
-          `${describeQuoteConfig(q.config)}\n\nThe form is ${q.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${q.proposed ? '\nA change is waiting for the owner to approve it.' : ''}${q.payTo ? '' : '\nNo bank account yet: only the owner can add one on the settings page.'}\n\nTo show the form on a page, add this block with draft_write (no script tag needed):\n${snippet}`,
+          `${describeQuoteConfig(q.config)}\n\nThe form is ${q.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${q.proposed ? '\nA change is waiting for the owner to approve it.' : ''}${q.payTo ? '' : '\nNo bank account yet: only the owner can add one on the settings page.'}\n\nTo show the form on a page, ${how}:\n${snippet}`,
           {
             setUp: true,
             enabled: q.enabled,
@@ -568,7 +590,12 @@ const TOOLS: ToolDef[] = [
     run: (ctx, args) =>
       withSlot(ctx, args, async (site, links) => {
         const slot = await ctx.core.getSlot(site.id);
-        const snippet = bookingSnippet(site.slug, links.page);
+        const { snippet, how } = placement(
+          site,
+          bookingSnippet(site.slug, links.page),
+          links.page,
+          '/slot/widget.js',
+        );
         if (!slot) {
           return text(
             `Booking is not set up yet. Ask the owner for services (with length), who works and when, and the time zone, then call booking_setup.\nSettings page: ${links.settings}`,
@@ -576,7 +603,7 @@ const TOOLS: ToolDef[] = [
           );
         }
         return text(
-          `${describeSlotConfig(slot.config)}\n\nBooking is ${slot.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${slot.proposed ? '\nA change is waiting for the owner to approve it.' : ''}\n\nTo show it on a page, add this block with draft_write (no script tag needed):\n${snippet}`,
+          `${describeSlotConfig(slot.config)}\n\nBooking is ${slot.enabled ? 'ON' : `OFF. Only the owner can switch it on: ${links.settings}`}.${slot.proposed ? '\nA change is waiting for the owner to approve it.' : ''}\n\nTo show it on a page, ${how}:\n${snippet}`,
           { setUp: true, enabled: slot.enabled, config: slot.config, snippet, ...links },
         );
       }),
@@ -841,6 +868,39 @@ const TOOLS: ToolDef[] = [
           ...(token ? { siteToken: token } : {}),
           rules: AGENT_RULES,
         },
+      );
+    },
+  },
+  {
+    name: 'site_connect',
+    title: 'Connect a site hosted elsewhere',
+    description:
+      'For a website that stays on its own hosting (Lovable, WordPress, any other): registers it in the signed-in account, so that Eolian online booking, price estimates and contact forms can run on it. No files move and nothing on that site changes. Afterwards: booking_setup, quote_setup or form_snippet give the code to add to its pages. To move a site to Eolian instead, use import_site.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'Address of the site, e.g. https://www.example.com.' },
+        name: { type: 'string', description: 'Name of the business, shown to visitors.' },
+      },
+      required: ['url', 'name'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+      idempotentHint: true,
+    },
+    async run(ctx, args) {
+      if (!ctx.accountId) return fail('Connecting a site needs a signed-in Eolian account.');
+      const site = await ctx.core.connectSite({
+        url: str(args.url) ?? '',
+        name: str(args.name) ?? '',
+        accountId: ctx.accountId,
+      });
+      return text(
+        `Connected: ${site.name} (id ${site.id}), ${site.externalUrl}\nNext: booking_setup or quote_setup (the owner installs the extension and switches it on), or form_snippet for a contact form. Each returns the code to add to the pages of the site.`,
+        { site: { id: site.id, slug: site.slug, url: site.externalUrl } },
       );
     },
   },
@@ -1595,12 +1655,15 @@ const TOOLS: ToolDef[] = [
         if (!ctx.urls.form) return fail('Forms are not available on this server.');
         const action = ctx.urls.form(site, name);
         const html = `<form method="post" action="${action}">\n  <label>Name <input name="name" required></label>\n  <label>Email <input name="email" type="email" required></label>\n  <label>Message <textarea name="message" required></textarea></label>\n  <input name="_gotcha" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">\n  <button type="submit">Send</button>\n</form>`;
+        const where = site.externalUrl
+          ? `\nAdd it to the pages of ${site.externalUrl} where they live (not with draft_write).`
+          : '';
         const note =
           site.status === 'anonymous'
             ? '\nNote: this site is not claimed yet, so the form will be rejected until the owner claims it (site_claim_link).'
             : '';
         return text(
-          `Use this HTML (keep the hidden _gotcha field, it blocks bots). Fields are plain text; field names are up to you.${note}\n\n${html}`,
+          `Use this HTML (keep the hidden _gotcha field, it blocks bots). Fields are plain text; field names are up to you.${where}${note}\n\n${html}`,
           { action, html },
         );
       }),

@@ -170,7 +170,11 @@ const chipClass = (s: string) => (s === 'accepted' || s === 'done' ? 'ok' : '');
               {state.enabled ? 'Switch the form off' : 'Switch the form on'}
             </button>
           </form>
-          {onPage ? (
+          {site.externalUrl ? (
+            <a href={`/dashboard/${site.id}/connected`} class="btn mt-3">
+              Get the code for your page
+            </a>
+          ) : onPage ? (
             <p class="mt-3 text-sm text-ink-soft">The form is on {onPage}.</p>
           ) : (
             pages.length > 0 && (

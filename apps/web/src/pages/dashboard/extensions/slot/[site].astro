@@ -736,7 +736,11 @@ const DAY_LABEL = {
               </p>
             )}
             <div class="mt-4 border-t border-rule pt-4">
-              {onPage ? (
+              {site.externalUrl ? (
+                <a href={`/dashboard/${site.id}/connected`} class="btn">
+                  Get the code for your page
+                </a>
+              ) : onPage ? (
                 <p class="text-sm text-ink-soft">
                   The block is on {onPage}.{' '}
                   <a

@@ -33,6 +33,8 @@ if (!(await isInstalled(core, account.id, 'circle')))
   return Astro.redirect('/dashboard/extensions/circle');
 const site = await core.siteOfAccount(account.id, Astro.params.site ?? '');
 if (!site) return Astro.redirect('/dashboard/extensions/circle');
+// Closing pages needs us to serve them.
+if (site.externalUrl) return Astro.redirect(`/dashboard/${site.id}/connected`);
 const deps = await ownerDeps(site);
 if (!deps) return new Response('Not found', { status: 404 });
 

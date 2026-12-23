@@ -1,4 +1,4 @@
-import { cleanFields, CoreError, FORM_NAME, type Core } from '@eolian/core';
+import { cleanFields, CoreError, FORM_NAME, isOnline, type Core } from '@eolian/core';
 import { clientKey, consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
 import type { Mailer } from '../waitlist/mailer';
@@ -137,7 +137,7 @@ export async function handleSubmission(
   if (
     !site ||
     site.status === 'suspended' ||
-    !site.liveCommitId ||
+    !isOnline(site) ||
     (site.expiresAt !== null && site.expiresAt <= now)
   ) {
     return reply(request, 404, 'This form does not exist.', false);

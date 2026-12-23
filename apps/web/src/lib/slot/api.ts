@@ -5,6 +5,7 @@
  */
 import {
   CoreError,
+  isOnline,
   formatMoney,
   formatWhen,
   localDate,
@@ -107,7 +108,7 @@ export async function openSlot(
     !site ||
     site.status !== 'claimed' ||
     !site.accountId ||
-    !site.liveCommitId ||
+    !isOnline(site) ||
     (site.expiresAt !== null && site.expiresAt <= now)
   )
     return null;
@@ -367,12 +368,13 @@ export async function handleSlot(
   try {
     if (op === '' && request.method === 'GET') {
       lang = pickLang(asked, await siteLang(d.core, site.id));
+      await d.core.noteExternalSeen(site, request.headers.get('origin'));
       return json(200, {
         ok: true,
         lang,
         business: site.name,
         available: d.mailEnabled,
-        ...publicConfig(slot.config, d.filesBase?.(site.slug) ?? ''),
+        ...publicConfig(slot.config, site.externalUrl ? '' : (d.filesBase?.(site.slug) ?? '')),
       });
     }
     if (op === 'times' && request.method === 'GET') {

@@ -1,4 +1,5 @@
 /** What the home page says about an account: each site's week, what waits, and what happened. */
+import { isOnline } from '@eolian/core';
 import type { Core, Site } from '@eolian/core';
 
 const DAY = 86_400_000;
@@ -116,7 +117,7 @@ export async function homeData(core: Core, accountId: string, sites: Site[], now
   cards.sort(
     (a, b) =>
       Number(b.waiting) - Number(a.waiting) ||
-      Number(!!b.site.liveCommitId) - Number(!!a.site.liveCommitId) ||
+      Number(isOnline(b.site)) - Number(isOnline(a.site)) ||
       b.touched - a.touched,
   );
   events.sort((a, b) => b.at - a.at);

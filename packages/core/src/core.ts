@@ -54,6 +54,7 @@ import { createPasswords } from './passwords';
 import { createModeration } from './moderation';
 import { injectReportBar } from './report-bar';
 import { injectBadge } from './badge';
+import { externalAddress, HOSTED_ELSEWHERE, sameWebsite } from './external';
 import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { SHRINK_MAX_INPUT, isShrinkable, shrinkPicture } from './shrink';
@@ -87,6 +88,9 @@ interface SiteRow {
   publish_mode: Site['publishMode'];
   /** Missing between a deploy and migration 37. */
   badge?: number;
+  /** Both missing between a deploy and migration 38. */
+  external_url?: string | null;
+  external_seen_at?: number | null;
   live_commit_id: string | null;
   created_at: number;
   expires_at: number | null;
@@ -111,6 +115,8 @@ const toSite = (r: SiteRow): Site => ({
   status: r.status,
   publishMode: r.publish_mode,
   badge: r.badge !== 0,
+  externalUrl: r.external_url ?? null,
+  externalSeenAt: r.external_seen_at ?? null,
   liveCommitId: r.live_commit_id,
   createdAt: r.created_at,
   expiresAt: r.expires_at,
@@ -245,6 +251,38 @@ export function createCore(
       );
     }
     return getSite(id);
+  }
+
+  /**
+   * A site that lives on somebody else's hosting. It holds no files here; forms, booking and
+   * quotes work for it as for a published one. Connecting the same address again returns it.
+   */
+  async function connectSite(input: {
+    name: string;
+    url: string;
+    accountId: string;
+  }): Promise<Site> {
+    if (!input.accountId) throw new CoreError('blocked', 'Sign in to connect a site.');
+    const url = externalAddress(input.url);
+    const same = await db
+      .prepare(`SELECT * FROM sites WHERE account_id = ? AND external_url = ?`)
+      .bind(input.accountId, url)
+      .first<SiteRow>();
+    if (same) return toSite(same);
+    const site = await createSite({
+      name: (input.name ?? '').trim() || new URL(url).hostname,
+      accountId: input.accountId,
+    });
+    await db.prepare(`UPDATE sites SET external_url = ? WHERE id = ?`).bind(url, site.id).run();
+    return getSite(site.id);
+  }
+
+  /** Our block asked for its settings from `origin`. Kept at most hourly, for the dashboard. */
+  async function noteExternalSeen(site: Site, origin: string | null): Promise<void> {
+    if (!site.externalUrl || !origin || !sameWebsite(site.externalUrl, origin)) return;
+    const now = rt.now();
+    if (site.externalSeenAt && now - site.externalSeenAt < HOUR_MS) return;
+    await db.prepare(`UPDATE sites SET external_seen_at = ? WHERE id = ?`).bind(now, site.id).run();
   }
 
   async function setBrief(siteId: string, brief: string): Promise<void> {
@@ -543,6 +581,7 @@ export function createCore(
       if (seen.has(op.path)) throw new CoreError('invalid', `${op.path}: listed twice.`);
       seen.add(op.path);
     }
+    if ((await getSite(siteId)).externalUrl) throw new CoreError('blocked', HOSTED_ELSEWHERE);
     const now = rt.now();
     const max = await platformLimits.current();
     const tooBig = (path: string, size: number, cap: number) => {
@@ -1663,6 +1702,8 @@ export function createCore(
     deleteSite: (accountId: string, siteId: string) =>
       deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
+    connectSite,
+    noteExternalSeen,
     plans,
     limits: platformLimits,
     siteLimits,

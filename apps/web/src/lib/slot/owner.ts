@@ -2,6 +2,7 @@
 import {
   bookingSnippet,
   CoreError,
+  isOnline,
   SLOT_LIMITS,
   WEEKDAYS,
   zonedToUtc,
@@ -110,7 +111,7 @@ export async function switchBooking(
   if (on) {
     const slot = await core.getSlot(site.id);
     if (!slot) throw new CoreError('blocked', 'Save your services and hours first.');
-    if (!site.liveCommitId) throw new CoreError('blocked', 'Publish the site first.');
+    if (!isOnline(site)) throw new CoreError('blocked', 'Publish the site first.');
     if (!slot.config.staff.some((p) => Object.keys(p.hours).length))
       throw new CoreError('blocked', 'Add opening hours for at least one person first.');
     await core.setHeadScript(site.id, 'slot', `${origin}${WIDGET_PATH}`);
