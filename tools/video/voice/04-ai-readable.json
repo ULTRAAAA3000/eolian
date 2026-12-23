@@ -1,0 +1,12 @@
+[
+  { "t": 0.1, "text": "People now ask AI." },
+  { "t": 1.7, "text": "Can AI read your website?" },
+  {
+    "t": 4.3,
+    "text": "Things can stop it. Blocked bots, no title, JavaScript only text, no Markdown."
+  },
+  { "t": 9.7, "text": "Site Doctor checks them all." },
+  { "t": 14.6, "text": "Each problem comes with the fix." },
+  { "t": 20.6, "text": "It is free. No account." },
+  { "t": 23.4, "text": "Eolian. Websites without an admin panel." }
+]
