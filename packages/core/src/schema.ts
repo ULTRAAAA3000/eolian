@@ -1014,6 +1014,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         first_at INTEGER NOT NULL,
         mailed_at INTEGER,
         dismissed INTEGER NOT NULL DEFAULT 0,
+        gone_at INTEGER,
         PRIMARY KEY (site_id, key)
       )`,
     ],

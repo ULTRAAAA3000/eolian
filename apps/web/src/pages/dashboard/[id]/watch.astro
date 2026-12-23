@@ -28,13 +28,14 @@ if (Astro.request.method === 'POST') {
     } else if (action === 'check') {
       const { checkedAt, checkedCommit } = await core.watchState(site.id);
       const recent = checkedAt !== null && Date.now() - checkedAt < CHECK_NOW_MS;
-      if (!recent || checkedCommit !== site.liveCommitId) {
-        await core.checkSite(site.id, watchNet(), {
-          ownHosts: ownHostsOf(cms.sitesDomain ?? 'eolian.fyi'),
-        });
-      }
+      const due = !recent || checkedCommit !== site.liveCommitId;
+      // Counted as well: a look asks up to 40 strangers' servers, whoever presses how often.
+      if (due && (await core.takeQuota(`watch-now:${site.id}`, 2, CHECK_NOW_MS))) {
+        const ownHosts = ownHostsOf(cms.sitesDomain ?? 'eolian.fyi');
+        await core.checkSite(site.id, watchNet(ownHosts), { ownHosts });
+      } else problem = 'Eolian looked a few minutes ago. Try again in 10 minutes.';
     }
-    return Astro.redirect(Astro.url.pathname, 303);
+    if (!problem) return Astro.redirect(Astro.url.pathname, 303);
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;
     problem = e.message;

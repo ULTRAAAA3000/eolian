@@ -113,6 +113,119 @@ describe('watch', () => {
     expect(left?.n).toBe(0);
   });
 
+  /** Dead twice, far enough apart. */
+  async function confirmed(body = BODY) {
+    const s = await published(body);
+    await s.core.checkSite(s.site.id, net({ [DEAD]: 'gone' }), OWN);
+    await later(s.db, 7 * HOUR);
+    await s.core.checkSite(s.site.id, net({ [DEAD]: 'gone' }), OWN);
+    return { ...s, key: `link:${DEAD}` };
+  }
+
+  it('does not mail again, nor forget "This is fine", when a link comes and goes', async () => {
+    const { core, db, site, key } = await confirmed();
+    await core.markWatchMailed(site.id, [key]);
+    await core.dismissIssue(site.id, key);
+    await core.checkSite(site.id, net({}), OWN);
+    expect((await core.watchState(site.id)).issues).toEqual([]);
+    await core.checkSite(site.id, net({ [DEAD]: 'gone' }), OWN);
+    expect((await core.watchState(site.id)).issues).toEqual([]);
+    await later(db, 48 * HOUR);
+    await core.checkSite(site.id, net({ [DEAD]: 'gone' }), OWN);
+    expect((await core.watchState(site.id)).issues).toMatchObject([{ dismissed: true }]);
+    await core.dismissIssue(site.id, key, false);
+    expect(await core.watchNews(site.id)).toEqual([]);
+  });
+
+  it('forgets a problem that stayed away for a week', async () => {
+    const { core, db, site, key } = await confirmed();
+    await core.markWatchMailed(site.id, [key]);
+    await core.checkSite(site.id, net({}), OWN);
+    await db
+      .prepare(`UPDATE watch_issues SET gone_at = gone_at - ?`)
+      .bind(192 * HOUR)
+      .run();
+    await core.checkSite(site.id, net({}), OWN);
+    expect(await db.prepare(`SELECT COUNT(*) AS n FROM watch_issues`).first()).toEqual({ n: 0 });
+  });
+
+  it('asks at most 40 links in one look', async () => {
+    const many = Array.from({ length: 90 }, (_, i) => `https://l${i}.example.org/`);
+    const { core, site } = await published(many.map((u) => `<a href="${u}">x</a>`).join(''));
+    const asked: string[] = [];
+    await core.checkSite(site.id, net({}, asked), OWN);
+    expect(asked).toHaveLength(40);
+  });
+
+  it('repairs the link on every page, also when one write cannot take them all', async () => {
+    const { core, db, site } = await published(BODY);
+    const files = Array.from({ length: 130 }, (_, i) => ({
+      path: `p${i}.html`,
+      content: enc(PAGE(`P${i}`, BODY)),
+    }));
+    await core.writeDraft(site.id, files.slice(0, 100));
+    await core.writeDraft(site.id, files.slice(100));
+    await core.publish(site.id, { message: 'more', author: 'user' });
+    await core.checkSite(site.id, net({ [DEAD]: 'gone' }), OWN);
+    await later(db, 7 * HOUR);
+    await core.checkSite(site.id, net({ [DEAD]: 'gone' }), OWN);
+    expect(await core.fixIssue(site.id, `link:${DEAD}`)).toHaveLength(131);
+  });
+
+  it('does not call a message lost when the mail was off or the owner took it out of spam', async () => {
+    const { core, db, site } = await published('<p>x</p>');
+    const off = { notifyEmail: false, webhookUrl: '', blockedWords: '' };
+    await core.saveFormSettings(site.id, off);
+    await core.recordSubmission(site.id, 'contact', { text: 'while it was off' });
+    await core.saveFormSettings(site.id, { ...off, notifyEmail: true });
+    const odd = await core.recordSubmission(site.id, 'contact', { text: 'looked like spam' });
+    await core.setSubmissionSpam(site.id, odd.id, true);
+    await core.setSubmissionSpam(site.id, odd.id, false);
+    const age = () =>
+      db
+        .prepare(`UPDATE form_submissions SET created_at = created_at - ?`)
+        .bind(2 * HOUR)
+        .run();
+    await age();
+    await core.checkSite(site.id, net({}), OWN);
+    expect((await core.watchState(site.id)).issues).toEqual([]);
+    await core.recordSubmission(site.id, 'contact', { text: 'really lost' });
+    await age();
+    await core.checkSite(site.id, net({}), OWN);
+    expect((await core.watchState(site.id)).issues.map((i) => i.kind)).toEqual(['mail']);
+  });
+
+  it('keeps an expiry warning when the registry does not answer', async () => {
+    const { core, db, site } = await published('<p>x</p>');
+    await core.addDomain(site.id, 'cafe.example.org');
+    await db.prepare(`UPDATE custom_domains SET verified_at = created_at, status = 'active'`).run();
+    const ends = (at: number | null): WatchNet => ({ ...net({}), domainExpiry: async () => at });
+    await core.checkSite(site.id, ends(1_800_000_000_000 + 240 * HOUR), OWN);
+    await core.checkSite(site.id, ends(null), OWN);
+    expect((await core.watchState(site.id)).issues).toMatchObject([
+      { title: 'cafe.example.org expires soon' },
+    ]);
+  });
+
+  it('says so when the domain was switched off, not only when the record went missing', async () => {
+    const { core, db, site } = await published('<p>x</p>');
+    await core.addDomain(site.id, 'cafe.example.org');
+    const kinds = async () => (await core.watchState(site.id)).issues.map((i) => i.key);
+    await db
+      .prepare(`UPDATE custom_domains SET verified_at = created_at, missing_since = created_at`)
+      .run();
+    await core.checkSite(site.id, net({}), OWN);
+    expect(await kinds()).toEqual(['domain:cafe.example.org']);
+    await db
+      .prepare(
+        `UPDATE custom_domains SET verified_at = NULL, missing_since = NULL, status = 'failed',
+         error = 'The TXT record disappeared'`,
+      )
+      .run();
+    await core.checkSite(site.id, net({}), OWN);
+    expect(await kinds()).toEqual(['domain:cafe.example.org:off']);
+  });
+
   it('unlinks only the address asked for', () => {
     expect(
       unlink(

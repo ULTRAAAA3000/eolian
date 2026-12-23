@@ -770,20 +770,24 @@ export function createCore(
     const entries = await listFiles(siteId, 'live');
     const pages: { path: string; html: string }[] = [];
     const files = new Set<string>();
+    const facts = await canon.canonView(siteId);
     // It runs from the cron, so a huge site is looked at only so far.
-    const enough = () => pages.length >= 100;
+    let size = 0;
+    const enough = () => pages.length >= 100 || size > 8_000_000;
+    /** As visitors get it: a dated offer that ended is not on the page any more. */
+    const add = (path: string, html: string) => {
+      size += html.length;
+      pages.push({ path, html: facts ? fillFacts(html, facts.doc, { now: facts.now }) : html });
+    };
     for (const e of entries) {
       if (enough() || !/\.html?$/i.test(e.path) || isTemplatePath(e.path)) continue;
       files.add(e.path);
-      pages.push({
-        path: e.path,
-        html: new TextDecoder().decode(await readBlob(siteId, e.hash)),
-      });
+      add(e.path, new TextDecoder().decode(await readBlob(siteId, e.hash)));
     }
     for (const [path, page] of await builtPages(siteId, entries, undefined)) {
       if (enough() || !/\.html?$/i.test(path)) continue;
       try {
-        pages.push({ path, html: await page.render() });
+        add(path, await page.render());
       } catch (e) {
         if (!(e instanceof TemplateError)) throw e;
       }
@@ -1757,7 +1761,17 @@ export function createCore(
         const entries = await listFiles(siteId, 'live');
         return reportOf(await wardenSignals(siteId, entries), state, rt.now());
       },
-      hasDraft: async (siteId) => (await draftStatus(siteId)).exists,
+      pageFiles: async (siteId) =>
+        (await listFiles(siteId, 'live'))
+          .map((e) => e.path)
+          .filter((p) => /\.html?$/i.test(p) && !isTemplatePath(p)),
+      startDraft: async (siteId) => {
+        const draft = await draftStatus(siteId);
+        if (draft.changes.length) return false;
+        // Nothing in it, and it may start from an older version than the live one.
+        if (draft.exists) await discardDraft(siteId);
+        return true;
+      },
       readDraft: async (siteId, path) =>
         new TextDecoder().decode(await readFile(siteId, path, 'draft')),
       writeDraft,

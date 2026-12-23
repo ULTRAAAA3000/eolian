@@ -194,6 +194,7 @@ export type { Builds, BuildJob, BuildStatus } from './builds';
 export * from './canon';
 export {
   CHECK_NOW_MS,
+  isOwnHost,
   type LinkState,
   type StoredIssue,
   type WatchIssue,

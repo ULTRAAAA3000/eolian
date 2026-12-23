@@ -40,7 +40,7 @@ import {
 import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 import { sendSilentReminders } from '../../web/src/lib/quote/notify';
 import { watchNet } from '../../web/src/lib/watch/net';
-import { runWatch } from '../../web/src/lib/watch/run';
+import { ownHostsOf, runWatch } from '../../web/src/lib/watch/run';
 
 export interface Env extends SlotMailEnv {
   CMS_DB: SqlDatabase;
@@ -536,8 +536,8 @@ export async function handleScheduled(
       runWatch(
         {
           core,
-          net: watchNet(),
-          mailer: mail?.mailer ?? null,
+          net: watchNet(ownHostsOf(sitesDomainOf(env.SITES_DOMAIN))),
+          mail,
           sitesDomain: sitesDomainOf(env.SITES_DOMAIN),
           siteUrl: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
           dashUrl: env.DASH_URL,
