@@ -29,7 +29,8 @@ joined in order) and `voices.npz` (the `.bin` files of npm `kokoro-js`, each res
 
 `long/studio.ts` uses the real product with a cursor and films it in step with the narration. Each
 film is a story (`long/NAME.ts`) and its lines (`long/NAME.json`): `tour` shows publishing and
-editing, `ai` shows whether AI can read a site.
+editing, `ai` shows whether AI can read a site, `paint` shows price estimates from request to
+acceptance.
 
 ```sh
 python long/tts.py NAME --models DIR                  # voice first: the film follows its length

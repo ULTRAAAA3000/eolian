@@ -11,6 +11,7 @@ const data = (type, file) =>
 const covers = {
   tour: ['AI made<br>your site.', 'Now what?', 'eolian.app', 'phone', 'shots/s-start.png'],
   ai: ['Can AI find', 'your site?', 'Free check', 'window', 'out/ai/cover-screen.png'],
+  paint: ['How much', 'to paint?', 'Price on your site', 'window', 'out/paint/cover-screen.png'],
 };
 const [title, accent, tag, frame, screen] = covers[process.argv[2]];
 const html = `<!doctype html><meta charset="utf-8"><style>

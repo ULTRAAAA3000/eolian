@@ -5,7 +5,9 @@ export const R = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/,
 const P = R + '/node_modules/.pnpm/';
 const mfDir =
   P + readdirSync(P).find((d) => d.startsWith('miniflare@'))! + '/node_modules/miniflare';
-const { Miniflare, convertV4MiniflareOptions } = await import(mfDir + '/dist/src/index.js');
+const { Miniflare, convertV4MiniflareOptions, Response } = await import(
+  mfDir + '/dist/src/index.js'
+);
 const { createCore } = await import(R + '/packages/core/src/core.ts');
 const { createAccounts } = await import(R + '/packages/core/src/accounts.ts');
 const { r2BlobStore } = await import(R + '/packages/core/src/adapters.ts');
@@ -17,6 +19,14 @@ function walk(d: string): string[] {
     e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
   );
 }
+export interface Mail {
+  to: string[];
+  subject: string;
+  html: string;
+}
+/** Emails the product tried to send. Nothing leaves the machine. */
+export const outbox: Mail[] = [];
+
 export async function boot() {
   const bundle = join(out, 'bundle');
   const files = walk(bundle).filter((f) => f.endsWith('.mjs'));
@@ -30,7 +40,17 @@ export async function boot() {
       d1Databases: ['CMS_DB', 'WAITLIST_DB'],
       r2Buckets: ['CMS_FILES'],
       kvNamespaces: ['SESSION'],
-      bindings: { SITES_DOMAIN: 'eolian.fyi', EXTENSIONS_SECRET: 'x'.repeat(48) },
+      bindings: {
+        SITES_DOMAIN: 'eolian.fyi',
+        EXTENSIONS_SECRET: 'x'.repeat(48),
+        RESEND_API_KEY: 're_film',
+      },
+      outboundService: async (req: Request) => {
+        if (new URL(req.url).hostname !== 'api.resend.com')
+          return new Response('', { status: 503 });
+        outbox.push((await req.json()) as Mail);
+        return new Response('{"id":"film"}', { headers: { 'content-type': 'application/json' } });
+      },
       serviceBindings: {},
     }),
   );
