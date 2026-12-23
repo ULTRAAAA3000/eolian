@@ -34,7 +34,7 @@ export function isDashPath(pathname: string): boolean {
  *   /extensions  <->  /dashboard/extensions,  /account  <->  /dashboard/account
  * Pages and code keep using the internal /dashboard paths; the middleware translates.
  */
-const PUBLIC_DASH = /^\/(sites|extensions|account)(\/|$)/;
+const PUBLIC_DASH = /^\/(sites|extensions|connectors|account)(\/|$)/;
 
 /** Internal route that serves a public dash path, or null when the path is not a dashboard one. */
 export function internalDashPath(pathname: string): string | null {
@@ -51,7 +51,9 @@ export function publicDashPath(link: string): string {
   if (path === '/dashboard' || path === '/dashboard/') return `/${tail}`;
   if (!path.startsWith('/dashboard/')) return link;
   const rest = path.slice('/dashboard/'.length);
-  return /^(extensions|account)(\/|$)/.test(rest) ? `/${rest}${tail}` : `/sites/${rest}${tail}`;
+  return /^(extensions|connectors|account)(\/|$)/.test(rest)
+    ? `/${rest}${tail}`
+    : `/sites/${rest}${tail}`;
 }
 
 /**
@@ -61,7 +63,7 @@ export function publicDashPath(link: string): string {
  */
 export function dashParamId(url: URL): string {
   const path = internalDashPath(url.pathname) ?? url.pathname;
-  const m = /^\/dashboard\/(?:extensions\/)?([^/]+)/.exec(path);
+  const m = /^\/dashboard\/(?:(?:extensions|connectors)\/)?([^/]+)/.exec(path);
   return m?.[1] ?? '';
 }
 

@@ -2,6 +2,7 @@
 import Dash from '../../../layouts/Dash.astro';
 import Note from '../../../components/app/Note.astro';
 import CopyValue from '../../../components/app/CopyValue.astro';
+import Connectors from '../../../components/app/Connectors.astro';
 import { bookingSnippet, CoreError, embedCode, quoteSnippet } from '@eolian/core';
 import { ownedSite } from '../../../lib/cms/owned';
 import { releaseHostnames } from '../../../lib/cms/domains';
@@ -114,24 +115,16 @@ const blocks = [
               <div class="mt-4">
                 <CopyValue value={b.code} what={`${b.title} code`} label="Code for your page" />
               </div>
+              <Connectors
+                core={core}
+                accountId={account.id}
+                siteId={site.id}
+                place={b.id === 'slot' ? 'Booking' : 'Quotes'}
+              />
             </Fragment>
           )}
         </section>
       ))}
-      <section class="card min-w-0 p-5">
-        <h2 class="display">Calendar and alerts</h2>
-        <p class="mt-1 text-sm text-ink-soft">
-          Close busy times from your Google Calendar, and hear about bookings in Telegram.
-        </p>
-        <div class="mt-3 flex flex-wrap gap-2">
-          <a href="/dashboard/extensions/google/sites" class="btn">
-            Google
-          </a>
-          <a href="/dashboard/extensions/telegram" class="btn">
-            Telegram
-          </a>
-        </div>
-      </section>
       <section class="card min-w-0 p-5">
         <h2 class="display">Contact form</h2>
         <p class="mt-1 text-sm text-ink-soft">
@@ -144,6 +137,7 @@ const blocks = [
         <div class="mt-4">
           <CopyValue value={form} what="contact form code" label="Code for your page" />
         </div>
+        <Connectors core={core} accountId={account.id} siteId={site.id} place="Messages" />
       </section>
     </div>
 

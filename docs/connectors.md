@@ -17,7 +17,9 @@ give the code to paste: the block plus `/slot/widget.js` or `/quote/widget.js`.
 | Contact form message                  |                            | message  | row    |
 | Agent waits for approval to publish   |                            | message  |        |
 
-They are cards in the extensions catalogue, set per site in the dashboard or by the agent
+They are listed on the dashboard's Connectors tab (not extensions): Google Calendar, Google Sheets,
+Telegram, each connected once per account and then shown wherever it takes part (booking, quotes,
+messages, publishing), set per site in the dashboard or by the agent
 (`connectors_get`, `connectors_set`). Connecting and disconnecting is the owner's only.
 
 One job (`lib/connectors/sync.ts`, every minute in `eolian-serve`) compares rows with a ledger of
@@ -25,12 +27,12 @@ what was sent, so a booking changed by any path is covered. A crash between send
 sends a message twice rather than losing it. Busy times are read every 5 minutes, and again when a
 visitor looks and they are over a minute old. If Google does not answer, the last known times stay.
 
-Scopes: `calendar.freebusy`, `calendar.app.created`, `drive.file`.
+Scopes: Calendar asks for `calendar.freebusy` and `calendar.app.created`, Sheets for `drive.file`.
 
 ## Настройка (делает владелец Eolian)
 
 Все значения задаются на **обоих** воркерах, `eolian` и `eolian-serve`, как **Secret** (обычные
-переменные деплой может стереть). Без них карточки показывают «Coming soon».
+переменные деплой может стереть). Без них вкладка Connectors показывает «Coming soon».
 
 ### Telegram (5 минут)
 
@@ -42,8 +44,9 @@ Scopes: `calendar.freebusy`, `calendar.app.created`, `drive.file`.
 
 1. Google Cloud Console, тот же проект, где вход через Google: **APIs & Services → Library**,
    включить **Google Calendar API** и **Google Sheets API**.
-2. **Credentials → ваш OAuth client → Authorized redirect URIs**, добавить
-   `https://dash.eolian.app/dashboard/extensions/google/callback`.
+2. **Credentials → ваш OAuth client → Authorized redirect URIs**, добавить оба адреса:
+   `https://dash.eolian.app/dashboard/connectors/google-calendar/callback` и
+   `https://dash.eolian.app/dashboard/connectors/google-sheets/callback`.
 3. **OAuth consent screen**: добавить три scope из списка выше, статус **In production** (в режиме
    Testing доступ пропадает через 7 дней).
 4. На `eolian`: `GOOGLE_CONNECTORS=on`. На `eolian-serve`: `GOOGLE_CONNECTORS=on`,

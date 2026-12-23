@@ -1,0 +1,112 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import Note from '../../../components/app/Note.astro';
+import ExtLogo from '../../../components/app/ExtLogo.astro';
+import { getExtensionRuntime } from '../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { CONNECTORS, connectorById } from '../../../lib/extensions/registry';
+import { disconnect } from '../../../lib/extensions/flow';
+import { uninstallBuiltin } from '../../../lib/extensions/builtin';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const core = rt.core;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath('/dashboard/connectors'));
+
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const def = connectorById(String((await Astro.request.formData()).get('disconnect') ?? ''));
+  if (def?.id === 'telegram') {
+    await core.connectors.disconnect(account.id, ['telegram']);
+    await uninstallBuiltin(core, account.id, def.id);
+  } else if (def) {
+    await disconnect({ core, vault: rt.vault!, dash: rt.dash }, def, account);
+  }
+  return Astro.redirect('/dashboard/connectors?disconnected=1', 303);
+}
+
+const have = new Map(
+  (await core.listExtensionConnections(account.id)).map((c) => [c.extensionId, c]),
+);
+const rows = CONNECTORS.map((def) => {
+  const c = have.get(def.id);
+  const broken = !!c?.meta.broken;
+  const linked = !!c && !broken && (def.id !== 'telegram' || !!c.meta.linked);
+  return { def, connected: !!c, linked, broken };
+});
+const q = Astro.url.searchParams;
+const error =
+  q.get('error') === 'denied'
+    ? 'You did not allow the connection. Nothing was changed.'
+    : q.get('error')
+      ? 'The connection did not go through. Try again.'
+      : null;
+---
+
+<Dash
+  title="Connectors"
+  eyebrow={account.email}
+  heading="Connectors"
+  intro="Your own services. Connect once, and they take part wherever their work happens."
+  signedIn
+  tab="connectors"
+>
+  <section class="mx-auto max-w-[77.5rem] space-y-4 px-5 py-7 md:px-8">
+    {q.get('disconnected') && <Note tone="ok">Disconnected.</Note>}
+    {error && <Note tone="warn">{error}</Note>}
+    {!rt.vault && (
+      <Note tone="warn">
+        Connecting is switched off on this server until EXTENSIONS_SECRET is set.
+      </Note>
+    )}
+    <ul class="card divide-y divide-rule px-5">
+      {rows.map(({ def, connected, linked, broken }) => (
+        <li class="flex flex-wrap items-center gap-4 py-4">
+          <ExtLogo id={def.id} name={def.name} />
+          <div class="min-w-0 flex-1 basis-56">
+            <p class="font-semibold">
+              {def.name} {linked && <span class="chip ok">Connected</span>}
+              {broken && <span class="chip">Needs reconnecting</span>}
+            </p>
+            <p class="text-sm text-ink-soft">{def.tagline}</p>
+            <p class="text-xs text-ink-soft">Works with: {def.worksWith!.join(', ')}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            {def.status === 'soon' ? (
+              <span class="chip">Coming soon</span>
+            ) : !connected ? (
+              def.id === 'telegram' ? (
+                <a href={def.home} class="btn btn-solid">
+                  Connect
+                </a>
+              ) : (
+                <form method="post" action={`/dashboard/connectors/${def.id}/connect`}>
+                  <button type="submit" class="btn btn-solid" disabled={!rt.vault}>
+                    Connect
+                  </button>
+                </form>
+              )
+            ) : (
+              <Fragment>
+                <a href={def.home} class="btn">
+                  {linked || broken ? 'Settings' : 'Finish setup'}
+                </a>
+                <form method="post">
+                  <input type="hidden" name="disconnect" value={def.id} />
+                  <button type="submit" class="btn text-bad">
+                    Disconnect
+                  </button>
+                </form>
+              </Fragment>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+</Dash>

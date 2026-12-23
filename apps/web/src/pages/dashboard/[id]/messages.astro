@@ -1,6 +1,7 @@
 ---
 import Dash from '../../../layouts/Dash.astro';
 import Sheet from '../../../components/app/Sheet.astro';
+import Connectors from '../../../components/app/Connectors.astro';
 import { CoreError } from '@eolian/core';
 import { ownedSite } from '../../../lib/cms/owned';
 
@@ -59,6 +60,7 @@ const replyTo = (fields: Record<string, string>) =>
   bare
 >
   <div class="mx-auto max-w-[77.5rem] space-y-4 px-5 py-6 md:px-8">
+    <Connectors core={core} accountId={account.id} siteId={site.id} place="Messages" />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <a href={`/dashboard/${site.id}`} class="btn btn-sm">

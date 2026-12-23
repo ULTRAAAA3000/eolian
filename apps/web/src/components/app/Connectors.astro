@@ -1,0 +1,69 @@
+---
+/**
+ * The connectors that take part where this is shown, with whether each is on for the site.
+ * Placed wherever their work happens: booking, quotes, messages, publishing.
+ */
+import type { Core } from '@eolian/core';
+import ExtLogo from './ExtLogo.astro';
+import { CONNECTORS } from '../../lib/extensions/registry';
+
+interface Props {
+  core: Core;
+  accountId: string;
+  siteId: string;
+  place: 'Booking' | 'Quotes' | 'Messages' | 'Publishing';
+}
+const { core, accountId, siteId, place } = Astro.props;
+
+const here = CONNECTORS.filter((e) => e.worksWith?.includes(place) && e.status !== 'soon');
+const have = new Map(
+  (await core.listExtensionConnections(accountId)).map((c) => [c.extensionId, c]),
+);
+const KIND = {
+  Booking: 'bookings',
+  Quotes: 'quotes',
+  Messages: 'messages',
+  Publishing: 'approvals',
+};
+
+/** Whether what happens in this place reaches the connector for this site. */
+async function on(id: string): Promise<boolean> {
+  if (id === 'telegram') {
+    const { config } = await core.connectors.get(siteId, 'telegram');
+    return config[KIND[place] as keyof typeof config];
+  }
+  if (id === 'google-sheets') return (await core.connectors.get(siteId, 'sheets')).config.enabled;
+  const { config } = await core.connectors.get(siteId, 'calendar');
+  return config.busy || config.events;
+}
+
+const rows = await Promise.all(
+  here.map(async (e) => {
+    const c = have.get(e.id);
+    const linked = !!c && !c.meta.broken && (e.id !== 'telegram' || !!c.meta.linked);
+    return {
+      id: e.id,
+      name: e.name,
+      href: linked || e.id === 'telegram' ? e.home! : '/dashboard/connectors',
+      state: !c ? 'Connect' : !linked ? 'Finish setup' : (await on(e.id)) ? 'On' : 'Off',
+    };
+  }),
+);
+---
+
+{rows.length > 0 && (
+  <div class="mt-4">
+    <p class="field-label">Connectors</p>
+    <ul class="mt-2 flex flex-wrap gap-2">
+      {rows.map((r) => (
+        <li>
+          <a href={r.href} class="btn flex items-center gap-2">
+            <ExtLogo id={r.id} name={r.name} />
+            {r.name}
+            <span class:list={['chip', r.state === 'On' && 'ok']}>{r.state}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+)}

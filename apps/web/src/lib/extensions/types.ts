@@ -67,6 +67,10 @@ export interface ExtensionDef {
   connect?: ExtensionConnect;
   /** Connected only through the provider's consent page: no "paste a key" form. */
   noPaste?: boolean;
+  /** Listed on the Connectors tab, under /dashboard/connectors, instead of the catalogue. */
+  area?: 'connectors';
+  /** A connector: the parts of Eolian it takes part in, shown on its row. */
+  worksWith?: string[];
   /** Dashboard path of the extension's main screen, shown once connected. */
   home?: string;
   /**

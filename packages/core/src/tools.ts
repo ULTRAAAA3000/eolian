@@ -63,7 +63,7 @@ export interface ToolContext {
     /** Slot: the hosted booking page and the owner's settings page. */
     booking?(site: Site): { page: string; settings: string };
     /** Where the owner connects Google and Telegram. */
-    connectors?(site: Site): { google: string; telegram: string };
+    connectors?(site: Site): { calendar: string; sheets: string; telegram: string };
     /** Circle: where the owner manages people and approves changes. */
     circle?(site: Site): string;
     /** Quote: the hosted request page and the owner's requests and settings. */
@@ -926,7 +926,8 @@ const TOOLS: ToolDef[] = [
           ctx.core.connectors.get(site.id, 'sheets'),
         ]);
         const state = {
-          google: { connected: have.has('google'), connectAt: links.google },
+          calendar: { connected: have.has('google-calendar'), connectAt: links.calendar },
+          sheets: { connected: have.has('google-sheets'), connectAt: links.sheets },
           telegram: { connected: have.has('telegram'), connectAt: links.telegram },
           settings: {
             telegram: telegram.config,
@@ -935,7 +936,12 @@ const TOOLS: ToolDef[] = [
           },
         };
         return text(
-          `Google (calendar and sheets): ${state.google.connected ? 'connected' : `not connected, the owner connects it at ${links.google}`}.\nTelegram: ${state.telegram.connected ? 'connected' : `not connected, the owner connects it at ${links.telegram}`}.\nSettings: ${JSON.stringify(state.settings)}`,
+          `${(['calendar', 'sheets', 'telegram'] as const)
+            .map(
+              (k) =>
+                `${{ calendar: 'Google Calendar', sheets: 'Google Sheets', telegram: 'Telegram' }[k]}: ${state[k].connected ? 'connected' : `not connected, the owner connects it at ${links[k]}`}.`,
+            )
+            .join('\n')}\nSettings: ${JSON.stringify(state.settings)}`,
           state,
         );
       }),
@@ -981,12 +987,16 @@ const TOOLS: ToolDef[] = [
           input.person = person.id;
         }
         const config = await ctx.core.connectors.save(site.id, id, input);
-        const service = id === 'telegram' ? 'telegram' : 'google';
+        const service = {
+          calendar: 'google-calendar',
+          sheets: 'google-sheets',
+          telegram: 'telegram',
+        }[id];
         const connected = (await ctx.core.listExtensionConnections(site.accountId)).some(
           (c) => c.extensionId === service,
         );
         return text(
-          `Saved.${connected ? '' : ` Nothing is sent until the owner connects it: ${links[service]}`}`,
+          `Saved.${connected ? '' : ` Nothing is sent until the owner connects it: ${links[id]}`}`,
           { connected, config },
         );
       }),

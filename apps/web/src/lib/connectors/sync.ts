@@ -27,7 +27,9 @@ const BUSY_WHEN_LOOKING_MS = 60_000;
 /** Sends in one run, all accounts together. The rest goes with the next minute's run. */
 const PER_RUN = 100;
 
-async function connection(d: SyncDeps, accountId: string, id: 'google' | 'telegram') {
+type ExtensionId = 'google-calendar' | 'google-sheets' | 'telegram';
+
+async function connection(d: SyncDeps, accountId: string, id: ExtensionId) {
   const row = await d.core.getExtensionConnection(accountId, id);
   if (!row || row.meta.broken) return null;
   const secret = await d.vault.open(accountId, id, row.sealed);
@@ -36,7 +38,7 @@ async function connection(d: SyncDeps, accountId: string, id: 'google' | 'telegr
 }
 
 /** The service said no for good (access withdrawn, bot blocked): stop, and say so on screen. */
-async function markBroken(d: SyncDeps, accountId: string, id: 'google' | 'telegram') {
+async function markBroken(d: SyncDeps, accountId: string, id: ExtensionId) {
   const row = await d.core.getExtensionConnection(accountId, id);
   if (!row) return;
   await d.core.setExtensionConnection(accountId, id, {
@@ -45,9 +47,9 @@ async function markBroken(d: SyncDeps, accountId: string, id: 'google' | 'telegr
   });
 }
 
-async function googleFor(d: SyncDeps, accountId: string) {
+async function googleFor(d: SyncDeps, accountId: string, id: 'google-calendar' | 'google-sheets') {
   if (!d.google) return null;
-  const c = await connection(d, accountId, 'google');
+  const c = await connection(d, accountId, id);
   if (!c) return null;
   try {
     const t = await tokenRequest(
@@ -59,8 +61,7 @@ async function googleFor(d: SyncDeps, accountId: string) {
       ? { api: googleApi(t.access_token, d.fetch), connectedAt: c.row.connectedAt }
       : null;
   } catch (e) {
-    if (e instanceof GoogleError && e.code === 'invalid_grant')
-      await markBroken(d, accountId, 'google');
+    if (e instanceof GoogleError && e.code === 'invalid_grant') await markBroken(d, accountId, id);
     return null;
   }
 }
@@ -181,7 +182,7 @@ export async function refreshBusy(d: SyncDeps, site: Site): Promise<void> {
   const now = (d.now ?? Date.now)();
   const { syncedAt, config } = await d.core.connectors.get(site.id, 'calendar');
   if (!config.busy || now - syncedAt < BUSY_WHEN_LOOKING_MS) return;
-  const google = await googleFor(d, site.accountId);
+  const google = await googleFor(d, site.accountId, 'google-calendar');
   if (google) await refreshSiteBusy(d, google.api, site);
 }
 
@@ -216,18 +217,17 @@ export async function runConnectors(d: SyncDeps): Promise<{ sent: number; failed
     }
   }
 
-  for (const accountId of await c.accounts(['google', 'telegram'])) {
+  for (const accountId of await c.accounts(['google-calendar', 'google-sheets', 'telegram'])) {
     const chat = d.telegramToken ? await connection(d, accountId, 'telegram') : null;
-    const google = await googleFor(d, accountId);
-    if (!chat && !google) continue;
+    const calendar = await googleFor(d, accountId, 'google-calendar');
+    const sheets = await googleFor(d, accountId, 'google-sheets');
+    if (!chat && !calendar && !sheets) continue;
     for (const site of await core.listSitesForAccount(accountId)) {
       if (site.status !== 'claimed') continue;
       try {
         if (chat) await toTelegram(site, chat.secret, chat.row.connectedAt);
-        if (google) {
-          await toCalendar(site, google.api);
-          await toSheet(site, google.api, google.connectedAt);
-        }
+        if (calendar) await toCalendar(site, calendar.api);
+        if (sheets) await toSheet(site, sheets.api, sheets.connectedAt);
       } catch (e) {
         total.failed++;
         console.error('connectors', site.id, e instanceof Error ? e.message : e);

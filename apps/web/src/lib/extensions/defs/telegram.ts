@@ -5,6 +5,7 @@ export const telegram: ExtensionDef = {
   id: 'telegram',
   name: 'Telegram alerts',
   category: 'Connector',
+  area: 'connectors',
   accent: '#229ed9',
   tagline: 'New bookings, requests and messages on your phone.',
   description:
@@ -14,5 +15,6 @@ export const telegram: ExtensionDef = {
   get status() {
     return connectorConfig().telegram ? ('builtin' as const) : ('soon' as const);
   },
-  home: '/dashboard/extensions/telegram',
+  worksWith: ['Booking', 'Quotes', 'Messages', 'Publishing'],
+  home: '/dashboard/connectors/telegram',
 };

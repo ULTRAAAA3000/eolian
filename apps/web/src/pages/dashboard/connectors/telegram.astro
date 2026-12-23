@@ -1,15 +1,15 @@
 ---
-import Dash from '../../../../layouts/Dash.astro';
-import Note from '../../../../components/app/Note.astro';
+import Dash from '../../../layouts/Dash.astro';
+import Note from '../../../components/app/Note.astro';
 import { CoreError } from '@eolian/core';
-import { getExtensionRuntime } from '../../../../lib/cms/runtime';
-import { accountFromRequest } from '../../../../lib/auth/flow';
-import { signInPath } from '../../../../lib/auth/next';
-import { isSameOrigin } from '../../../../lib/auth/cookies';
-import { telegram } from '../../../../lib/extensions/defs/telegram';
-import { installBuiltin, uninstallBuiltin } from '../../../../lib/extensions/builtin';
-import { connectorConfig } from '../../../../lib/connectors/config';
-import { startLink } from '../../../../lib/connectors/link';
+import { getExtensionRuntime } from '../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../lib/auth/flow';
+import { signInPath } from '../../../lib/auth/next';
+import { isSameOrigin } from '../../../lib/auth/cookies';
+import { telegram } from '../../../lib/extensions/defs/telegram';
+import { installBuiltin } from '../../../lib/extensions/builtin';
+import { connectorConfig } from '../../../lib/connectors/config';
+import { startLink } from '../../../lib/connectors/link';
 
 export const prerender = false;
 
@@ -28,10 +28,6 @@ if (Astro.request.method === 'POST') {
   const action = String(form.get('action') ?? '');
   try {
     if (action === 'install' && bot) await installBuiltin(core, account.id, telegram.id);
-    if (action === 'uninstall') {
-      await core.connectors.disconnect(account.id, ['telegram']);
-      await uninstallBuiltin(core, account.id, telegram.id);
-    }
     if (action === 'link' && bot) link = await startLink(core, account.id, bot, rt.origin);
     if (action === 'save') {
       const site = await core.siteOfAccount(account.id, String(form.get('site') ?? ''));
@@ -72,22 +68,21 @@ const KINDS = [
   heading={telegram.name}
   intro={telegram.tagline}
   signedIn
-  tab={conn ? 'telegram' : 'extensions'}
-  ext={{ id: telegram.id, name: telegram.name }}
+  tab="connectors"
 >
   <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
-    <a href="/dashboard/extensions" class="linkbtn inline-block">
-      ← All extensions
+    <a href="/dashboard/connectors" class="linkbtn inline-block">
+      ← All connectors
     </a>
     {problem && <Note tone="warn">{problem}</Note>}
     {!bot ? (
-      <Note tone="info">Telegram alerts are coming soon.</Note>
+      <Note tone="info">Telegram is coming soon.</Note>
     ) : !conn ? (
       <form method="post" class="card p-5 md:p-6">
         <p class="max-w-[64ch] text-ink-soft">{telegram.description}</p>
         <input type="hidden" name="action" value="install" />
         <button type="submit" class="btn btn-solid mt-4">
-          Install
+          Connect
         </button>
       </form>
     ) : (
@@ -114,12 +109,6 @@ const KINDS = [
             </button>
           </form>
         )}
-        <form method="post" class="mt-4">
-          <input type="hidden" name="action" value="uninstall" />
-          <button type="submit" class="btn text-bad">
-            Uninstall
-          </button>
-        </form>
       </section>
     )}
     <div class="grid items-start gap-6 lg:grid-cols-2">

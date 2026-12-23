@@ -380,11 +380,12 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
             settings: `${base}/settings`,
           };
         },
-        connectors: (s) => {
-          const base = `${deps.dashOrigin ?? deps.origin}/dashboard/extensions`;
+        connectors: () => {
+          const base = `${deps.dashOrigin ?? deps.origin}/dashboard/connectors`;
           return {
-            google: `${base}/google?site=${s.id}`,
-            telegram: `${base}/telegram?site=${s.id}`,
+            calendar: `${base}/google-calendar`,
+            sheets: `${base}/google-sheets`,
+            telegram: `${base}/telegram`,
           };
         },
         circle: (s) => `${deps.dashOrigin ?? deps.origin}/dashboard/extensions/circle/${s.id}`,

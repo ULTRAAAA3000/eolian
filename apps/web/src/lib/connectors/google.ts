@@ -3,11 +3,13 @@
  * times only (not what the events are), calendars Eolian itself created, and files Eolian itself
  * created. Used by both Workers, hence no web-only imports.
  */
-export const GOOGLE_SCOPES = [
-  'https://www.googleapis.com/auth/calendar.freebusy',
-  'https://www.googleapis.com/auth/calendar.app.created',
-  'https://www.googleapis.com/auth/drive.file',
-];
+export const GOOGLE_SCOPES = {
+  calendar: [
+    'https://www.googleapis.com/auth/calendar.freebusy',
+    'https://www.googleapis.com/auth/calendar.app.created',
+  ],
+  sheets: ['https://www.googleapis.com/auth/drive.file'],
+};
 
 export interface GoogleClient {
   clientId: string;

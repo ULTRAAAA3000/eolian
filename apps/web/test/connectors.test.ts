@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyMigrations, callTool, createCore, MemoryBlobStore } from '@eolian/core';
+import { googleCalendar, googleSheets } from '../src/lib/extensions/defs/google';
 import { handleSlot, type SlotDeps } from '../src/lib/slot/api';
 import { switchBooking } from '../src/lib/slot/owner';
 import { handleUpdate, startLink } from '../src/lib/connectors/link';
@@ -78,10 +79,14 @@ async function world() {
     notice: 0,
   });
   await switchBooking(core, ORIGIN, site, true);
-  const connect = async (id: 'google' | 'telegram', secret: string) =>
-    core.setExtensionConnection(owner.id, id, {
-      sealed: await vault.seal(owner.id, id, secret),
-    });
+  /** "google" connects both Google extensions. */
+  const connect = async (service: 'google' | 'telegram', secret: string) => {
+    const ids = service === 'google' ? ['google-calendar', 'google-sheets'] : ['telegram'];
+    for (const id of ids)
+      await core.setExtensionConnection(owner.id, id, {
+        sealed: await vault.seal(owner.id, id, secret),
+      });
+  };
   const book = async (start: number, name = 'Ann', note = '') => {
     const { booking } = await core.holdBooking(site.id, config, {
       serviceId: 'haircut',
@@ -196,7 +201,7 @@ describe('connectors', () => {
     w.google.token = 400;
     await runConnectors(w.sync);
     const conn = (await w.core.listExtensionConnections(w.owner.id)).find(
-      (c) => c.extensionId === 'google',
+      (c) => c.extensionId === 'google-calendar',
     );
     expect(conn?.meta.broken).toBe(true);
   });
@@ -272,6 +277,17 @@ describe('connectors', () => {
     expect((w.to('sendMessage')[messages]!.body as { text: string }).text).toContain('press Link');
   });
 
+  it('keep the Google grant while the other Google extension uses it', async () => {
+    const w = await world();
+    await w.connect('google', 'refresh');
+    const ctx = { secret: 'refresh', accountId: w.owner.id, core: w.core, fetch: w.fetcher };
+    await googleCalendar.onDisconnect!(ctx);
+    expect(w.to('/revoke')).toEqual([]);
+    await w.core.removeExtensionConnection(w.owner.id, 'google-calendar');
+    await googleSheets.onDisconnect!(ctx);
+    expect(w.to('/revoke')).toHaveLength(1);
+  });
+
   it('are set by the agent without ever showing a key', async () => {
     const w = await world();
     await w.connect('google', 'super-secret-refresh');
@@ -281,7 +297,11 @@ describe('connectors', () => {
       resolveSite: async () => w.core.getSite(w.site.id),
       urls: {
         live: () => '',
-        connectors: () => ({ google: 'https://dash.test/g', telegram: 'https://dash.test/t' }),
+        connectors: () => ({
+          calendar: 'https://dash.test/c',
+          sheets: 'https://dash.test/s',
+          telegram: 'https://dash.test/t',
+        }),
       },
     };
     const set = await callTool(ctx, 'connectors_set', {
