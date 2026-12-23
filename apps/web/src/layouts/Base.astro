@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import Prefetch from '../components/Prefetch.astro';
 import { canonicalUrl } from '../lib/seo';
 interface Props {
   title?: string;
@@ -12,7 +13,7 @@ const {
   title = 'Eolian: publish and edit your website from Claude over MCP',
   noindex = false,
   themeColor = '#f3f0e8',
-  description = 'Website hosting and CMS with no admin panel. Ask Claude, Codex or Cursor to build, publish and update your site over MCP. Every version can be restored. Free beta.',
+  description = 'Website hosting and CMS with no admin panel. Ask Claude, Codex or Cursor to build, publish and update your site over MCP. Restore any version. Free beta.',
 } = Astro.props;
 const canonical = canonicalUrl(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
@@ -110,5 +111,6 @@ const ogImage = new URL('/og.png', Astro.site);
       import '../scripts/reveal';
       import '../scripts/visit';
     </script>
+    <Prefetch />
   </body>
 </html>
