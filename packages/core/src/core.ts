@@ -12,8 +12,9 @@ import { createFunnel } from './funnel';
 import type { RegionEdit } from './pages';
 import { createCanon } from './canon/store';
 import { createWarden } from './warden/store';
-import { reportOf, signalsOf, wardenFindings } from './warden/run';
+import { reportOf, signalsOf, unreadable, wardenFindings } from './warden/run';
 import { addLang, addToFooter, unlockZoom, withdrawPage } from './warden/fixes';
+import { hasWithdrawal } from './warden/rules';
 import type { DraftFix } from './warden/types';
 import { fillFacts, hasBindings } from './canon/render';
 import { isCurrent, type CanonDoc } from './canon/doc';
@@ -29,7 +30,7 @@ import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
 import { createForms } from './forms';
-import { languagesOf, localizePage, translationStatus } from './i18n';
+import { languageOfPath, languagesOf, localizePage, translationStatus } from './i18n';
 import {
   GENERATED_FILES,
   GEO_VERSION,
@@ -736,12 +737,14 @@ export function createCore(
   }
 
   async function wardenSignals(siteId: string, entries: FileEntry[]) {
+    const facts = await canon.canonView(siteId);
     return signalsOf(
       entries.map((e) => ({
         path: e.path,
         text: async () => new TextDecoder().decode(await readBlob(siteId, e.hash)),
       })),
       await headScripts.headScriptsOf(siteId),
+      (html) => (facts ? fillFacts(html, facts.doc, { now: facts.now }) : html),
     );
   }
 
@@ -749,7 +752,14 @@ export function createCore(
   async function guardFindings(siteId: string, entries: FileEntry[]) {
     const state = await warden.getWarden(siteId);
     if (!state.enabled) return [];
-    return wardenFindings(reportOf(await wardenSignals(siteId, entries), state, rt.now()));
+    try {
+      const report = reportOf(await wardenSignals(siteId, entries), state, rt.now());
+      return wardenFindings(report, state.blockers);
+    } catch (e) {
+      // A monitor that breaks must not take publishing down with it.
+      console.error('warden check failed', e);
+      return [unreadable(state.blockers, 'it could not finish its check')];
+    }
   }
 
   /** The Warden screen: the draft when there is one, otherwise what is live. */
@@ -775,28 +785,44 @@ export function createCore(
     const ops: { path: string; content: Uint8Array }[] = [];
     const encode = (s: string) => new TextEncoder().encode(s);
     let link = '';
+    if (!['lang', 'zoom', 'withdraw'].includes(fix)) throw new CoreError('invalid', 'No such fix.');
     if (fix === 'lang' && !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(input.lang ?? ''))
       throw new CoreError('invalid', 'Pick the language of the site, like en or cs.');
     if (fix === 'withdraw') {
       if (!input.action) throw new CoreError('invalid', 'Forms are not available here.');
+      const signals = await wardenSignals(siteId, entries);
       const target = ['withdraw.html', 'withdraw-from-contract.html'].find((p) => !have.has(p));
-      if (!target) throw new CoreError('conflict', 'The site already has a withdrawal page.');
+      // Pressed twice, or made by the agent meanwhile.
+      if (!target || hasWithdrawal(signals))
+        throw new CoreError('conflict', 'The site already has a withdrawal page.');
       ops.push({ path: target, content: encode(withdrawPage(input.action, site.name)) });
-      link = `<p><a href="/${target}">Withdraw from contract here</a></p>`;
+      link = `<p><a href="/${target}" style="display:inline-block;padding:.6em 1em;border:1px solid currentColor;color:inherit;text-decoration:none">Withdraw from contract here</a></p>`;
     }
+    const languages = languagesOf(
+      have.has('site.json')
+        ? new TextDecoder().decode(await readFile(siteId, 'site.json', 'draft'))
+        : null,
+    );
     for (const e of entries) {
       if (!/\.html?$/i.test(e.path)) continue;
       const html = new TextDecoder().decode(await readBlob(siteId, e.hash));
       const next =
         fix === 'lang'
-          ? addLang(html, input.lang!)
+          ? // A translated page sits in the folder of its language.
+            addLang(
+              html,
+              ((l) => (l === languages.main ? input.lang! : l))(
+                languageOfPath(e.path, languages).lang,
+              ),
+            )
           : fix === 'zoom'
             ? unlockZoom(html)
             : addToFooter(html, link);
       if (next !== null) ops.push({ path: e.path, content: encode(next) });
     }
     if (!ops.length) throw new CoreError('invalid', 'There is nothing to change.');
-    await writeDraft(siteId, ops);
+    for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE)
+      await writeDraft(siteId, ops.slice(i, i + MAX_OPS_PER_WRITE));
     await warden.wardenLog(siteId, `A fix was written into the draft: ${ops.length} files.`);
     return ops.map((o) => o.path);
   }

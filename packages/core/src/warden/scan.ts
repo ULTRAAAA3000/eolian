@@ -17,17 +17,28 @@ export interface PageScan {
   struck: string[];
   urgency: string[];
   reviews: string[];
-  forms: number;
-  media: boolean;
+  /** A form or field that takes something personal; a search box does not count. */
+  collects: boolean;
+  /** What the page shows as pictures and video, to notice when it changes. */
+  media: string[];
 }
 
 const SKIPPED_INPUT = new Set(['hidden', 'submit', 'button', 'reset', 'image']);
 
 const COUNTDOWN =
   /\b(?:only|just)\s+\d+\s+(?:left|remaining|spots?|seats?)\b|\b\d+\s+(?:left in stock|people (?:are )?(?:viewing|looking))\b|\b(?:offer|sale|deal|price)\s+ends?\s+(?:in|soon|today|tonight)\b|\bhurry\b|осталось\s+\d+|zbývá\s+\d+|nur noch\s+\d+/i;
-const DISCOUNT = /(?:-\s?\d{1,2}\s?%)|\b\d{1,2}\s?%\s?(?:off|sleva|rabatt|скидк)/i;
+const DISCOUNT =
+  /(?<!\d\s?)[-−–]\s?\d{1,2}\s?%|\b\d{1,2}\s?%\s?(?:off|sleva|rabatt|скидк|знижк)|(?:sleva|rabatt|скидка|знижка)\s+\d{1,2}\s?%/i;
 const REVIEW_HEADING =
-  /^(?:testimonials?|reviews?|what (?:our )?(?:clients|customers|people) (?:say|think)|отзывы|recenze|reference|bewertungen|avis)\b/i;
+  /^(?:testimonials?|reviews?|what (?:our )?(?:clients|customers|people) (?:say|think)|отзывы|відгуки|recenze|reference|bewertungen|avis)(?![\p{L}\p{N}])/iu;
+
+/** Not "preview" or "reviewer": whole words of a class or id. */
+const REVIEW_CLASS = /(?:^|[\s_-])(?:testimonials?|reviews?)(?![a-z])/i;
+
+/** Browsers stop nesting at about this depth too; a deeper page is not read. */
+const MAX_DEPTH = 500;
+const NAME_NODES = 2000;
+const NAME_CHARS = 400;
 
 const hidden = (el: Element) =>
   attrOf(el, 'hidden') !== undefined ||
@@ -37,9 +48,12 @@ const hidden = (el: Element) =>
 /** The words inside an element, images counted by their alt and svgs by their title. */
 function nameOf(src: string, el: Element): string {
   let out = '';
+  // Bounded: a hostile page can nest thousands of buttons in each other.
+  let left = NAME_NODES;
   const visit = (node: Node) => {
+    if (--left < 0 || out.length > NAME_CHARS) return;
     if (!isElement(node)) {
-      out += src.slice(node.start, node.end);
+      out += src.slice(node.start, Math.min(node.end, node.start + 4000)).replace(/\s+/g, ' ');
       return;
     }
     if (node.name === 'script' || node.name === 'style' || hidden(node)) return;
@@ -65,17 +79,18 @@ export function scanPage(path: string, html: string): PageScan {
     imagesNoAlt: 0,
     fieldsNoLabel: 0,
     unnamedControls: 0,
-    text: visibleWords(html, true).replace(/\s+/g, ' '),
+    text: '',
     links: [],
     struck: [],
     urgency: [],
     reviews: [],
-    forms: 0,
-    media: false,
+    collects: false,
+    media: [],
   };
   const labelFor = new Set<string>();
   const fields: { el: Element; inLabel: boolean }[] = [];
-  const visit = (el: Element, inLabel: boolean, unseen: boolean) => {
+  const visit = (el: Element, inLabel: boolean, unseen: boolean, depth: number) => {
+    if (depth > MAX_DEPTH) throw new RangeError('The page is nested too deeply.');
     for (const c of el.children) {
       if (!isElement(c)) continue;
       const skip = unseen || hidden(c);
@@ -92,7 +107,13 @@ export function scanPage(path: string, html: string): PageScan {
         const id = attrOf(c, 'for');
         if (id) labelFor.add(id);
       }
-      if (c.name === 'form' && !skip) out.forms++;
+      if (
+        !skip &&
+        ((c.name === 'form' && (attrOf(c, 'method') ?? '').toLowerCase() === 'post') ||
+          c.name === 'textarea' ||
+          (c.name === 'input' && /^(?:email|tel|password|file)$/.test(type)))
+      )
+        out.collects = true;
       const cls = `${attrOf(c, 'class') ?? ''} ${attrOf(c, 'id') ?? ''}`;
       if (!skip) {
         if (c.name === 'img') {
@@ -101,7 +122,10 @@ export function scanPage(path: string, html: string): PageScan {
           if (attrOf(c, 'alt') === undefined && role !== 'presentation' && role !== 'none')
             out.imagesNoAlt++;
         }
-        if (c.name === 'video' || c.name === 'audio' || c.name === 'img') out.media = true;
+        if (c.name === 'video' || c.name === 'audio' || c.name === 'img') {
+          const src = attrOf(c, 'src') ?? '';
+          out.media.push(`${src.length}:${src.slice(0, 200)}`);
+        }
         if (
           (c.name === 'input' && !SKIPPED_INPUT.has(type)) ||
           c.name === 'select' ||
@@ -113,6 +137,8 @@ export function scanPage(path: string, html: string): PageScan {
         }
         if (c.name === 'input' && type === 'image' && !attrOf(c, 'alt') && !labelled(c))
           out.unnamedControls++;
+        if (c.name === 'input' && (type === 'submit' || type === 'button'))
+          out.links.push({ href: '', text: decodeEntities(attrOf(c, 'value') ?? '').trim() });
         if (c.name === 'input' && type === 'button' && !attrOf(c, 'value') && !labelled(c))
           out.unnamedControls++;
         if (c.name === 'a' || c.name === 'button') {
@@ -128,18 +154,20 @@ export function scanPage(path: string, html: string): PageScan {
         }
         if (/countdown|count-down/i.test(cls) || attrOf(c, 'data-countdown') !== undefined)
           out.urgency.push('countdown timer');
-        if (/testimonial|review/i.test(cls) || attrOf(c, 'itemprop') === 'review')
-          out.reviews.push('review block');
+        // The words too, so an answer about some reviews does not cover others put in their place.
+        if (REVIEW_CLASS.test(cls) || attrOf(c, 'itemprop') === 'review')
+          out.reviews.push(nameOf(html, c));
         if (/^h[1-4]$/.test(c.name)) {
           const t = nameOf(html, c);
           if (REVIEW_HEADING.test(t)) out.reviews.push(t.slice(0, 60));
         }
       }
       if (c.name !== 'script' && c.name !== 'style' && c.name !== 'svg')
-        visit(c, inLabel || c.name === 'label', skip);
+        visit(c, inLabel || c.name === 'label', skip, depth + 1);
     }
   };
-  visit(root, false, false);
+  visit(root, false, false, 0);
+  out.text = visibleWords(html, true).replace(/\s+/g, ' ');
   for (const f of fields) {
     const id = attrOf(f.el, 'id');
     if (!f.inLabel && !labelled(f.el) && !(id && labelFor.has(id))) out.fieldsNoLabel++;

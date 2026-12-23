@@ -31,13 +31,22 @@ export interface SiteInput {
 }
 
 export function siteSignals(input: SiteInput): SiteSignals {
-  const f = detectFeatures(
-    input.pages.map((p) => p.html),
-    input.styles,
-    input.headScripts,
-  );
+  const pages: SiteSignals['pages'] = [];
+  const unread: string[] = [];
+  const read: string[] = [];
+  for (const p of input.pages) {
+    try {
+      pages.push(scanPage(p.path, p.html));
+      read.push(p.html);
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      unread.push(p.path);
+    }
+  }
+  const f = detectFeatures(read, input.styles, input.headScripts);
   return {
-    pages: input.pages.map((p) => scanPage(p.path, p.html)),
+    pages,
+    unread,
     forms: f.hasForms,
     booking: f.booking,
     quote: !!f.quote,
@@ -68,13 +77,18 @@ function evaluate(
     : rule.check
       ? rule.check(c)
       : { state: 'ask' as const, detail: 'Only you know this.', evidence: '' };
-  const evidence = fingerprint(outcome?.evidence ?? '');
+  const sources = rule.sources.filter((s) => c.layers.has(s.layer));
+  // An answer is about what was seen and about the rules of these places, and ends with either.
+  const seen =
+    outcome?.evidence ??
+    (outcome?.state === 'violated' ? `${outcome.detail}|${(outcome.paths ?? []).join('|')}` : '');
+  const evidence = fingerprint(`${sources.map((s) => s.layer).join()}|${seen}`);
   const item: Item = {
     id: rule.id,
     title: rule.title,
     why: rule.why,
     fix: rule.fix,
-    sources: rule.sources.filter((s) => c.layers.has(s.layer)),
+    sources,
     verified: rule.verified,
     stale,
     state: outcome?.state ?? 'manual',
@@ -120,6 +134,8 @@ export function buildReport(
   const c: Context = { site, passport: opts.passport, layers };
   const today = new Date(opts.now).toISOString().slice(0, 10);
   const items = (opts.rules ?? RULES)
+    // A site without a readable page has nothing to be "OK" about.
+    .filter(() => site.pages.length > 0)
     .filter((r) => r.sources.some((s) => layers.has(s.layer)))
     .filter((r) => !r.from || r.from <= today)
     .filter((r) => !r.applies || r.applies(c))
@@ -138,6 +154,7 @@ export function buildReport(
     layers: LAYERS.filter((l) => layers.has(l)),
     unlayered,
     items,
+    unread: site.unread,
     counts,
     checkedAt: opts.now,
   };

@@ -909,7 +909,7 @@ const TOOLS: ToolDef[] = [
         const list = (kind: 'violated' | 'ask' | 'manual') =>
           report.items.filter((i) => i.state === kind);
         const line = (i: (typeof report.items)[number]) =>
-          `- ${i.title}: ${i.detail}${i.paths.length ? ` (${i.paths.join(', ')})` : ''}${i.stale ? ' [not re-checked for over 4 months: a hint only]' : ''}\n  Sources (checked by AI on ${i.verified}): ${i.sources.map((x) => x.url).join(' ')}`;
+          `- ${i.title}: ${i.detail}${i.paths.length ? ` (${i.paths.join(', ')})` : ''}${i.blocking ? ' [the owner made this block publishing]' : ''}${i.stale ? ' [not re-checked for over 4 months: a hint only]' : ''}\n  Sources (checked by AI on ${i.verified}): ${i.sources.map((x) => x.url).join(' ')}`;
         const part = (
           title: string,
           items: typeof report.items,
@@ -922,7 +922,7 @@ const TOOLS: ToolDef[] = [
           ? `Countries checked: ${report.layers.join(', ')}.${report.unlayered ? ' Warden has no country rules for some of the places named, only the universal ones.' : ''}`
           : `The owner has not said where the business and its customers are, so only the universal points were checked.${screen ? ` They can say it here: ${screen}` : ''}`;
         return text(
-          `${WARDEN_DISCLAIMER}\n${who}\n${report.counts.violated} to fix, ${report.counts.ask} need the owner's answer, ${report.counts.ok} OK.` +
+          `${WARDEN_DISCLAIMER}\n${who}\n${report.counts.violated} to fix, ${report.counts.ask} need the owner's answer, ${report.counts.ok} OK.${report.items.length ? '' : ' There is no page to read yet.'}${report.unread.length ? ` Not readable: ${report.unread.join(', ')}.` : ''}` +
             part('To fix:', list('violated'), (i) => `Fix: ${i.fix}`) +
             part(
               `Ask the owner (they answer on the Warden screen${screen ? `: ${screen}` : ''}):`,

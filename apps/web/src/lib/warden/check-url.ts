@@ -5,6 +5,7 @@
 import {
   buildReport,
   CoreError,
+  pageText,
   siteSignals,
   type Download,
   type Passport,
@@ -43,27 +44,32 @@ export function normalizeAddress(input: string): URL {
   return url;
 }
 
+const OWN = 'That site is on Eolian: its owner can check it with Warden in the dashboard.';
+
+export const wardenDownload = (ownHosts: string[]) =>
+  guardedDownload({ ownHosts, agent: 'EolianWarden', ownMessage: OWN });
+
 const sameSite = (a: URL, b: URL) =>
   a.hostname.replace(/^www\./, '') === b.hostname.replace(/^www\./, '');
 
 export async function checkAddress(
   input: string,
   passport: Passport | null,
-  download: Download = guardedDownload({ ownHosts: [] }),
+  download: Download = wardenDownload([]),
   now = Date.now(),
 ): Promise<UrlCheck> {
   const start = normalizeAddress(input);
-  if (isOwnHost(start.hostname, []))
-    throw new CoreError(
-      'invalid',
-      'That site is on Eolian: open Warden in the dashboard to check it.',
-    );
+  if (isOwnHost(start.hostname, [])) throw new CoreError('invalid', OWN);
   const read = async (url: URL) => {
     const res = await download(url, MAX_PAGE_BYTES);
     if (res.status >= 400 || !/text\/html|application\/xhtml/i.test(res.contentType)) return null;
-    return { url: res.url, html: new TextDecoder().decode(res.bytes) };
+    return { url: res.url, html: pageText(res) };
   };
-  const home = await read(start);
+  const home = await read(start).catch((e: unknown) => {
+    if (e instanceof CoreError && e.code === 'limit')
+      throw new CoreError('limit', 'That page is too large for Warden to read.');
+    throw e;
+  });
   if (!home) throw new CoreError('invalid', 'Warden could not read a web page at that address.');
 
   const found = siteSignals({
@@ -72,8 +78,10 @@ export async function checkAddress(
     headScripts: [],
     legal: {},
   });
+  if (!found.pages[0])
+    throw new CoreError('invalid', 'That page is built in a way Warden cannot read.');
   const queue: string[] = [];
-  for (const link of found.pages[0]!.links) {
+  for (const link of found.pages[0].links) {
     if (!link.href || !WANTED.test(`${link.href} ${link.text}`)) continue;
     let next: URL;
     try {
@@ -87,16 +95,19 @@ export async function checkAddress(
   }
 
   const pages = [{ path: home.url.pathname.slice(1) || 'index.html', html: home.html }];
-  for (const url of queue.slice(0, MAX_PAGES - 1)) {
-    try {
-      const page = await read(new URL(url));
-      if (page && sameSite(page.url, home.url))
-        pages.push({ path: page.url.pathname.slice(1) || 'index.html', html: page.html });
-    } catch (e) {
-      // One unreachable page does not end the check.
-      if (!(e instanceof CoreError)) throw e;
-    }
-  }
+  // Together, so a slow site cannot keep the visitor waiting page after page.
+  const more = await Promise.all(
+    queue.slice(0, MAX_PAGES - 1).map((url) =>
+      read(new URL(url)).catch((e: unknown) => {
+        // One unreachable page does not end the check.
+        if (e instanceof CoreError) return null;
+        throw e;
+      }),
+    ),
+  );
+  for (const page of more)
+    if (page && sameSite(page.url, home.url))
+      pages.push({ path: page.url.pathname.slice(1) || 'index.html', html: page.html });
 
   const signals = siteSignals({ pages, styles: [], headScripts: [], legal: {} });
   signals.cookieBanner = pages.some((p) => BANNERS.test(p.html));

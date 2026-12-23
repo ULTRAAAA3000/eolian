@@ -54,7 +54,7 @@ export function parsePassport(input: Record<string, unknown>): Passport {
   );
   if (!markets.length) throw new CoreError('invalid', 'Say where your customers are.');
   return {
-    base: base === 'UK' ? 'GB' : base,
+    base: { UK: 'GB', EL: 'GR' }[base] ?? base,
     markets,
     sells: unique(list(input.sells)).filter((s): s is Sells =>
       (SELLS as readonly string[]).includes(s),

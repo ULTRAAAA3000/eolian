@@ -6,7 +6,7 @@ on every point, in the journal and its download, on the free check, in the agent
 terms. There is no "compliant" badge.
 
 Code: `packages/core/src/warden/`, owner screens `/dashboard/extensions/warden`, free check
-`/warden`, agent tool `warden_get` (read only), publish check `C-024`, tables in migration 40.
+`/warden`, agent tool `warden_get` (read only), publish check `C-026`, tables in migration 40.
 
 ## How it works
 
@@ -19,6 +19,9 @@ Code: `packages/core/src/warden/`, owner screens `/dashboard/extensions/warden`,
   hand checks and stale rules never block. Agents cannot answer, unblock or restore a version that
   breaks a blocking point.
 - Checks are plain code. No model is called.
+- Pages are read as visitors get them, with Canon's facts filled in.
+- If Warden itself fails or cannot read a page, publishing goes on with a warning. Only when the owner
+  made something block does it stop, so that an unreadable page is not a way around the block.
 
 ## Adding or changing a rule
 
@@ -36,9 +39,15 @@ A rule not re-checked for 122 days turns into a hint and never blocks. Every qua
    becomes a hint) and is listed for Artem.
 3. The changes go up as one pull request; Artem merges it.
 
-The first sources were checked on 2026-12-23. Several are official summaries or overviews rather
-than the legal text itself, because the legal text sites refused to be read; the first quarterly
-pass should replace them where it can.
+The sources were checked twice on 2026-12-23. These could not be opened as text and are backed by the
+second source next to them, or not at all: Directive 2023/2673, Directive 2002/58 and the
+Price Indication page (it names the rule, not the 30 days). The first quarterly pass should read them.
+
+## The free check of any address
+
+It opens strangers' pages, so everything that reads them must stay linear and bounded (`scan.ts`,
+`parseHtml`): no unbounded regular expressions, 500 levels of nesting, 1.5 MB a page, 6 pages.
+Eolian's own addresses are refused. Six checks in ten minutes per visitor.
 
 ## Known limits
 
@@ -47,5 +56,9 @@ pass should replace them where it can.
 - The withdrawal fix adds a page whose form emails the owner. The buyer's confirmation is **not**
   sent automatically, so Warden keeps asking about it. Eolian Quote's own acceptance page has no
   withdrawal button yet.
+- The withdrawal page is written in English. A form named `withdrawal` always notifies the owner, also
+  when the spam rules match.
+- Pages of a members' area count like any other, although only members see them.
+- The EU rules on green claims (since 27 September 2026) have no point yet.
 - No emails or scheduled monitoring: the site is checked at publish and when the screen is opened.
 - Japan, Australia, India, Brazil and Ukraine have no layer yet.

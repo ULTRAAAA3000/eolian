@@ -67,6 +67,14 @@ export function parseHtml(src: string): Element {
     children: [],
   };
   const stack: Element[] = [root];
+  // How many elements of each name are open: an end tag of none is not looked for down the stack.
+  const openNames = new Map<string, number>();
+  const count = (name: string, by: number) => openNames.set(name, (openNames.get(name) ?? 0) + by);
+  const pop = () => {
+    const el = stack.pop()!;
+    count(el.name, -1);
+    return el;
+  };
   const top = () => stack[stack.length - 1]!;
   let pos = 0;
   let textFrom = 0;
@@ -75,7 +83,7 @@ export function parseHtml(src: string): Element {
   };
   /** Ends the innermost element at `at` without an end tag. */
   const drop = (at: number) => {
-    const el = stack.pop()!;
+    const el = pop();
     el.closeStart = at;
     el.end = at;
   };
@@ -99,11 +107,11 @@ export function parseHtml(src: string): Element {
     if (close) {
       flush(lt);
       const name = close[1]!.toLowerCase();
-      let at = stack.length - 1;
+      let at = openNames.get(name) ? stack.length - 1 : 0;
       while (at > 0 && stack[at]!.name !== name) at--;
       if (at > 0) {
         while (stack.length - 1 > at) drop(lt);
-        const el = stack.pop()!;
+        const el = pop();
         el.closeStart = lt;
         el.end = lt + close[0].length;
         el.closed = true;
@@ -158,7 +166,12 @@ export function parseHtml(src: string): Element {
     };
     top().children.push(el);
     pos = textFrom = openEnd;
-    if (VOID.has(name) || (selfClosing && isForeign(stack, name))) {
+    // Self-closing syntax only means something inside <svg> and <math>.
+    if (
+      VOID.has(name) ||
+      (selfClosing &&
+        (name === 'svg' || name === 'math' || openNames.get('svg') || openNames.get('math')))
+    ) {
       el.closed = true;
       continue;
     }
@@ -176,17 +189,11 @@ export function parseHtml(src: string): Element {
       continue;
     }
     stack.push(el);
+    count(name, 1);
   }
   flush(src.length);
   while (stack.length > 1) drop(src.length);
   return root;
-}
-
-/** Self-closing syntax only means something inside <svg> and <math>. */
-function isForeign(stack: Element[], name: string): boolean {
-  return (
-    name === 'svg' || name === 'math' || stack.some((e) => e.name === 'svg' || e.name === 'math')
-  );
 }
 
 export function walk(el: Element, visit: (el: Element) => boolean | void): void {
@@ -285,4 +292,89 @@ export function setAttr(src: string, el: Element, name: string, value: string): 
   let at = el.openEnd - 1;
   if (src[at - 1] === '/') at--;
   return { start: at, end: at, text: ` ${text}` };
+}
+
+/*
+ * Regular expressions such as `<a\b[^>]*>` look for the ">" again from every "<a" when there is
+ * none, so a page of a few hundred kilobytes could keep a publish or a preview busy for minutes.
+ * These helpers find the same matches in one pass. Use them for anything that reads whole pages.
+ */
+
+export interface RawTag {
+  /** The start tag as written, from "<" to ">". */
+  tag: string;
+  start: number;
+  end: number;
+}
+
+/** What `<(?:names)\b[^>]*>` finds. `names` are alternatives, as in "input|textarea". */
+export function startTags(html: string, names: string): RawTag[] {
+  const re = new RegExp(`<(?:${names})\\b`, 'gi');
+  const out: RawTag[] = [];
+  for (let m; (m = re.exec(html));) {
+    const gt = html.indexOf('>', m.index);
+    if (gt < 0) break;
+    out.push({ tag: html.slice(m.index, gt + 1), start: m.index, end: gt + 1 });
+    re.lastIndex = gt + 1;
+  }
+  return out;
+}
+
+export interface Block {
+  open: string;
+  inner: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * What `<(names)\b[^>]*>[\s\S]*?</\1>` finds. With `toEnd` an element that is never closed
+ * reaches the end of the page.
+ */
+export function blocks(html: string, names: string, { toEnd = false } = {}): Block[] {
+  const re = new RegExp(`<(${names})\\b`, 'gi');
+  const unclosed = new Set<string>();
+  const out: Block[] = [];
+  for (let m; (m = re.exec(html));) {
+    const name = m[1]!.toLowerCase();
+    if (unclosed.has(name)) continue;
+    const gt = html.indexOf('>', m.index);
+    if (gt < 0) break;
+    const close = new RegExp(`</${name}>`, 'gi');
+    close.lastIndex = gt + 1;
+    const found = close.exec(html);
+    if (!found && !toEnd) {
+      unclosed.add(name);
+      continue;
+    }
+    const end = found ? close.lastIndex : html.length;
+    out.push({
+      open: html.slice(m.index, gt + 1),
+      inner: html.slice(gt + 1, found ? found.index : html.length),
+      start: m.index,
+      end,
+    });
+    re.lastIndex = end;
+  }
+  return out;
+}
+
+/** The page with those elements replaced by a space. */
+export function withoutBlocks(html: string, names: string): string {
+  let out = '';
+  let at = 0;
+  for (const b of blocks(html, names)) {
+    out += `${html.slice(at, b.start)} `;
+    at = b.end;
+  }
+  return out + html.slice(at);
+}
+
+/** Everything up to the last ">": past it no tag can end, so there is nothing to look for. */
+export const upToLastTag = (html: string): string => html.slice(0, html.lastIndexOf('>') + 1);
+
+/** `replace(/<[^>]*>/g, by)`. */
+export function stripTags(html: string, by = ' '): string {
+  const closed = upToLastTag(html);
+  return closed.replace(/<[^>]*>/g, by) + html.slice(closed.length);
 }

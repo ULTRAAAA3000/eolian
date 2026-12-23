@@ -72,7 +72,7 @@ if (Astro.request.method === 'POST') {
         lang: field('lang'),
         action: `${rt.origin}/f/${site.slug}/withdrawal`,
       });
-      return g.go(`${here}?done=fixed`);
+      return g.go(`${here}?done=${field('fix') === 'withdraw' ? 'withdraw' : 'fixed'}`);
     }
   } catch (e) {
     if (!(e instanceof CoreError)) throw e;
@@ -82,10 +82,11 @@ if (Astro.request.method === 'POST') {
 
 const { state, report } = await core.wardenReport(site.id);
 if (state.passport) await core.noteWardenCheck(site.id, report.counts, report.items.length);
-const journal = await core.wardenJournal(site.id);
+const exporting = Astro.url.searchParams.has('export');
+const journal = await core.wardenJournal(site.id, exporting ? 300 : 50);
 const lang = await siteLang(core, site.id);
 
-if (Astro.url.searchParams.has('export')) {
+if (exporting) {
   const lines = [
     `Warden journal for ${site.name}`,
     WARDEN_DISCLAIMER,
@@ -126,10 +127,13 @@ const flags = [
 ] as const;
 const NOTICES: Record<string, string> = {
   saved: 'Saved.',
+  withdraw:
+    'A withdrawal page and a button in the footer are in the draft, in English: ask your agent to translate them if your site is in another language. Requests come to your forms inbox; you confirm each one by email yourself.',
   fixed: 'Written into the draft. Look at it and publish when you are happy.',
 };
 const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''] ?? null;
 const counts = report.counts;
+const today = new Date(report.checkedAt).toISOString().slice(0, 10);
 ---
 
 <Dash
@@ -226,6 +230,12 @@ const counts = report.counts;
         {report.unlayered &&
           ' Warden has no country rules for some of the places you named, only the universal ones.'}
       </p>
+      {!report.items.length && <p class="mt-2">There is no page to read yet.</p>}
+      {report.unread.length > 0 && (
+        <p class="mt-2">
+          Warden could not read {report.unread.join(', ')}, so what is there is not counted.
+        </p>
+      )}
       {p && (
         <form method="post" class="warden-actions">
           <input type="hidden" name="action" value="watch" />
@@ -296,7 +306,7 @@ const counts = report.counts;
         Rules on the way in places Warden does not cover yet. {WARDEN_DISCLAIMER}
       </p>
       <ul class="mt-2">
-        {WARDEN_CALENDAR.map((c) => (
+        {WARDEN_CALENDAR.filter((c) => c.date > today).map((c) => (
           <li class="warden-item">
             <h3>
               {c.date} · {c.place}

@@ -64,7 +64,7 @@ describe('warden in the publish checks', () => {
   it('says nothing until switched on, then warns, and blocks only what the owner chose', async () => {
     const { core, site, write } = await setup();
     await write(bad);
-    const codes = async () => (await core.checkDraft(site.id)).filter((f) => f.code === 'C-024');
+    const codes = async () => (await core.checkDraft(site.id)).filter((f) => f.code === 'C-026');
     expect(await codes()).toEqual([]);
     await core.setWardenPassport(site.id, passport);
     await core.setWardenEnabled(site.id, true);
@@ -107,6 +107,45 @@ describe('warden in the publish checks', () => {
     expect(report.items.find((i) => i.id === 'withdrawal-button')?.state).toBe('ask');
     expect(report.items.find((i) => i.id === 'form-labels')?.state).toBe('ok');
     expect((await core.wardenJournal(site.id)).length).toBeGreaterThan(2);
+  });
+
+  it('fixes a translated, large site and refuses what it does not know', async () => {
+    const { core, site, write } = await setup();
+    const html = '<html><head><title>x</title></head><body>Shop</body></html>';
+    const put = (paths: string[], text: string) =>
+      core.writeDraft(
+        site.id,
+        paths.map((path) => ({ path, content: new TextEncoder().encode(text) })),
+      );
+    await write(html);
+    await put(['site.json'], '{"lang":"cs","languages":["de"]}');
+    await put(['de/index.html', ...Array.from({ length: 99 }, (_, i) => `a${i}.html`)], html);
+    await put(
+      Array.from({ length: 10 }, (_, i) => `b${i}.html`),
+      html,
+    );
+    await expect(core.wardenFix(site.id, 'x' as 'lang')).rejects.toMatchObject({ code: 'invalid' });
+    expect(await core.wardenFix(site.id, 'lang', { lang: 'cs' })).toHaveLength(111);
+    const read = async (p: string) =>
+      new TextDecoder().decode(await core.readFile(site.id, p, 'draft'));
+    expect(await read('de/index.html')).toContain('lang="de"');
+    expect(await read('b9.html')).toContain('lang="cs"');
+    await core.wardenFix(site.id, 'withdraw', { action: 'https://e.example/f/s/withdrawal' });
+    await expect(
+      core.wardenFix(site.id, 'withdraw', { action: 'https://e.example/f/s/withdrawal' }),
+    ).rejects.toMatchObject({ code: 'conflict' });
+  });
+
+  it('an unreadable page is no way around a block, and does not stop a site without one', async () => {
+    const { core, site, write } = await setup();
+    await write(`<html lang="en"><title>x</title><body>${'<div>'.repeat(700)}</body></html>`);
+    await core.setWardenPassport(site.id, passport);
+    await core.setWardenEnabled(site.id, true);
+    const level = async () =>
+      (await core.checkDraft(site.id)).find((f) => f.code === 'C-026')?.level;
+    expect(await level()).toBe('warn');
+    await core.setWardenBlock(site.id, 'images-alt', true);
+    expect(await level()).toBe('block');
   });
 
   it('goes away with the site', async () => {

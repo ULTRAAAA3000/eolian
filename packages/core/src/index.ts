@@ -258,3 +258,4 @@ export type {
   WardenSite,
   JournalEntry as WardenJournalEntry,
 } from './warden';
+export { pageText } from './transplant/scan';

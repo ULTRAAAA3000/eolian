@@ -185,7 +185,8 @@ export async function handleSubmission(
   }
 
   // Spam is kept for the owner to look at, but notifies nobody. The sender is not told.
-  if (sub.spam) return reply(request, 200, 'Your message was sent.', true);
+  // A withdrawal from a contract (Warden's page) counts from when it is sent: it is never set aside silently.
+  if (sub.spam && form !== 'withdrawal') return reply(request, 200, 'Your message was sent.', true);
   const settings = await d.core.getFormSettings(site.id);
   const dashboardUrl = `${d.dashOrigin ?? d.origin}/dashboard/${site.id}`;
 

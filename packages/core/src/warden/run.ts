@@ -4,6 +4,7 @@ import type { Finding } from '../checks';
 import { dynamicSite } from '../dynamic';
 import { isTemplatePath } from '../pages-config';
 import { extensionOf } from '../paths';
+import { TemplateError } from '../template';
 import { siteSignals, buildReport } from './engine';
 import type { SiteSignals } from './rules';
 import type { WardenSite } from './store';
@@ -14,7 +15,8 @@ export interface RunFile {
   text(): Promise<string>;
 }
 
-const MAX_PAGES = 200;
+/** A site has at most 500 files; pages built from collections stop here too. */
+const MAX_PAGES = 500;
 
 const isHtml = (p: string) => ['html', 'htm'].includes(extensionOf(p));
 
@@ -40,12 +42,14 @@ export function legalOf(siteJson: string): SiteSignals['legal'] {
 export async function signalsOf(
   files: RunFile[],
   headScripts: { extensionId: string }[],
+  /** A page as visitors get it: the values of facts put in. */
+  shown: (html: string) => string = (html) => html,
 ): Promise<SiteSignals> {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const pages: { path: string; html: string }[] = [];
   for (const f of files) {
     if (!isHtml(f.path) || isTemplatePath(f.path) || pages.length >= MAX_PAGES) continue;
-    pages.push({ path: f.path, html: await f.text() });
+    pages.push({ path: f.path, html: shown(await f.text()) });
   }
   if (files.some((f) => isCollectionPath(f.path))) {
     const built = await dynamicSite({
@@ -55,7 +59,12 @@ export async function signalsOf(
     });
     for (const page of built.pages.values()) {
       if (!isHtml(page.path) || pages.length >= MAX_PAGES) continue;
-      pages.push({ path: page.path, html: await page.render() });
+      try {
+        pages.push({ path: page.path, html: shown(await page.render()) });
+      } catch (e) {
+        // A broken template is reported, and blocked, by the publish checks themselves.
+        if (!(e instanceof TemplateError)) throw e;
+      }
     }
   }
   const styles: string[] = [];
@@ -79,16 +88,32 @@ export function reportOf(signals: SiteSignals, state: WardenSite, now: number): 
 }
 
 /** What the publish checks say. Questions and hints stay on the Warden screen. */
-export function wardenFindings(report: Report): Finding[] {
-  return report.items
+export function wardenFindings(report: Report, blockers: string[] = []): Finding[] {
+  const found: Finding[] = report.items
     .filter((i) => i.state === 'violated')
     .map((i) => ({
-      code: 'C-024',
+      code: 'C-026',
       level: i.blocking ? ('block' as const) : ('warn' as const),
       ...(i.paths[0] ? { path: i.paths[0] } : {}),
       message: `Warden (monitoring, not legal advice): ${i.title}. ${i.detail}${
-        i.blocking ? ' The owner chose to block publishing on this.' : ''
-      }`,
+        i.stale ? ' Its sources were not re-checked for over 4 months: a hint only.' : ''
+      }${i.blocking ? ' The owner chose to block publishing on this.' : ''}`,
       fix: i.fix,
     }));
+  // Something Warden cannot read must not be a way around what the owner chose to block.
+  if (report.unread.length)
+    found.push(unreadable(blockers, `it could not read ${report.unread.slice(0, 5).join(', ')}`));
+  return found;
+}
+
+/** Warden itself failed. Publishing goes on, unless the owner made something block. */
+export function unreadable(blockers: string[], what: string): Finding {
+  return {
+    code: 'C-026',
+    level: blockers.length ? 'block' : 'warn',
+    message: `Warden (monitoring, not legal advice): ${what}, so some points were not checked.${
+      blockers.length ? ' The owner chose to block publishing on some of them.' : ''
+    }`,
+    fix: 'Make the page simpler: fewer elements inside each other.',
+  };
 }

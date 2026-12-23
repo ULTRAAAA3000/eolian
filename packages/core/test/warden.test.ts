@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReport, siteSignals, STALE_DAYS } from '../src/warden';
+import { buildReport, siteSignals, STALE_DAYS, wardenFindings, withdrawPage } from '../src/warden';
 import { scanPage } from '../src/warden/scan';
 import { addLang, unlockZoom, addToFooter } from '../src/warden/fixes';
 import { parsePassport } from '../src/warden/store';
@@ -145,5 +145,92 @@ describe('warden rules', () => {
       markets: ['UK'],
       sells: ['goods'],
     });
+  });
+
+  it('"does not apply" ends when something else is found, and when another country is added', () => {
+    const at = (html: string, passport: Passport, answers = {}) =>
+      buildReport(signals(html), { passport, answers, now: NOW }).items;
+    const one = page('<img src="a.png">');
+    const seen = at(one, eu).find((i) => i.id === 'images-alt')!;
+    const na = { 'images-alt': { value: 'na' as const, rev: 1, evidence: seen.evidence, at: 1 } };
+    expect(at(one, eu, na).find((i) => i.id === 'images-alt')?.state).toBe('ok');
+    const two = page('<img src="a.png"><img src="b.png">');
+    expect(at(two, eu, na).find((i) => i.id === 'images-alt')?.state).toBe('violated');
+
+    const us: Passport = { ...eu, base: 'US', markets: ['US'] };
+    const price = at(one, us).find((i) => i.id === 'total-price')!;
+    const yes = {
+      'total-price': { value: 'yes' as const, rev: 1, evidence: price.evidence, at: 1 },
+    };
+    expect(at(one, us, yes).find((i) => i.id === 'total-price')?.state).toBe('ok');
+    const both: Passport = { ...us, markets: ['US', 'EU'] };
+    expect(at(one, both, yes).find((i) => i.id === 'total-price')?.state).toBe('ask');
+  });
+
+  it('the withdrawal button alone does not count as telling buyers how to cancel', () => {
+    const own = withdrawPage('https://e.example/f/s/withdrawal', 'Shop');
+    expect(item(own, 'withdrawal-button')?.state).toBe('ask');
+    expect(item(own, 'withdrawal-info')?.state).toBe('violated');
+    expect(item(page('You can cancel your order within 14 days.'), 'withdrawal-info')?.state).toBe(
+      'ok',
+    );
+  });
+
+  it('only a policy of the site itself counts as its privacy policy', () => {
+    const form = '<form method="post"><label>Email<input type="email" name="e"></label></form>';
+    const state = (html: string) => item(page(form + html), 'privacy-notice')?.state;
+    expect(state('<a href="https://policies.google.com/privacy">Privacy</a>')).toBe('violated');
+    expect(state('<a href="/trener">Osobní trenér</a>')).toBe('violated');
+    expect(state('<a href="/gdpr">Ochrana osobních údajů</a>')).toBe('ok');
+    expect(
+      item(page('<form action="/s"><input name="q"></form>'), 'privacy-notice'),
+    ).toBeUndefined();
+  });
+
+  it('knows reviews from previews, in Cyrillic too', () => {
+    expect(scanPage('a', page('<div class="preview">x</div>')).reviews).toEqual([]);
+    expect(scanPage('a', page('<h2>Отзывы</h2>')).reviews).toEqual(['Отзывы']);
+    const answerable = (t: string) => item(page(`<div class="review">${t}</div>`), 'reviews')!;
+    expect(answerable('Great').evidence).not.toBe(answerable('Best ever').evidence);
+  });
+
+  it('a percent range is not a discount', () => {
+    expect(scanPage('a', page('Saves 10-20 % of heat')).struck).toEqual([]);
+    expect(scanPage('a', page('Now -20 %')).struck).toHaveLength(1);
+  });
+
+  it('has nothing to say about a site without pages', () => {
+    const none = siteSignals({ pages: [], styles: [], headScripts: [], legal: {} });
+    expect(buildReport(none, { passport: eu, now: NOW }).items).toEqual([]);
+  });
+
+  it('reads hostile pages quickly, or says it cannot', () => {
+    const n = 180_000;
+    const started = Date.now();
+    for (const html of [
+      page('a'.repeat(1_400_000)),
+      page('<button>'.repeat(n)),
+      page('<b>'.repeat(n) + '</i>'.repeat(n)),
+      page(('<button>' + 'x '.repeat(1500)).repeat(450)),
+    ])
+      buildReport(signals(html), { passport: eu, now: NOW });
+    expect(Date.now() - started).toBeLessThan(5000);
+    const deep = buildReport(signals(page('<div>'.repeat(n))), { passport: eu, now: NOW });
+    expect(deep.unread).toEqual(['index.html']);
+    expect(wardenFindings(deep, ['images-alt'])[0]?.level).toBe('block');
+    expect(wardenFindings(deep)[0]?.level).toBe('warn');
+  });
+
+  it('changes only pages that need it, at the right place', () => {
+    expect(unlockZoom('<meta name="viewport" content="width=device-width,initial-scale=1">')).toBe(
+      null,
+    );
+    expect(addLang('<!doctype html><title>x</title>', 'cs')).toContain('<html lang="cs">');
+    expect(addToFooter('<body>İİİ<footer>a</footer></body>', 'w')).toBe(
+      '<body>İİİ<footer>aw\n</footer></body>',
+    );
+    expect(addToFooter('<body><article><footer>a</footer></article></body>', 'w')).toBe(
+      '<body><article><footer>a</footer></article>w\n</body>',
+    );
   });
 });

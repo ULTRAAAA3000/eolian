@@ -1,7 +1,9 @@
 ---
 import { CoreError, LAYER_NAMES, WARDEN_DISCLAIMER, type Passport } from '@eolian/core';
 import Page from '../layouts/Page.astro';
-import { checkAddress, type UrlCheck } from '../lib/warden/check-url';
+import { capped, SMALL_FORM } from '../lib/body';
+import { getCms } from '../lib/cms/runtime';
+import { checkAddress, wardenDownload, type UrlCheck } from '../lib/warden/check-url';
 import { clientKey, consume } from '../lib/doctor/rate-limit';
 import { getDoctorDeps } from '../lib/doctor/runtime';
 
@@ -20,7 +22,14 @@ let result: UrlCheck | null = null;
 let problem: string | null = null;
 
 if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const small = await capped(Astro.request, SMALL_FORM);
+  if (!small) return new Response('Too large', { status: 413 });
+  let form: FormData;
+  try {
+    form = await small.formData();
+  } catch {
+    return new Response('Bad request', { status: 400 });
+  }
   url = String(form.get('url') ?? '').slice(0, 500);
   picked = form.getAll('markets').map(String);
   sells = form.has('sells');
@@ -47,7 +56,15 @@ if (Astro.request.method === 'POST') {
           }
         : null;
     try {
-      result = await checkAddress(url, passport);
+      const cms = await getCms();
+      const own = cms
+        ? [new URL(cms.origin).hostname, new URL(cms.dashOrigin).hostname, cms.sitesDomain]
+        : [];
+      result = await checkAddress(
+        url,
+        passport,
+        wardenDownload(own.filter((h): h is string => !!h)),
+      );
     } catch (e) {
       if (!(e instanceof CoreError)) throw e;
       problem = e.message;

@@ -64,16 +64,18 @@ const FIXES = {
         </button>
       </form>
     )}
-    {item.state === 'violated' && !item.answered && !item.draftFix && !item.stale && (
-      <form method="post">
-        <input type="hidden" name="action" value="answer" />
-        <input type="hidden" name="rule" value={item.id} />
-        <input type="hidden" name="evidence" value={item.evidence} />
-        <button type="submit" name="value" value="na" class="linkbtn">
-          Does not apply to me
-        </button>
-      </form>
-    )}
+    {item.state === 'violated' &&
+      !item.answered &&
+      (!item.draftFix || item.draftFix === 'withdraw') && (
+        <form method="post">
+          <input type="hidden" name="action" value="answer" />
+          <input type="hidden" name="rule" value={item.id} />
+          <input type="hidden" name="evidence" value={item.evidence} />
+          <button type="submit" name="value" value="na" class="linkbtn">
+            Does not apply to me
+          </button>
+        </form>
+      )}
     {item.answered && (
       <form method="post">
         <input type="hidden" name="action" value="answer" />

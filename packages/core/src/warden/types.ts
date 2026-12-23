@@ -90,6 +90,8 @@ export interface Report {
   /** True when the business or customers are somewhere Warden has no country rules. */
   unlayered: boolean;
   items: Item[];
+  /** Pages Warden could not read. */
+  unread: string[];
   counts: { violated: number; ask: number; ok: number; manual: number };
   checkedAt: number;
 }
