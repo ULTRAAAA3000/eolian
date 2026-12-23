@@ -170,6 +170,7 @@ describe('serve worker', () => {
       'purge_quotes',
       'purge_transplants',
       'recheck_domains',
+      'watch',
     ]);
     expect(jobs.every((j) => j.lastOk)).toBe(true);
     // only the run that did work left an event behind

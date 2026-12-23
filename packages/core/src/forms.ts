@@ -149,8 +149,12 @@ export function createForms(db: SqlDatabase, rt: Runtime, plans: ReturnType<type
   /** The owner's correction of the filter. */
   async function setSubmissionSpam(siteId: string, id: string, spam: boolean): Promise<void> {
     await db
-      .prepare(`UPDATE form_submissions SET spam = ?, spam_reason = ? WHERE site_id = ? AND id = ?`)
-      .bind(spam ? 1 : 0, spam ? 'marked by you' : null, siteId, id)
+      .prepare(
+        // The owner has it in front of them, so Watch must not report it as undelivered.
+        `UPDATE form_submissions SET spam = ?1, spam_reason = ?2, notified_at = COALESCE(notified_at, ?3)
+         WHERE site_id = ?4 AND id = ?5`,
+      )
+      .bind(spam ? 1 : 0, spam ? 'marked by you' : null, rt.now(), siteId, id)
       .run();
   }
 
@@ -196,6 +200,14 @@ export function createForms(db: SqlDatabase, rt: Runtime, plans: ReturnType<type
   ): Promise<FormSettings> {
     const webhook = checkWebhookUrl(input.webhookUrl);
     const words = blockedWordsOf(input.blockedWords);
+    // Messages that came while the mail was off were not lost on the way (watch/).
+    if (input.notifyEmail && !(await getFormSettings(siteId)).notifyEmail)
+      await db
+        .prepare(
+          `UPDATE form_submissions SET notified_at = ? WHERE site_id = ? AND notified_at IS NULL`,
+        )
+        .bind(rt.now(), siteId)
+        .run();
     await db
       .prepare(
         `INSERT OR REPLACE INTO form_settings (site_id, notify_email, webhook_url, blocked_words)

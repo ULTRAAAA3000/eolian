@@ -1,0 +1,194 @@
+---
+import Dash from '../../../layouts/Dash.astro';
+import { CHECK_NOW_MS, CoreError } from '@eolian/core';
+import { ownedSite } from '../../../lib/cms/owned';
+import { watchNet } from '../../../lib/watch/net';
+import { ownHostsOf } from '../../../lib/watch/run';
+
+export const prerender = false;
+
+const ctx = await ownedSite(Astro.request, Astro.params.id ?? '', 'watch');
+if (ctx instanceof Response) return ctx;
+const { cms, core, account, site } = ctx;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const key = String(form.get('issue') ?? '');
+  try {
+    if (action === 'fix') {
+      await core.fixIssue(site.id, key);
+      return Astro.redirect(`/dashboard/${site.id}/review`, 303);
+    }
+    if (action === 'fine' || action === 'back') {
+      await core.dismissIssue(site.id, key, action === 'fine');
+    } else if (action === 'emails') {
+      await core.setWatchEmails(site.id, form.get('emails') !== null);
+    } else if (action === 'check') {
+      const { checkedAt, checkedCommit } = await core.watchState(site.id);
+      const recent = checkedAt !== null && Date.now() - checkedAt < CHECK_NOW_MS;
+      const due = !recent || checkedCommit !== site.liveCommitId;
+      // Counted as well: a look asks up to 40 strangers' servers, whoever presses how often.
+      if (due && (await core.takeQuota(`watch-now:${site.id}`, 2, CHECK_NOW_MS))) {
+        const ownHosts = ownHostsOf(cms.sitesDomain ?? 'eolian.fyi');
+        await core.checkSite(site.id, watchNet(ownHosts), { ownHosts });
+      } else problem = 'Eolian looked a few minutes ago. Try again in 10 minutes.';
+    }
+    if (!problem) return Astro.redirect(Astro.url.pathname, 303);
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const state = await core.watchState(site.id);
+const open = state.issues.filter((i) => !i.dismissed);
+const fine = state.issues.filter((i) => i.dismissed);
+const watched = site.status === 'claimed' && !!site.liveCommitId;
+const newer = state.checkedAt !== null && state.checkedCommit !== site.liveCommitId;
+const screens = {
+  messages: { href: `/dashboard/${site.id}/messages`, label: 'Read messages' },
+  facts: { href: `/dashboard/${site.id}/facts`, label: 'Open facts' },
+  warden: { href: `/dashboard/extensions/warden/${site.id}`, label: 'Open Warden' },
+};
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  }) + ' UTC';
+---
+
+<Dash
+  title={`Watch over ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  signedIn
+  tab="sites"
+  bare
+>
+  <div class="mx-auto max-w-[48rem] space-y-4 px-5 py-6 md:px-8">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <a href={`/dashboard/${site.id}`} class="btn btn-sm">
+          ← {site.name}
+        </a>
+        <h1 class="display">Watch</h1>
+      </div>
+      {watched && (
+        <form method="post">
+          <button class="btn btn-sm" name="action" value="check">
+            Check now
+          </button>
+        </form>
+      )}
+    </div>
+    <p class="text-sm text-ink-soft">
+      Once a day Eolian looks at your published site for what breaks after publishing: dead links,
+      forms, your own domain, dated facts and, if Warden is on, its points. Nothing on the live site
+      changes until you publish it.
+    </p>
+    {problem && (
+      <p role="alert" class="border border-bad px-4 py-3 text-bad">
+        {problem}
+      </p>
+    )}
+    {newer && watched && (
+      <p role="status" class="border border-warn px-4 py-3 text-sm">
+        A newer version is live than the one looked at. It gets its turn within the hour, or press
+        "Check now".
+      </p>
+    )}
+    {open.length === 0 ? (
+      <div class="empty">
+        <h3>{state.checkedAt ? 'Nothing needs you' : 'Not looked at yet'}</h3>
+        <p>
+          {watched
+            ? state.checkedAt
+              ? 'If something breaks, you get an email and it shows here.'
+              : 'The first look comes within the hour, or press "Check now".'
+            : 'Watch starts once the site is claimed and published.'}
+        </p>
+      </div>
+    ) : (
+      <ul class="space-y-3">
+        {open.map((i) => (
+          <li class="card space-y-3 p-4">
+            <h2 class="font-semibold">{i.title}</h2>
+            <p class="break-words text-sm">{i.detail}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              {i.fix && (
+                <form method="post">
+                  <input type="hidden" name="issue" value={i.key} />
+                  <button class="btn btn-sm btn-blue" name="action" value="fix">
+                    Remove the link, keep the words
+                  </button>
+                </form>
+              )}
+              {i.screen && (
+                <a href={screens[i.screen].href} class="btn btn-sm">
+                  {screens[i.screen].label}
+                </a>
+              )}
+              <form method="post" class="ml-auto">
+                <input type="hidden" name="issue" value={i.key} />
+                <button class="linkbtn" name="action" value="fine">
+                  This is fine
+                </button>
+              </form>
+            </div>
+          </li>
+        ))}
+      </ul>
+    )}
+    {open.length > 0 && (
+      <p class="flex flex-wrap items-center gap-3 text-sm text-ink-soft">
+        Or hand it to your agent:
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-copy={`On my Eolian site "${site.name}" (id ${site.id}), call watch_get and fix what it lists. Then ask me to publish.`}
+        >
+          Copy the request
+        </button>
+      </p>
+    )}
+    {fine.length > 0 && (
+      <details>
+        <summary class="cursor-pointer text-sm text-ink-soft">
+          Marked as fine ({fine.length})
+        </summary>
+        <ul class="mt-2 space-y-2">
+          {fine.map((i) => (
+            <li class="flex flex-wrap items-center gap-2 text-sm">
+              <span class="min-w-0 flex-1 break-words">{i.detail}</span>
+              <form method="post">
+                <input type="hidden" name="issue" value={i.key} />
+                <button class="linkbtn" name="action" value="back">
+                  Show again
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
+    <form method="post" class="flex flex-wrap items-center gap-3 border-t pt-4">
+      <label class="flex gap-3 text-sm">
+        <input type="checkbox" name="emails" checked={state.emails} />
+        <span>Email me when something needs me</span>
+      </label>
+      <button class="btn btn-sm" name="action" value="emails">
+        Save
+      </button>
+      {state.checkedAt && (
+        <span class="ml-auto text-xs text-ink-soft">Last look {fmt(state.checkedAt)}</span>
+      )}
+    </form>
+  </div>
+</Dash>
+
+<script>
+  import '../../../scripts/sheets';
+</script>
