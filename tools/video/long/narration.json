@@ -1,0 +1,47 @@
+{
+  "hook1": "Your AI can build a website in a minute.",
+  "hook2": "The hard part comes after. Where do you put it? And how do you change it next week, without breaking something?",
+  "hook3": "In this video we take a small bakery site, put it online, change it in two ways, protect it from mistakes, and check it. All in Eolian, a website platform without an admin panel.",
+
+  "start1": "We begin on the start page. You do not need an account to try it.",
+  "start2": "Take the files your AI made and pack them into a zip. Then choose that file here.",
+  "start3": "Press publish my site.",
+  "start4": "That is it. The site is live, with its own address.",
+  "start5": "Let us open it. This is exactly what your visitors see: the photo, the text, and the prices, just as they came from your files.",
+  "start6": "One thing to know. A site without an owner is deleted after forty eight hours. So we press keep this site.",
+
+  "claim1": "We are signed in to a free account, so one more click adds the site to it. Now it stays.",
+
+  "dash1": "This is the site inside Eolian. There is no long menu of settings. You see the website itself, with a few buttons around it.",
+  "dash2": "When you want a change, you just describe it in this box, in your own words.",
+  "dash3": "The request goes to your AI agent. Claude, or another agent connected to Eolian, does the work.",
+
+  "agent1": "Here is the important part. The agent does not edit your live site. It prepares a draft, and then it asks you.",
+  "agent2": "So a message appears at the top: your agent is waiting for your OK. We press review.",
+  "review1": "On the left is the site as it is now. On the right is the draft. You can compare them side by side before anything happens.",
+  "review2": "Below you see which files changed. If something is wrong, write what to fix and send it back to the agent.",
+  "review3": "Here everything looks right. So we press publish.",
+  "review4": "And the new opening hours are live.",
+
+  "text1": "Not every fix needs AI. For a typo or a new headline, open the text editor.",
+  "text2": "Click the headline, and type what you want it to say.",
+  "text3": "Press publish, and it is done. No agent, no code.",
+
+  "facts1": "Now something that matters when an AI writes for you. It can get a price wrong, or promise something you never said.",
+  "facts2": "So Eolian has facts and rules. Prices, opening hours, your phone number. Here the agent collected them and asks you to check.",
+  "facts3": "We also set one rule: never say we are the cheapest. We confirm, and from now on every publish is checked against it.",
+  "facts4": "Let us test it. The agent writes a new headline: the cheapest bread in town.",
+  "facts5": "Look at the review page. The line in red explains the problem, and the publish button is switched off.",
+  "facts6": "The page cannot go live until the text is fixed. Only you can loosen a rule, the agent cannot.",
+
+  "history1": "And if you simply change your mind? Every publish is saved as a version.",
+  "history2": "Open the history, pick an older version, and press restore. It is live again right away.",
+
+  "doctor1": "The last tool is Site Doctor. It is free and needs no account. You type a domain.",
+  "doctor2": "It checks registration, DNS, redirects, the certificate, email records, and whether AI assistants can read the site.",
+  "doctor3": "This is a sample domain where we set up a few problems on purpose.",
+  "doctor4": "Each warning explains what is wrong in simple words, and how to fix it. You can also copy the whole list as a prompt and give it to your agent.",
+
+  "outro1": "So that is Eolian. Put your site online, change it by talking or typing, and stay in control of what goes live.",
+  "outro2": "It is a free open beta at eolian dot app. Thanks for watching."
+}

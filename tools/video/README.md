@@ -24,3 +24,14 @@ soundfile`. The models folder needs `model.onnx` (npm `kokoro-fp32{a,b,c}-shards
 joined in order) and `voices.npz` (the `.bin` files of npm `kokoro-js`, each reshaped to
 `(-1, 1, 256)` float32 and saved with `numpy.savez`). Chosen voices: `af_heart`, `am_michael`,
 `bf_emma`.
+
+## Long videos (YouTube, 1920x1080)
+
+`long/director.ts` uses the real product with a cursor and films it in step with the narration.
+
+```sh
+python long/tts.py --models DIR                       # voice first: the film follows its length
+pnpm dlx vite-node@3.2.4 tools/video/long/director.ts  # from the repository root
+python long/assemble.py out/youtube.mp4               # also writes .srt and chapter times
+node long/thumbnail.mjs out/cover.jpg
+```

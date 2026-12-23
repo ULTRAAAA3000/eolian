@@ -97,6 +97,25 @@ export async function browser(w: Awaited<ReturnType<typeof world>>, extra: any =
         body: readFileSync(f),
         contentType: MIME[extname(f)] ?? 'application/octet-stream',
       });
+    if (u.hostname.endsWith('eolian.fyi') && (w as any).serveReal) {
+      const slug = u.hostname.split('.')[0]!.replace(/^preview--/, '');
+      const made = await w.core.getSiteBySlug(slug);
+      const siteId = made?.id ?? (w as any).previewSite;
+      if (u.hostname.includes('preview')) {
+        const path = u.pathname === '/' ? 'index.html' : u.pathname.slice(1);
+        const body = Buffer.from(await w.core.readFile(siteId, path, 'draft'));
+        return route.fulfill({
+          body,
+          contentType: path.endsWith('.webp') ? 'image/webp' : 'text/html',
+        });
+      }
+      const r = await w.core.serve(siteId, u.pathname, { baseUrl: u.origin });
+      return route.fulfill({
+        status: r.status,
+        headers: r.headers as Record<string, string>,
+        body: r.body ? Buffer.from(r.body) : '',
+      });
+    }
     if (u.hostname.endsWith('eolian.fyi')) {
       if (u.pathname.endsWith('bread.webp'))
         return route.fulfill({
@@ -141,6 +160,14 @@ export async function browser(w: Awaited<ReturnType<typeof world>>, extra: any =
     });
     const cookies = res.headers.getSetCookie?.() ?? [];
     if (cookies.length) hs['set-cookie'] = cookies.join('\n');
+    // a browser follows a redirect outside this interception, so it is followed by the page instead
+    const to = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && to && req.isNavigationRequest())
+      return route.fulfill({
+        status: 200,
+        headers: { ...hs, 'content-type': 'text/html', location: '' },
+        body: `<script>location.replace(${JSON.stringify(new URL(to, u).href)})</script>`,
+      });
     await route.fulfill({
       status: res.status,
       headers: hs,
