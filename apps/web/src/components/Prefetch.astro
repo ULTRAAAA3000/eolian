@@ -1,0 +1,12 @@
+---
+// Public pages are fetched while the reader is about to open them. Only pages from the sitemap:
+// nothing that signs in, unsubscribes or calls the API is ever asked for ahead of a click.
+import { SITEMAP } from '../lib/site';
+import { jsonLd } from '../lib/seo';
+
+const rules = {
+  prefetch: [{ where: { href_matches: SITEMAP.map((p) => p.path) }, eagerness: 'moderate' }],
+};
+---
+
+<script is:inline type="speculationrules" set:html={jsonLd(rules)} />

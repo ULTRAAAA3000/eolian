@@ -19,8 +19,8 @@ const ld = {
 ---
 
 <DoctorLayout
-  title="Site Doctor — find out why your website isn’t working | Eolian"
-  description="Free domain and website diagnostics: registration, nameservers, DNS, redirects, HTTPS, email records and AI readiness, with step-by-step fixes and a prompt for your AI agent."
+  title="Why isn’t my website working? Free check — Eolian"
+  description="Free domain and website check: registration, DNS, redirects, HTTPS, email records and AI readiness, with step-by-step fixes and a prompt for your AI agent."
 >
   <script slot="head" is:inline type="application/ld+json" set:html={jsonLd(ld)} />
   <main>
@@ -53,13 +53,23 @@ const ld = {
             then tell you exactly what to change.
           </p>
           <div class="anim-rise md:col-span-7 md:col-start-6" style="--i:3">
-            <form id="doctor-form" class="flex border-b-2 border-paper" novalidate>
+            <form
+              id="doctor-form"
+              {...{
+                toolname: 'check_domain',
+                tooldescription:
+                  'Check a domain or website for registration, DNS, HTTPS, email and AI readiness problems',
+              }}
+              class="flex border-b-2 border-paper"
+              novalidate
+            >
               <label for="domain" class="sr-only">
                 Domain
               </label>
               <input
                 id="domain"
                 name="domain"
+                {...{ toolparamdescription: 'Domain name to check, for example example.com' }}
                 type="text"
                 inputmode="url"
                 autocomplete="off"
