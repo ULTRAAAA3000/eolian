@@ -1,0 +1,349 @@
+---
+import {
+  CoreError,
+  LAYER_NAMES,
+  MARKETS,
+  parsePassport,
+  SELLS,
+  WARDEN_CALENDAR,
+  WARDEN_DISCLAIMER,
+  type WardenAnswer,
+  type WardenDraftFix,
+  type WardenItemState,
+} from '@eolian/core';
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import WardenItem from '../../../../components/app/WardenItem.astro';
+import { wardenGuard } from '../../../../lib/warden/guard';
+import { siteLang } from '../../../../lib/slot/lang';
+
+export const prerender = false;
+
+const here = `/dashboard/extensions/warden/${Astro.params.site}`;
+const g = await wardenGuard(Astro.request, Astro.params.site ?? '', here);
+if (g instanceof Response) return g;
+const { core, site, account, rt } = g;
+
+let problem: string | null = null;
+let typed: FormData | null = null;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const field = (name: string) => String(form.get(name) ?? '');
+  try {
+    if (action === 'passport') {
+      typed = form;
+      const first = !(await core.getWarden(site.id)).passport;
+      await core.setWardenPassport(
+        site.id,
+        parsePassport({
+          base: field('base'),
+          markets: form.getAll('markets'),
+          sells: form.getAll('sells'),
+          consumers: form.has('consumers'),
+          online: form.has('online'),
+          kids: form.has('kids'),
+          small: form.has('small'),
+        }),
+      );
+      // Publish warnings start with the first set-up; later saves leave the switch alone.
+      if (first) await core.setWardenEnabled(site.id, true);
+      return g.go(`${here}?done=saved`);
+    }
+    if (action === 'answer') {
+      await core.answerWarden(
+        site.id,
+        field('rule'),
+        field('value') as WardenAnswer | '',
+        field('evidence'),
+      );
+      return g.go(here);
+    }
+    if (action === 'block') {
+      await core.setWardenBlock(site.id, field('rule'), field('value') === '1');
+      return g.go(here);
+    }
+    if (action === 'watch') {
+      await core.setWardenEnabled(site.id, field('value') === '1');
+      return g.go(here);
+    }
+    if (action === 'fix') {
+      await core.wardenFix(site.id, field('fix') as WardenDraftFix, {
+        lang: field('lang'),
+        action: `${rt.origin}/f/${site.slug}/withdrawal`,
+      });
+      return g.go(`${here}?done=${field('fix') === 'withdraw' ? 'withdraw' : 'fixed'}`);
+    }
+  } catch (e) {
+    if (!(e instanceof CoreError)) throw e;
+    problem = e.message;
+  }
+}
+
+const { state, report } = await core.wardenReport(site.id);
+if (state.passport) await core.noteWardenCheck(site.id, report.counts, report.items.length);
+const exporting = Astro.url.searchParams.has('export');
+const journal = await core.wardenJournal(site.id, exporting ? 300 : 50);
+const lang = await siteLang(core, site.id);
+
+if (exporting) {
+  const lines = [
+    `Warden journal for ${site.name}`,
+    WARDEN_DISCLAIMER,
+    '',
+    ...journal.map((j) => `${new Date(j.at).toISOString().slice(0, 16)}Z  ${j.text}`),
+  ];
+  return new Response(lines.join('\n') + '\n', {
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'content-disposition': `attachment; filename="warden-${site.slug}.txt"`,
+    },
+  });
+}
+
+const p = state.passport;
+const val = (name: string, saved: string) => (typed ? String(typed.get(name) ?? '') : saved);
+const checked = (name: string, value: string | null, saved: boolean) =>
+  typed ? (value ? typed.getAll(name).includes(value) : typed.has(name)) : saved;
+const of = (kind: WardenItemState) => report.items.filter((i) => i.state === kind);
+const blocked = (id: string) => state.blockers.includes(id);
+const MARKET_NAMES = {
+  EU: 'European Union',
+  UK: 'United Kingdom',
+  US: 'United States',
+  OTHER: 'Somewhere else',
+} as const;
+const SELL_NAMES = {
+  goods: 'Goods',
+  services: 'Services',
+  subscriptions: 'Subscriptions',
+  digital: 'Digital content',
+} as const;
+const flags = [
+  ['consumers', 'I sell to private people, not only to businesses', p?.consumers ?? true],
+  ['online', 'People can order, accept or pay on the site', p?.online ?? false],
+  ['kids', 'The site is for children, or children likely use it', p?.kids ?? false],
+  ['small', 'Fewer than 10 people and at most 2 million euro a year', p?.small ?? true],
+] as const;
+const NOTICES: Record<string, string> = {
+  saved: 'Saved.',
+  withdraw:
+    'A withdrawal page and a button in the footer are in the draft, in English: ask your agent to translate them if your site is in another language. Requests come to your forms inbox; you confirm each one by email yourself.',
+  fixed: 'Written into the draft. Look at it and publish when you are happy.',
+};
+const notice = NOTICES[Astro.url.searchParams.get('done') ?? ''] ?? null;
+const counts = report.counts;
+const today = new Date(report.checkedAt).toISOString().slice(0, 10);
+---
+
+<Dash
+  title={`Warden · ${site.name}`}
+  eyebrow={account.email}
+  heading={site.name}
+  intro="Warden"
+  signedIn
+  tab="warden"
+  ext={{ id: 'warden', name: 'Warden' }}
+>
+  <section class="mx-auto max-w-[52rem] space-y-6 px-5 py-7 md:px-8">
+    <a href="/dashboard/extensions/warden" class="linkbtn inline-block">
+      ← All sites
+    </a>
+    <Note tone="info">{WARDEN_DISCLAIMER}</Note>
+    {notice && <Note tone="ok">{notice}</Note>}
+    {problem && <Note tone="warn">{problem}</Note>}
+
+    <details class="card p-5 md:p-6" open={!p || !!typed}>
+      <summary class="cursor-pointer">
+        <span class="display">{p ? 'About your business' : 'First, about your business'}</span>
+        {p && <span class="sub ml-2">{p.markets.map((m) => MARKET_NAMES[m]).join(', ')}</span>}
+      </summary>
+      <form method="post" class="mt-4 space-y-4">
+        <input type="hidden" name="action" value="passport" />
+        <label class="block">
+          <span class="field-label">Country your business is registered in (two letters)</span>
+          <input
+            name="base"
+            maxlength="2"
+            autocomplete="off"
+            placeholder="CZ"
+            value={val('base', p?.base ?? '')}
+            class="mt-1 block w-24 uppercase"
+          />
+        </label>
+        <fieldset>
+          <legend class="field-label">Where your customers are</legend>
+          <div class="circle-pick">
+            {MARKETS.map((m) => (
+              <label>
+                <input
+                  type="checkbox"
+                  name="markets"
+                  value={m}
+                  checked={checked('markets', m, !!p?.markets.includes(m))}
+                />
+                {MARKET_NAMES[m]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="field-label">What you sell</legend>
+          <div class="circle-pick">
+            {SELLS.map((s) => (
+              <label>
+                <input
+                  type="checkbox"
+                  name="sells"
+                  value={s}
+                  checked={checked('sells', s, !!p?.sells.includes(s))}
+                />
+                {SELL_NAMES[s]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div>
+          {flags.map(([name, label, saved]) => (
+            <label class="circle-check !flex">
+              <input type="checkbox" name={name} checked={checked(name, null, saved)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+        <button type="submit" class="btn btn-solid">
+          Save <span class="arrow">→</span>
+        </button>
+      </form>
+    </details>
+
+    <section class="card p-5 md:p-6">
+      <h2 class="display">Where this site stands</h2>
+      <p class="mt-2">
+        {counts.violated} to fix · {counts.ask} need your answer · {counts.ok} OK · {counts.manual}{' '}
+        to check yourself
+      </p>
+      <p class="sub mt-1">
+        Checked {report.items.length} points on{' '}
+        {new Date(report.checkedAt).toISOString().slice(0, 10)}. Rules applied:{' '}
+        {report.layers.map((l) => LAYER_NAMES[l]).join(', ')}.
+        {report.unlayered &&
+          ' Warden has no country rules for some of the places you named, only the universal ones.'}
+      </p>
+      {!report.items.length && <p class="mt-2">There is no page to read yet.</p>}
+      {report.unread.length > 0 && (
+        <p class="mt-2">
+          Warden could not read {report.unread.join(', ')}, so what is there is not counted.
+        </p>
+      )}
+      {p && (
+        <form method="post" class="warden-actions">
+          <input type="hidden" name="action" value="watch" />
+          <span>
+            {state.enabled ? 'Warns you when you publish.' : 'Says nothing when you publish.'}
+          </span>
+          <button type="submit" name="value" value={state.enabled ? '' : '1'} class="linkbtn">
+            {state.enabled ? 'Turn off' : 'Turn on'}
+          </button>
+        </form>
+      )}
+    </section>
+
+    <section class="card p-5 md:p-6">
+      <h2 class="display">To fix</h2>
+      {of('violated').length === 0 ? (
+        <p class="sub mt-2">Nothing found. That is not the same as nothing wrong.</p>
+      ) : (
+        <ul>
+          {of('violated').map((item) => (
+            <WardenItem item={item} blocked={blocked(item.id)} lang={lang} />
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <section class="card p-5 md:p-6">
+      <h2 class="display">Needs your answer</h2>
+      {of('ask').length === 0 ? (
+        <p class="sub mt-2">No questions for you right now.</p>
+      ) : (
+        <ul>
+          {of('ask').map((item) => (
+            <WardenItem item={item} blocked={blocked(item.id)} lang={lang} />
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <details class="card p-5 md:p-6">
+      <summary class="cursor-pointer">
+        <span class="display">OK</span> <span class="sub ml-2">{of('ok').length}</span>
+      </summary>
+      <ul>
+        {of('ok').map((item) => (
+          <WardenItem item={item} blocked={blocked(item.id)} lang={lang} />
+        ))}
+      </ul>
+    </details>
+
+    <details class="card p-5 md:p-6">
+      <summary class="cursor-pointer">
+        <span class="display">Check yourself</span>{' '}
+        <span class="sub ml-2">{of('manual').length}</span>
+      </summary>
+      <ul>
+        {of('manual').map((item) => (
+          <WardenItem item={item} blocked={false} lang={lang} />
+        ))}
+      </ul>
+    </details>
+
+    <details class="card p-5 md:p-6">
+      <summary class="cursor-pointer">
+        <span class="display">Coming up</span>
+      </summary>
+      <p class="sub mt-2">
+        Rules on the way in places Warden does not cover yet. {WARDEN_DISCLAIMER}
+      </p>
+      <ul class="mt-2">
+        {WARDEN_CALENDAR.filter((c) => c.date > today).map((c) => (
+          <li class="warden-item">
+            <h3>
+              {c.date} · {c.place}
+            </h3>
+            <p class="mt-1">{c.title}</p>
+            <p class="warden-meta">
+              <a href={c.url} rel="noopener noreferrer" target="_blank">
+                Source
+              </a>
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+
+    <details class="card p-5 md:p-6">
+      <summary class="cursor-pointer">
+        <span class="display">Journal</span> <span class="sub ml-2">{journal.length}</span>
+      </summary>
+      {journal.length > 0 && (
+        <p class="mt-2">
+          <a class="linkbtn" href={`${here}?export=1`}>
+            Download
+          </a>
+        </p>
+      )}
+      <ul class="mt-2">
+        {journal.map((j) => (
+          <li class="warden-item">
+            <p class="warden-meta">
+              {new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')} UTC
+            </p>
+            <p>{j.text}</p>
+          </li>
+        ))}
+      </ul>
+      <p class="sub mt-2">{WARDEN_DISCLAIMER}</p>
+    </details>
+  </section>
+</Dash>

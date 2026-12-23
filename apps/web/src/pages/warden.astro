@@ -1,0 +1,205 @@
+---
+import { CoreError, LAYER_NAMES, WARDEN_DISCLAIMER, type Passport } from '@eolian/core';
+import Page from '../layouts/Page.astro';
+import { capped, SMALL_FORM } from '../lib/body';
+import { getCms } from '../lib/cms/runtime';
+import { checkAddress, wardenDownload, type UrlCheck } from '../lib/warden/check-url';
+import { clientKey, consume } from '../lib/doctor/rate-limit';
+import { getDoctorDeps } from '../lib/doctor/runtime';
+
+export const prerender = false;
+
+const MARKETS = [
+  ['EU', 'European Union'],
+  ['UK', 'United Kingdom'],
+  ['US', 'United States'],
+] as const;
+
+let url = '';
+let picked: string[] = [];
+let sells = false;
+let result: UrlCheck | null = null;
+let problem: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const small = await capped(Astro.request, SMALL_FORM);
+  if (!small) return new Response('Too large', { status: 413 });
+  let form: FormData;
+  try {
+    form = await small.formData();
+  } catch {
+    return new Response('Bad request', { status: 400 });
+  }
+  url = String(form.get('url') ?? '').slice(0, 500);
+  picked = form.getAll('markets').map(String);
+  sells = form.has('sells');
+  const rate = await consume(getDoctorDeps().store, clientKey(Astro.request), {
+    scope: 'warden',
+    limit: 6,
+    windowSeconds: 600,
+  });
+  if (!rate.allowed) {
+    problem = 'Too many checks from here. Try again in a few minutes.';
+    Astro.response.status = 429;
+  } else {
+    const markets = MARKETS.map(([m]) => m).filter((m) => picked.includes(m));
+    const passport: Passport | null =
+      markets.length || sells
+        ? {
+            base: '',
+            markets: markets.length ? markets : ['OTHER'],
+            sells: sells ? ['services'] : [],
+            consumers: true,
+            online: sells,
+            kids: false,
+            small: true,
+          }
+        : null;
+    try {
+      const cms = await getCms();
+      const own = cms
+        ? [new URL(cms.origin).hostname, new URL(cms.dashOrigin).hostname, cms.sitesDomain]
+        : [];
+      result = await checkAddress(
+        url,
+        passport,
+        wardenDownload(own.filter((h): h is string => !!h)),
+      );
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      problem = e.message;
+    }
+  }
+}
+
+const report = result?.report;
+const violated = report?.items.filter((i) => i.state === 'violated') ?? [];
+const asks = report?.items.filter((i) => i.state === 'ask') ?? [];
+const oks = report?.items.filter((i) => i.state === 'ok') ?? [];
+const manual = report?.items.filter((i) => i.state === 'manual') ?? [];
+const groups = [
+  ['To fix', violated],
+  ['Questions to ask yourself', asks],
+  ['Check yourself', manual],
+] as const;
+---
+
+<Page
+  title="Warden: free check of what your website shows buyers"
+  description="Enter a web address. Warden reads the pages for seller details, prices, withdrawal, privacy, cookies and accessibility. Monitoring only, not legal advice."
+  eyebrow="Warden · free · no account"
+  heading="What does your site <em>show</em>?"
+  lede="Give an address. Warden reads the home page and the legal pages it links to, and lists what it sees."
+>
+  <section class="py-10 md:py-16">
+    <div class="wrap max-w-[46rem] space-y-8">
+      <p class="border-l-4 border-brand pl-4 font-medium">{WARDEN_DISCLAIMER}</p>
+      <form method="post" class="space-y-4">
+        <label class="block">
+          <span class="block text-sm font-semibold">Website address</span>
+          <input
+            name="url"
+            required
+            maxlength="500"
+            inputmode="url"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="example.com"
+            value={url}
+            class="mt-1 min-h-12 w-full border-b-2 border-current bg-transparent text-2xl outline-none"
+          />
+        </label>
+        <fieldset>
+          <legend class="text-sm font-semibold">Where are your customers?</legend>
+          <div class="flex flex-wrap gap-x-5">
+            {MARKETS.map(([value, label]) => (
+              <label class="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="markets"
+                  value={value}
+                  checked={picked.includes(value)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label class="flex min-h-11 items-center gap-2">
+          <input type="checkbox" name="sells" checked={sells} />
+          The site sells something
+        </label>
+        <button type="submit" class="btn btn-solid">
+          Check the site
+        </button>
+      </form>
+
+      {problem && (
+        <p role="alert" class="font-medium">
+          {problem}
+        </p>
+      )}
+
+      {result && report && (
+        <div class="space-y-8" id="result">
+          <div>
+            <h2 class="display text-4xl">
+              {violated.length} to fix, {asks.length} to ask yourself
+            </h2>
+            <p class="mt-2 break-words">
+              Checked {report.items.length} points on{' '}
+              {new Date(report.checkedAt).toISOString().slice(0, 10)}. Rules applied:{' '}
+              {report.layers.map((l) => LAYER_NAMES[l]).join(', ')}. Warden read{' '}
+              {result.pages.length} {result.pages.length === 1 ? 'page' : 'pages'} of {result.url}:
+              something on a page it did not read is not counted.
+            </p>
+            {result.thin && (
+              <p class="mt-2 font-medium">
+                This site builds itself with scripts, and Warden reads only the HTML. Much may be
+                missing from this result.
+              </p>
+            )}
+          </div>
+          {groups.map(([title, items]) =>
+            items.length ? (
+              <div>
+                <h3 class="text-xl font-semibold">{title}</h3>
+                <ul class="mt-3 divide-y divide-current/15">
+                  {items.map((i) => (
+                    <li class="py-4">
+                      <p class="font-semibold">{i.title}</p>
+                      <p class="mt-1">{i.state === 'ask' ? i.question : i.detail}</p>
+                      <p class="mt-1 text-sm opacity-75">{i.why}</p>
+                      <p class="mt-1 text-sm opacity-75">
+                        {i.sources.map((s, n) => (
+                          <Fragment>
+                            {n > 0 && ' · '}
+                            <a class="underline" href={s.url} rel="noopener noreferrer">
+                              {s.label}
+                            </a>
+                          </Fragment>
+                        ))}
+                        . Checked by AI on {i.verified}. Monitoring only, not legal advice.
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null,
+          )}
+          <p>
+            {oks.length} {oks.length === 1 ? 'point looks' : 'points look'} fine. That is not a
+            certificate: {WARDEN_DISCLAIMER}
+          </p>
+          <p>
+            Want it watched on every publish?{' '}
+            <a class="underline" href="/dashboard/extensions/transplant">
+              Move your site to Eolian
+            </a>{' '}
+            and switch on Warden.
+          </p>
+        </div>
+      )}
+    </div>
+  </section>
+</Page>

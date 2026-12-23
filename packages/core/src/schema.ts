@@ -969,6 +969,29 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
     name: 'site_badge',
     statements: [`ALTER TABLE sites ADD COLUMN badge INTEGER NOT NULL DEFAULT 1`],
   },
+  {
+    // 38 and 39 are taken on an open branch.
+    id: 40,
+    name: 'warden',
+    statements: [
+      `CREATE TABLE warden_sites (
+        site_id TEXT PRIMARY KEY REFERENCES sites(id),
+        enabled INTEGER NOT NULL DEFAULT 0,
+        passport TEXT,
+        answers TEXT NOT NULL DEFAULT '{}',
+        blockers TEXT NOT NULL DEFAULT '[]',
+        last_summary TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE warden_journal (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        site_id TEXT NOT NULL REFERENCES sites(id),
+        at INTEGER NOT NULL,
+        text TEXT NOT NULL
+      )`,
+      `CREATE INDEX warden_journal_site ON warden_journal (site_id, id)`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

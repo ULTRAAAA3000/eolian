@@ -41,6 +41,9 @@ export function guardedDownload(opts: {
   ownHosts: string[];
   fetchImpl?: typeof fetch;
   resolve?: Resolver;
+  /** How the visit is signed, and what is said about Eolian's own addresses. */
+  agent?: string;
+  ownMessage?: string;
 }): Download {
   const doFetch: typeof fetch = opts.fetchImpl ?? ((i, o) => fetch(i, o));
   const resolve = opts.resolve ?? dohResolver(doFetch);
@@ -51,13 +54,16 @@ export function guardedDownload(opts: {
     try {
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         if (isOwnHost(url.hostname, opts.ownHosts))
-          throw new CoreError('invalid', 'Sites that are already on Eolian cannot be moved.');
+          throw new CoreError(
+            'invalid',
+            opts.ownMessage ?? 'Sites that are already on Eolian cannot be moved.',
+          );
         await assertSafeUrl(url, resolve);
         const res = await doFetch(url.toString(), {
           redirect: 'manual',
           signal,
           headers: {
-            'user-agent': 'EolianTransplant/1.0 (+https://eolian.app)',
+            'user-agent': `${opts.agent ?? 'EolianTransplant'}/1.0 (+https://eolian.app)`,
             accept: '*/*',
           },
         });

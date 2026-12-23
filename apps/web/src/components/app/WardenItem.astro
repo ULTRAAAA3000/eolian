@@ -1,0 +1,113 @@
+---
+import { WARDEN_DISCLAIMER, type WardenItem } from '@eolian/core';
+
+/** One point of a Warden report: what was seen, why it matters, whose word it is, what to do. */
+interface Props {
+  item: WardenItem;
+  blocked: boolean;
+  /** Offered when the fix names the language; the owner can correct it. */
+  lang: string;
+}
+const { item, blocked, lang } = Astro.props;
+const ANSWERS = [
+  ['yes', 'Yes', 'btn btn-solid'],
+  ['no', 'No', 'btn'],
+  ['na', 'Does not apply', 'btn'],
+] as const;
+const FIXES = {
+  lang: 'Add the language to the pages',
+  zoom: 'Unlock zooming',
+  withdraw: 'Add a withdrawal page',
+} as const;
+---
+
+<li class="warden-item">
+  <h3>{item.title}</h3>
+  <p class="mt-1">{item.detail}</p>
+  {item.paths.length > 0 && <p class="warden-meta">Seen on: {item.paths.join(', ')}</p>}
+  <p class="warden-meta mt-1">{item.why}</p>
+  {item.state === 'violated' || item.state === 'manual' ? (
+    <p class="mt-1 text-sm">{item.fix}</p>
+  ) : null}
+  {item.stale && (
+    <p class="warden-meta mt-1">
+      The sources have not been re-checked for over 4 months. Treat this as a hint.
+    </p>
+  )}
+
+  {item.state === 'ask' && item.question && (
+    <form method="post" class="mt-3">
+      <input type="hidden" name="action" value="answer" />
+      <input type="hidden" name="rule" value={item.id} />
+      <input type="hidden" name="evidence" value={item.evidence} />
+      <p class="font-semibold">{item.question}</p>
+      <div class="warden-actions">
+        {ANSWERS.map(([value, label, cls]) => (
+          <button type="submit" name="value" value={value} class={cls}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </form>
+  )}
+
+  <div class="warden-actions">
+    {item.draftFix && item.state === 'violated' && (
+      <form method="post" class="warden-actions !mt-0">
+        <input type="hidden" name="action" value="fix" />
+        <input type="hidden" name="fix" value={item.draftFix} />
+        {item.draftFix === 'lang' && (
+          <input name="lang" value={lang} maxlength="10" aria-label="Language code" class="!w-20" />
+        )}
+        <button type="submit" class="btn btn-blue">
+          {FIXES[item.draftFix]} <span class="arrow">→</span>
+        </button>
+      </form>
+    )}
+    {item.state === 'violated' &&
+      !item.answered &&
+      (!item.draftFix || item.draftFix === 'withdraw') && (
+        <form method="post">
+          <input type="hidden" name="action" value="answer" />
+          <input type="hidden" name="rule" value={item.id} />
+          <input type="hidden" name="evidence" value={item.evidence} />
+          <button type="submit" name="value" value="na" class="linkbtn">
+            Does not apply to me
+          </button>
+        </form>
+      )}
+    {item.answered && (
+      <form method="post">
+        <input type="hidden" name="action" value="answer" />
+        <input type="hidden" name="rule" value={item.id} />
+        <button type="submit" name="value" value="" class="linkbtn">
+          Change my answer
+        </button>
+      </form>
+    )}
+    {(item.blockable || blocked) && (
+      <form method="post">
+        <input type="hidden" name="action" value="block" />
+        <input type="hidden" name="rule" value={item.id} />
+        <button type="submit" name="value" value={blocked ? '' : '1'} class="linkbtn">
+          {blocked ? 'Stop blocking publishing' : 'Block publishing until fixed'}
+        </button>
+      </form>
+    )}
+    {blocked && <span class="chip bad">Blocks publishing</span>}
+  </div>
+
+  <p class="warden-meta mt-2">
+    Sources:
+    {item.sources.map((s, i) => (
+      <Fragment>
+        {i > 0 ? ' · ' : ' '}
+        <a href={s.url} rel="noopener noreferrer" target="_blank">
+          {s.label}
+        </a>
+      </Fragment>
+    ))}
+    . Checked by AI on {item.verified}.
+  </p>
+  <p class="warden-meta">{WARDEN_DISCLAIMER}</p>
+</li>

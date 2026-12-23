@@ -22,6 +22,7 @@ import {
   type Item,
 } from './collections';
 import { setupBlog } from './blog';
+import { WARDEN_DISCLAIMER } from './warden/types';
 import { validatePath } from './paths';
 import { describeCircle } from './circle/config';
 import { CoreError } from './errors';
@@ -59,6 +60,8 @@ export interface ToolContext {
     form?(site: Site, name: string): string;
     /** Where the owner confirms facts and rules. */
     facts?(site: Site): string;
+    /** The Warden screen of a site. */
+    warden?(site: Site): string;
     /** Slot: the hosted booking page and the owner's settings page. */
     booking?(site: Site): { page: string; settings: string };
     /** Circle: where the owner manages people and approves changes. */
@@ -147,7 +150,8 @@ export const AGENT_RULES = `Eolian site rules
 16. Several languages: set "lang" (main) and "languages" (the others, e.g. ["de", "fr"]) in site.json. A translation has the same file name in a folder named like its language (about.html, de/about.html). Call translation_status before translating and after changing a translated page. hreflang tags and sitemap entries are added automatically. For a language switcher put an empty element with the attribute data-eol-languages in the header of every page; it is filled with the right links when served.
 17. Facts and owner rules: call canon_get before writing prices, opening hours, contacts or terms. Mark every place that shows a fact: <span data-fact="price.haircut">450 Kč</span> (hours: data-fact="hours", one day: data-fact="hours" data-fact-day="sat"; a whole block that ends with a dated fact: data-fact-show="offer.spring"). The platform keeps the value current, so change a fact with canon_propose, never only in the page. The owner's rules block publishing; only the owner can loosen them.
 18. Members area: if something is only for some people (lessons, client files, members' prices), close its folder with circle_setup before publishing, and keep its pages and files inside that folder. Never put secret content in a public page, in script data or behind JavaScript.
-19. A site with an owner gets a small "Made with Eolian" line at the bottom when served. It is not in the files; only the owner can switch it off, in the dashboard under Site, "Eolian line".`;
+19. Warden (monitoring, not legal advice): before publishing a site that sells or collects data, call warden_get and fix what you can. Questions on it are for the owner.
+20. A site with an owner gets a small "Made with Eolian" line at the bottom when served. It is not in the files; only the owner can switch it off, in the dashboard under Site, "Eolian line".`;
 
 function summarizeFindings(fs: Finding[]): string {
   if (fs.length === 0) return 'All checks passed.';
@@ -888,6 +892,56 @@ const TOOLS: ToolDef[] = [
         return text(
           `${AGENT_RULES}${own}${facts}\n\nSite brief:\n${site.brief || '(empty: ask the owner, then save it with site_brief_set)'}`,
           { brief: site.brief, rules: rules.map((r) => r.words) },
+        );
+      }),
+  },
+  {
+    name: 'warden_get',
+    title: 'Check the site with Warden',
+    description:
+      'What Warden sees on the site draft: things to fix (seller details, prices, withdrawal, privacy, accessibility) for the countries the owner said, and questions only the owner can answer. Warden only monitors: it is not legal advice and never says a site complies. Fix what is listed in the draft; never answer the questions for the owner and never invent business details.',
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const { state, report } = await ctx.core.wardenReport(site.id);
+        const screen = ctx.urls.warden?.(site);
+        const list = (kind: 'violated' | 'ask' | 'manual') =>
+          report.items.filter((i) => i.state === kind);
+        const line = (i: (typeof report.items)[number]) =>
+          `- ${i.title}: ${i.detail}${i.paths.length ? ` (${i.paths.join(', ')})` : ''}${i.blocking ? ' [the owner made this block publishing]' : ''}${i.stale ? ' [not re-checked for over 4 months: a hint only]' : ''}\n  Sources (checked by AI on ${i.verified}): ${i.sources.map((x) => x.url).join(' ')}`;
+        const part = (
+          title: string,
+          items: typeof report.items,
+          extra: (i: (typeof report.items)[number]) => string,
+        ) =>
+          items.length
+            ? `\n\n${title}\n${items.map((i) => `${line(i)}\n  ${extra(i)}`).join('\n')}`
+            : '';
+        const who = state.passport
+          ? `Countries checked: ${report.layers.join(', ')}.${report.unlayered ? ' Warden has no country rules for some of the places named, only the universal ones.' : ''}`
+          : `The owner has not said where the business and its customers are, so only the universal points were checked.${screen ? ` They can say it here: ${screen}` : ''}`;
+        return text(
+          `${WARDEN_DISCLAIMER}\n${who}\n${report.counts.violated} to fix, ${report.counts.ask} need the owner's answer, ${report.counts.ok} OK.${report.items.length ? '' : ' There is no page to read yet.'}${report.unread.length ? ` Not readable: ${report.unread.join(', ')}.` : ''}` +
+            part('To fix:', list('violated'), (i) => `Fix: ${i.fix}`) +
+            part(
+              `Ask the owner (they answer on the Warden screen${screen ? `: ${screen}` : ''}):`,
+              list('ask'),
+              (i) => `Question: ${i.question ?? ''}`,
+            ) +
+            part('Cannot be checked by a program:', list('manual'), (i) => i.fix),
+          {
+            disclaimer: WARDEN_DISCLAIMER,
+            layers: report.layers,
+            counts: report.counts,
+            items: report.items.map((i) => ({
+              id: i.id,
+              title: i.title,
+              state: i.state,
+              detail: i.detail,
+              verified: i.verified,
+            })),
+          },
         );
       }),
   },

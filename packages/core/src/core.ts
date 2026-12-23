@@ -11,6 +11,11 @@ import { createAnalytics } from './analytics';
 import { createFunnel } from './funnel';
 import type { RegionEdit } from './pages';
 import { createCanon } from './canon/store';
+import { createWarden } from './warden/store';
+import { reportOf, signalsOf, unreadable, wardenFindings } from './warden/run';
+import { addLang, addToFooter, unlockZoom, withdrawPage } from './warden/fixes';
+import { hasWithdrawal } from './warden/rules';
+import type { DraftFix } from './warden/types';
 import { fillFacts, hasBindings } from './canon/render';
 import { isCurrent, type CanonDoc } from './canon/doc';
 import { factLines, withBusinessFacts } from './canon/public';
@@ -25,7 +30,7 @@ import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
 import { createForms } from './forms';
-import { languagesOf, localizePage, translationStatus } from './i18n';
+import { languageOfPath, languagesOf, localizePage, translationStatus } from './i18n';
 import {
   GENERATED_FILES,
   GEO_VERSION,
@@ -150,6 +155,7 @@ export function createCore(
   const areasOf = async (siteId: string): Promise<CircleArea[]> =>
     (await circle.get(siteId))?.config.areas ?? [];
   const approvals = createApprovals(db, rt);
+  const warden = createWarden(db, rt);
   const canon = createCanon(db, rt, async (siteId) => {
     try {
       const json = new TextDecoder().decode(await readFile(siteId, 'site.json', 'draft'));
@@ -723,7 +729,102 @@ export function createCore(
       await complianceContext(siteId),
       await canonFor(siteId, opts.owner),
     );
-    return [...findings, ...(await closedFindings(siteId, entries, !!opts.owner))];
+    return [
+      ...findings,
+      ...(await closedFindings(siteId, entries, !!opts.owner)),
+      ...(await guardFindings(siteId, entries)),
+    ];
+  }
+
+  async function wardenSignals(siteId: string, entries: FileEntry[]) {
+    const facts = await canon.canonView(siteId);
+    return signalsOf(
+      entries.map((e) => ({
+        path: e.path,
+        text: async () => new TextDecoder().decode(await readBlob(siteId, e.hash)),
+      })),
+      await headScripts.headScriptsOf(siteId),
+      (html) => (facts ? fillFacts(html, facts.doc, { now: facts.now }) : html),
+    );
+  }
+
+  /** Nothing is read unless the owner switched Warden on. */
+  async function guardFindings(siteId: string, entries: FileEntry[]) {
+    const state = await warden.getWarden(siteId);
+    if (!state.enabled) return [];
+    try {
+      const report = reportOf(await wardenSignals(siteId, entries), state, rt.now());
+      return wardenFindings(report, state.blockers);
+    } catch (e) {
+      // A monitor that breaks must not take publishing down with it.
+      console.error('warden check failed', e);
+      return [unreadable(state.blockers, 'it could not finish its check')];
+    }
+  }
+
+  /** The Warden screen: the draft when there is one, otherwise what is live. */
+  async function wardenReport(siteId: string) {
+    const state = await warden.getWarden(siteId);
+    const entries = await listFiles(siteId, 'draft');
+    const report = reportOf(await wardenSignals(siteId, entries), state, rt.now());
+    return { state, report };
+  }
+
+  /**
+   * Writes one of Warden's small fixes into the draft. Returns the changed paths.
+   * `action` is where the withdrawal form posts, `lang` the language to name.
+   */
+  async function wardenFix(
+    siteId: string,
+    fix: DraftFix,
+    input: { lang?: string; action?: string } = {},
+  ): Promise<string[]> {
+    const site = await getSite(siteId);
+    const entries = await listFiles(siteId, 'draft');
+    const have = new Set(entries.map((e) => e.path));
+    const ops: { path: string; content: Uint8Array }[] = [];
+    const encode = (s: string) => new TextEncoder().encode(s);
+    let link = '';
+    if (!['lang', 'zoom', 'withdraw'].includes(fix)) throw new CoreError('invalid', 'No such fix.');
+    if (fix === 'lang' && !/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(input.lang ?? ''))
+      throw new CoreError('invalid', 'Pick the language of the site, like en or cs.');
+    if (fix === 'withdraw') {
+      if (!input.action) throw new CoreError('invalid', 'Forms are not available here.');
+      const signals = await wardenSignals(siteId, entries);
+      const target = ['withdraw.html', 'withdraw-from-contract.html'].find((p) => !have.has(p));
+      // Pressed twice, or made by the agent meanwhile.
+      if (!target || hasWithdrawal(signals))
+        throw new CoreError('conflict', 'The site already has a withdrawal page.');
+      ops.push({ path: target, content: encode(withdrawPage(input.action, site.name)) });
+      link = `<p><a href="/${target}" style="display:inline-block;padding:.6em 1em;border:1px solid currentColor;color:inherit;text-decoration:none">Withdraw from contract here</a></p>`;
+    }
+    const languages = languagesOf(
+      have.has('site.json')
+        ? new TextDecoder().decode(await readFile(siteId, 'site.json', 'draft'))
+        : null,
+    );
+    for (const e of entries) {
+      if (!/\.html?$/i.test(e.path)) continue;
+      const html = new TextDecoder().decode(await readBlob(siteId, e.hash));
+      const next =
+        fix === 'lang'
+          ? // A translated page sits in the folder of its language.
+            addLang(
+              html,
+              ((l) => (l === languages.main ? input.lang! : l))(
+                languageOfPath(e.path, languages).lang,
+              ),
+            )
+          : fix === 'zoom'
+            ? unlockZoom(html)
+            : addToFooter(html, link);
+      if (next !== null) ops.push({ path: e.path, content: encode(next) });
+    }
+    if (!ops.length) throw new CoreError('invalid', 'There is nothing to change.');
+    for (let i = 0; i < ops.length; i += MAX_OPS_PER_WRITE)
+      await writeDraft(siteId, ops.slice(i, i + MAX_OPS_PER_WRITE));
+    await warden.wardenLog(siteId, `A fix was written into the draft: ${ops.length} files.`);
+    return ops.map((o) => o.path);
   }
 
   async function closedFindings(siteId: string, draft: FileEntry[], owner: boolean) {
@@ -802,6 +903,7 @@ export function createCore(
       await canonFor(siteId, owner),
     );
     findings.push(...(await closedFindings(siteId, entries, owner)));
+    findings.push(...(await guardFindings(siteId, entries)));
     if (hasBlockers(findings)) {
       throw new CoreError(
         'blocked',
@@ -968,16 +1070,21 @@ export function createCore(
         'Only the owner can restore a version of this site: it is one button in the dashboard, under Versions.',
       );
     }
-    const view = (input.author ?? 'agent') === 'agent' ? await canon.canonView(siteId) : null;
-    if (view) {
+    const byAgent = (input.author ?? 'agent') === 'agent';
+    const view = byAgent ? await canon.canonView(siteId) : null;
+    const guard = byAgent ? await warden.getWarden(siteId) : null;
+    if (view || (guard?.enabled && guard.blockers.length)) {
       const { results } = await db
         .prepare(`SELECT path, blob_hash, size FROM commit_files WHERE commit_id = ?`)
         .bind(target.id)
         .all<{ path: string; blob_hash: string; size: number }>();
       const old = results.map((r) => ({ path: r.path, hash: r.blob_hash, size: r.size }));
-      const broken = (
-        await runChecks(await checkFilesOf(siteId, old), await siteLimits(), {}, {}, view)
-      ).filter((f) => f.level === 'block' && (f.code === 'C-018' || f.code === 'C-019'));
+      const broken = view
+        ? (
+            await runChecks(await checkFilesOf(siteId, old), await siteLimits(), {}, {}, view)
+          ).filter((f) => f.level === 'block' && (f.code === 'C-018' || f.code === 'C-019'))
+        : [];
+      broken.push(...(await guardFindings(siteId, old)).filter((f) => f.level === 'block'));
       if (broken.length) {
         throw new CoreError(
           'blocked',
@@ -1610,6 +1717,9 @@ export function createCore(
     ...createBooking(db, rt, canon.getCanon),
     ...createQuote(db, rt, blobs, canon.getCanon),
     ...canon,
+    ...warden,
+    wardenReport,
+    wardenFix,
     /**
      * What the owner's edit of a page means for the facts: a bound place they retyped is a new
      * value of the fact. Read before the edit is saved, applied by the caller after it.
