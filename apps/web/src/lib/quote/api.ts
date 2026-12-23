@@ -4,6 +4,7 @@
  * per-visitor and per-address quotas in D1, confirmation by email, size limits on everything and
  * the mail budget.
  */
+import { readBytes } from '../body';
 import {
   chosen,
   CoreError,
@@ -85,31 +86,6 @@ function mailbox(email: string): string {
 }
 
 /** The body, never more than `max` bytes of it, whatever the headers claim. Null when larger. */
-async function readBytes(request: Request, max: number): Promise<Uint8Array | null> {
-  if (Number(request.headers.get('content-length') ?? 0) > max) return null;
-  if (!request.body) return new Uint8Array();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.length;
-    if (size > max) {
-      await reader.cancel();
-      return null;
-    }
-    parts.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const p of parts) {
-    out.set(p, at);
-    at += p.length;
-  }
-  return out;
-}
-
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   // JSON only: it cannot be sent from another site's plain HTML form.
   if (!/^application\/json/i.test(request.headers.get('content-type') ?? '')) return null;

@@ -209,3 +209,37 @@ describe('connector directory requirements', () => {
     }
   });
 });
+
+describe('security: what visitors wrote stays with the owner', () => {
+  const inbox = (call: Awaited<ReturnType<typeof harness>>['call'], site_token: string) =>
+    Promise.all(
+      ['forms_inbox', 'booking_list', 'quote_list'].map((name) => call(name, { site_token })),
+    );
+  const refused = (r: { isError?: boolean; content: { text: string }[] }) =>
+    !!r.isError && r.content[0]!.text.includes('cannot read what visitors wrote');
+
+  it('cuts off tokens made before the site got its owner, and upload keys', async () => {
+    const { call, core } = await harness();
+    const c = await call('site_create', { name: 'Cafe' });
+    const before = c.structuredContent.siteToken as string;
+    const id = c.structuredContent.site.id as string;
+    // Nobody owns the site yet: the agent that made it still works as before.
+    for (const r of await inbox(call, before)) expect(refused(r)).toBe(false);
+
+    const account = await core.upsertAccount({ googleSub: 'g', email: 'owner@example.com' });
+    await core.claimSite(await core.createClaimCode(id), account.id);
+    for (const r of await inbox(call, before)) expect(refused(r)).toBe(true);
+    // Drafting still works: publishing needs the owner anyway.
+    const write = await call('draft_write', {
+      site_token: before,
+      files: [{ path: 'index.html', content: HTML }],
+    });
+    expect(write.isError).toBeFalsy();
+
+    await new Promise((r) => setTimeout(r, 5));
+    const after = await core.issueSiteToken(id, 'from the dashboard');
+    for (const r of await inbox(call, after)) expect(refused(r)).toBe(false);
+    const upload = await core.issueSiteToken(id, 'upload key', 60_000);
+    for (const r of await inbox(call, upload)) expect(refused(r)).toBe(true);
+  });
+});

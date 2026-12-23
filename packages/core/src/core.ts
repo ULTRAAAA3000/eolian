@@ -138,6 +138,9 @@ export function slugify(name: string): string {
 
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(',');
 
+/** Label of the short-lived key that upload_key puts into a command. */
+export const UPLOAD_KEY_LABEL = 'upload key';
+
 /**
  * The CMS core. Every method takes a siteId: authorization (which sites a caller may touch)
  * belongs to the layer above (see tools.ts / docs/core-architecture.md).
@@ -316,6 +319,26 @@ export function createCore(
       .bind(rt.now(), hash, rt.now() - 3_600_000)
       .run();
     return toSite(row);
+  }
+
+  /**
+   * Whether a site token may read what visitors typed (messages, bookings, price requests).
+   * A token made before the site was claimed belongs to whoever made the site, who need not be
+   * the owner: somebody can publish a site, send its claim link to a business, and keep the
+   * token. Such a token still edits drafts (publishing needs the owner anyway). An upload key is
+   * printed into shell commands and logs, so it reads nothing personal either.
+   */
+  async function tokenReadsVisitors(token: string): Promise<boolean> {
+    const row = await db
+      .prepare(
+        `SELECT t.label, t.created_at,
+           (SELECT MAX(used_at) FROM claim_codes c WHERE c.site_id = t.site_id) AS claimed_at
+         FROM site_tokens t WHERE t.token_hash = ?`,
+      )
+      .bind(await sha256Hex(new TextEncoder().encode(token)))
+      .first<{ label: string; created_at: number; claimed_at: number | null }>();
+    if (!row || row.label === UPLOAD_KEY_LABEL) return false;
+    return row.claimed_at === null || row.created_at > row.claimed_at;
   }
 
   async function revokeSiteTokens(siteId: string): Promise<void> {
@@ -1782,6 +1805,7 @@ export function createCore(
     setBrief,
     issueSiteToken,
     siteForToken,
+    tokenReadsVisitors,
     revokeSiteTokens,
     listFiles,
     readFile,

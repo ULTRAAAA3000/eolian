@@ -1,4 +1,5 @@
 ---
+import { capped, SMALL_FORM } from '../lib/body';
 import Auth from '../layouts/Auth.astro';
 import { getAuthDeps } from '../lib/cms/runtime';
 import { accountFromRequest, claimForSignedIn } from '../lib/auth/flow';
@@ -7,7 +8,9 @@ export const prerender = false;
 
 const deps = await getAuthDeps();
 if (deps && Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+  const small = await capped(Astro.request, SMALL_FORM);
+  if (!small) return new Response('Too large', { status: 413 });
+  const form = await small.formData();
   return claimForSignedIn(Astro.request, deps, String(form.get('c') ?? ''));
 }
 

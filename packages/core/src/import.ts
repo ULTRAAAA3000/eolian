@@ -1,6 +1,7 @@
 import { readTar } from './archive';
 import { DEFAULT_LIMITS, type Limits } from './checks';
 import { CoreError } from './errors';
+import { blocks, startTags } from './html';
 import { safeFile } from './files';
 import { validatePath, extensionOf } from './paths';
 import { inflate, isZip, readZip, type ArchiveEntry } from './zip';
@@ -74,10 +75,29 @@ const PRIVATE_FILES =
 
 /** Editor helper that Lovable puts into index.html; it has no job on a published site. */
 const EDITOR_SCRIPTS =
-  /<script\b[^>]*\bsrc\s*=\s*["']https?:\/\/(?:cdn\.)?(?:gpteng\.co|lovable\.(?:dev|app))\/[^"']*["'][^>]*>\s*<\/script>\s*/gi;
+  /\bsrc\s*=\s*["']https?:\/\/(?:cdn\.)?(?:gpteng\.co|lovable\.(?:dev|app))\/[^"']*["']/i;
 
-const EXTERNAL_SCRIPT =
-  /<script\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\/[^"']*["'][^>]*>\s*<\/script>\s*/gi;
+const EXTERNAL_SCRIPT = /\bsrc\s*=\s*["'](?:https?:)?\/\/[^"']*["']/i;
+
+/** Takes out the empty `<script src="...">` elements whose address matches. */
+function removeScripts(html: string, src: RegExp, removed: () => void): string {
+  const close = /\s*<\/script>\s*/iy;
+  let out = '';
+  let at = 0;
+  for (const t of startTags(html, 'script')) {
+    if (t.start < at || !src.test(t.tag)) continue;
+    close.lastIndex = t.end;
+    if (!close.test(html)) continue;
+    out += html.slice(at, t.start);
+    at = close.lastIndex;
+    removed();
+  }
+  return out + html.slice(at);
+}
+
+/** A tag of that name whose text matches. */
+const hasTag = (html: string, name: string, re: RegExp) =>
+  startTags(html, name).some((t) => re.test(t.tag));
 
 const dec = new TextDecoder();
 const enc = new TextEncoder();
@@ -164,14 +184,20 @@ function buildSteps(framework: string | null): NeedsBuild {
 
 /** Does this index.html load sources that only a bundler understands? */
 const isUnbuilt = (html: string) =>
-  /<script\b[^>]*\bsrc\s*=\s*["'](?:\.?\/)?src\/[^"']+["']/i.test(html) ||
-  /<script\b[^>]*\bsrc\s*=\s*["'][^"']+\.(?:tsx|ts|jsx)["']/i.test(html) ||
+  hasTag(html, 'script', /\bsrc\s*=\s*["'](?:\.?\/)?src\/[^"']+["']/i) ||
+  hasTag(html, 'script', /\bsrc\s*=\s*["'][^"']+\.(?:tsx|ts|jsx)["']/i) ||
   /%PUBLIC_URL%/.test(html);
 
 /** An empty mount point plus a script: the page is drawn in the browser. */
-const isAppShell = (html: string) =>
-  /<div\b[^>]*\bid\s*=\s*["'](?:root|app|__next)["'][^>]*>\s*<\/div>/i.test(html) &&
-  /<script\b/i.test(html);
+const isAppShell = (html: string) => {
+  const close = /\s*<\/div>/iy;
+  return (
+    startTags(html, 'div').some((t) => {
+      close.lastIndex = t.end;
+      return /\bid\s*=\s*["'](?:root|app|__next)["']/i.test(t.tag) && close.test(html);
+    }) && /<script\b/i.test(html)
+  );
+};
 
 const dirOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
 
@@ -295,9 +321,9 @@ export async function prepareSite(
     let content = await entry.read();
     if (/\.html?$/i.test(path)) {
       const html = dec.decode(content);
-      let next = html.replace(EDITOR_SCRIPTS, () => ((editorScripts = true), ''));
+      let next = removeScripts(html, EDITOR_SCRIPTS, () => (editorScripts = true));
       if (options.stripExternalScripts)
-        next = next.replace(EXTERNAL_SCRIPT, () => (strippedScripts++, ''));
+        next = removeScripts(next, EXTERNAL_SCRIPT, () => strippedScripts++);
       if (next !== html) content = enc.encode(next);
     }
     // One file a site may not hold is left out; it must not sink the whole upload.
@@ -323,7 +349,7 @@ export async function prepareSite(
   const spa = htmlPages === 1 && isAppShell(index);
   if (spa) notes.push('Single-page app: every page address opens the app.');
 
-  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(index)?.[1]?.trim();
+  const title = blocks(index, 'title')[0]?.inner.split('<')[0]!.trim();
   const pkgName =
     pkg?.name && !/^(vite_react|my-v0|vite-project|my-app)/i.test(pkg.name) ? pkg.name : '';
   const name = (title || pkgName || 'My site').replace(/\s+/g, ' ').slice(0, 80);

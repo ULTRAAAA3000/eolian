@@ -3,6 +3,7 @@
  * pages under /book. No cookies are read, so CORS is open. Abuse is bounded by the honeypot,
  * per-visitor and per-address quotas in D1, the hold-until-confirmed rule and the mail budget.
  */
+import { readBytes } from '../body';
 import {
   CoreError,
   formatMoney,
@@ -86,11 +87,10 @@ async function hashed(value: string): Promise<string> {
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   // JSON only: it cannot be sent from another site's plain HTML form.
   if (!/^application\/json/i.test(request.headers.get('content-type') ?? '')) return null;
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return null;
-  const text = await request.text();
-  if (text.length > MAX_BODY) return null;
   try {
-    const v = JSON.parse(text);
+    const bytes = await readBytes(request, MAX_BODY);
+    if (!bytes) return null;
+    const v = JSON.parse(new TextDecoder().decode(bytes));
     return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
   } catch {
     return null;

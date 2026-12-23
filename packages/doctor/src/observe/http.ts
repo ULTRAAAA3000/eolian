@@ -19,7 +19,9 @@ const KEEP_HEADERS = [
 /** Extracts the merged content of <meta name="robots|googlebot"> tags. */
 export function extractMetaRobots(html: string): string | undefined {
   const values: string[] = [];
-  for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
+  // Past the last ">" no tag can end; looking there would cost the square of its length.
+  const closed = html.slice(0, html.lastIndexOf('>') + 1);
+  for (const tag of closed.match(/<meta\b[^>]*>/gi) ?? []) {
     const name = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
     const nameVal = (name?.[1] ?? name?.[2] ?? name?.[3] ?? '').toLowerCase();
     if (nameVal !== 'robots' && nameVal !== 'googlebot') continue;

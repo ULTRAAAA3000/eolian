@@ -1,3 +1,4 @@
+import { capped } from '../body';
 import { cleanFields, CoreError, FORM_NAME, type Core } from '@eolian/core';
 import { clientKey, consume, type RateLimitPolicy } from '../doctor/rate-limit';
 import type { KeyValueStore } from '../doctor/store';
@@ -68,23 +69,21 @@ function reply(request: Request, status: number, message: string, ok: boolean): 
 }
 
 async function readFields(request: Request): Promise<Record<string, unknown> | null> {
-  const length = Number(request.headers.get('content-length') ?? 0);
-  if (length > MAX_BODY) return null;
   const type = request.headers.get('content-type') ?? '';
   try {
+    const small = await capped(request, MAX_BODY);
+    if (!small) return null;
     if (/application\/json/i.test(type)) {
-      const text = await request.text();
-      if (text.length > MAX_BODY) return null;
+      const text = await small.text();
       const v = JSON.parse(text);
       return typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null;
     }
     if (/application\/x-www-form-urlencoded/i.test(type)) {
-      const text = await request.text();
-      if (text.length > MAX_BODY) return null;
+      const text = await small.text();
       return Object.fromEntries(new URLSearchParams(text));
     }
     if (/multipart\/form-data/i.test(type)) {
-      const form = await request.formData();
+      const form = await small.formData();
       const out: Record<string, unknown> = {};
       for (const [k, v] of form.entries()) if (typeof v === 'string') out[k] = v;
       return out;

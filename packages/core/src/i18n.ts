@@ -10,6 +10,7 @@ import {
   walk,
   type Element,
   type Splice,
+  upToLastTag,
 } from './html';
 import type { DraftOp } from './types';
 
@@ -299,7 +300,11 @@ export function localizePage(
   }
 
   const head = find(html, (e) => e.name === 'head')[0];
-  if (head?.closed && variants.length > 1 && !/\bhreflang=[^>]*>/i.test(headOf(html, head))) {
+  if (
+    head?.closed &&
+    variants.length > 1 &&
+    !/\bhreflang=[^>]*>/i.test(upToLastTag(headOf(html, head)))
+  ) {
     const tags = [
       ...variants.map((v) => ({ lang: v.lang, href: url(v.path) })),
       ...(variants[0]!.lang === l.main

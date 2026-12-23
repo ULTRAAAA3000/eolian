@@ -18,11 +18,12 @@ function inline(text: string): string {
   // eslint-disable-next-line no-control-regex
   let s = esc(text.replace(/\u0000/g, ''));
   s = s.replace(/`([^`]+)`/g, (_, code: string) => hold(`<code>${code}</code>`));
-  s = s.replace(/!\[([^\]]*)\]\(([^()\s]+)\)/g, (_, alt: string, url: string) =>
+  s = s.replace(/!\[([^[\]]*)\]\(([^()\s]{1,2000})\)/g, (_, alt: string, url: string) =>
     hold(`<img src="${href(url)}" alt="${alt}" loading="lazy">`),
   );
-  s = s.replace(/\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, (_, label: string, url: string) =>
-    hold(`<a href="${href(url)}">${emphasis(label)}</a>`),
+  s = s.replace(
+    /\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]{0,200}\)){1,2000})\)/g,
+    (_, label: string, url: string) => hold(`<a href="${href(url)}">${emphasis(label)}</a>`),
   );
   s = emphasis(s);
   // Held pieces may contain other held pieces (code inside a link label).

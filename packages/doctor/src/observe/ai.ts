@@ -33,7 +33,10 @@ export function summarizeHome(
 ): NonNullable<AiObservation['home']> {
   const types = new Set<string>();
   let invalid = 0;
-  for (const m of html.matchAll(
+  // Only up to the last closing tag: an unclosed block would be searched from every start.
+  const lastClose = [...html.matchAll(/<\/script\s*>/gi)].at(-1);
+  const scripts = lastClose ? html.slice(0, lastClose.index + lastClose[0].length) : '';
+  for (const m of scripts.matchAll(
     /<script\b[^<>]*type\s*=\s*["']?application\/ld\+json["']?[^<>]*>([\s\S]*?)<\/script\s*>/gi,
   )) {
     try {

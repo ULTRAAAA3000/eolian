@@ -1,4 +1,4 @@
-export { createCore, IMPORT_PREFIX, type Core } from './core';
+export { createCore, IMPORT_PREFIX, UPLOAD_KEY_LABEL, type Core } from './core';
 export { PRO_WISHES } from './plans';
 export type { AccountUsage, ProInterest, ProInterestRow } from './plans';
 export { BETA_LIMITS, LIMIT_FIELDS, type AccountLimits, type LimitField } from './limits';

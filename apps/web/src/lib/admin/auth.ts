@@ -1,3 +1,4 @@
+import { capped, SMALL_FORM } from '../body';
 import type { Mailer } from '../waitlist/mailer';
 import type { AdminSession, Core } from '@eolian/core';
 import { clearCookie, isSameOrigin, parseCookies, setCookie } from '../auth/cookies';
@@ -87,7 +88,7 @@ export async function handleLogin(request: Request, d: AdminDeps): Promise<Respo
 
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await (await capped(request, SMALL_FORM))!.formData();
   } catch {
     return fail('bad_form');
   }
@@ -175,7 +176,7 @@ export async function readAdminForm(
   if (request.method !== 'POST' || !isSameOrigin(request, d.origin)) return null;
   let form: FormData;
   try {
-    form = await request.formData();
+    form = await (await capped(request, SMALL_FORM))!.formData();
   } catch {
     return null;
   }

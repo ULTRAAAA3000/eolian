@@ -5,6 +5,7 @@ import {
   callTool,
   needsApproval,
   toolList,
+  UPLOAD_KEY_LABEL,
   type Builds,
   type Core,
   type Site,
@@ -340,6 +341,8 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     const ctx: ToolContext = {
       core: deps.core,
       accountId: access?.accountId,
+      // A signed-in connection acts for the owner; a site token depends on when it was made.
+      visitorData: access || !token ? true : await deps.core.tokenReadsVisitors(token),
       async resolveSite(ref) {
         if (access) {
           const mine = await deps.core.listSitesForAccount(access.accountId);
@@ -412,7 +415,7 @@ export function createCmsExtension(deps: CmsMcpDeps): McpExtension {
     if (name === UPLOAD_KEY.name) {
       const site = await ctx.resolveSite(typeof args.site === 'string' ? args.site : undefined);
       if ('error' in site) return fail(site.error);
-      const key = await deps.core.issueSiteToken(site.id, 'upload key', UPLOAD_KEY_TTL_MS);
+      const key = await deps.core.issueSiteToken(site.id, UPLOAD_KEY_LABEL, UPLOAD_KEY_TTL_MS);
       const command = curlCommand(deps.origin, key);
       const message = `Build the site, then run this from the project folder (change "dist" to the folder that has index.html). It replaces the files of "${site.name}". The key works for one hour.\n\n${command}`;
       return {
