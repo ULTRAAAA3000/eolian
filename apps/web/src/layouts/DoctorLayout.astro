@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import Prefetch from '../components/Prefetch.astro';
 import { canonicalUrl } from '../lib/seo';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
@@ -52,5 +53,6 @@ const ogImage = new URL('/og.png', Astro.site);
     <script>
       import '../scripts/reveal';
     </script>
+    <Prefetch />
   </body>
 </html>
