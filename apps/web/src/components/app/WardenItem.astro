@@ -57,7 +57,7 @@ const FIXES = {
         <input type="hidden" name="action" value="fix" />
         <input type="hidden" name="fix" value={item.draftFix} />
         {item.draftFix === 'lang' && (
-          <input name="lang" value={lang} maxlength="10" aria-label="Language code" class="w-20" />
+          <input name="lang" value={lang} maxlength="10" aria-label="Language code" class="!w-20" />
         )}
         <button type="submit" class="btn btn-blue">
           {FIXES[item.draftFix]} <span class="arrow">→</span>

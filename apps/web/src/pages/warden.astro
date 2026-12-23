@@ -131,8 +131,8 @@ const groups = [
             </h2>
             <p class="mt-2 break-words">
               Checked {report.items.length} points on{' '}
-              {new Date(report.checkedAt).toISOString().slice(0, 10)} for{' '}
-              {report.layers.map((l) => LAYER_NAMES[l].toLowerCase()).join(', ')} rules. Warden read{' '}
+              {new Date(report.checkedAt).toISOString().slice(0, 10)}. Rules applied:{' '}
+              {report.layers.map((l) => LAYER_NAMES[l]).join(', ')}. Warden read{' '}
               {result.pages.length} {result.pages.length === 1 ? 'page' : 'pages'} of {result.url}:
               something on a page it did not read is not counted.
             </p>

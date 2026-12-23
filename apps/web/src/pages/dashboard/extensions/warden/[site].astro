@@ -221,8 +221,8 @@ const counts = report.counts;
       </p>
       <p class="sub mt-1">
         Checked {report.items.length} points on{' '}
-        {new Date(report.checkedAt).toISOString().slice(0, 10)} for{' '}
-        {report.layers.map((l) => LAYER_NAMES[l].toLowerCase()).join(', ')} rules.
+        {new Date(report.checkedAt).toISOString().slice(0, 10)}. Rules applied:{' '}
+        {report.layers.map((l) => LAYER_NAMES[l]).join(', ')}.
         {report.unlayered &&
           ' Warden has no country rules for some of the places you named, only the universal ones.'}
       </p>
