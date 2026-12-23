@@ -57,6 +57,17 @@ const { id, name } = Astro.props;
         <small>Opened · accepted today</small>
       </span>
     </Fragment>
+  ) : id === 'warden' ? (
+    <Fragment>
+      <span class="art-note">
+        Seller details
+        <small>Sources checked by AI</small>
+      </span>
+      <span class="art-note">
+        Withdraw from contract
+        <small>Needs your answer</small>
+      </span>
+    </Fragment>
   ) : id === 'circle' ? (
     <Fragment>
       <span class="art-note">

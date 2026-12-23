@@ -233,3 +233,28 @@ export type { FunnelReport, SiteSteps } from './funnel';
 
 export type { ImagesBinding } from './shrink';
 export { SHRINK_MAX_SIDE } from './shrink';
+export {
+  WARDEN_DISCLAIMER,
+  LAYERS,
+  LAYER_NAMES,
+  MARKETS,
+  SELLS,
+  RULES as WARDEN_RULES,
+  CALENDAR as WARDEN_CALENDAR,
+  buildReport,
+  siteSignals,
+  legalOf,
+  layerOf,
+  parsePassport,
+} from './warden';
+export type {
+  Passport,
+  Report as WardenReport,
+  Item as WardenItem,
+  ItemState as WardenItemState,
+  AnswerValue as WardenAnswer,
+  Layer as WardenLayer,
+  DraftFix as WardenDraftFix,
+  WardenSite,
+  JournalEntry as WardenJournalEntry,
+} from './warden';

@@ -1918,6 +1918,37 @@ body:has(> .app) {
   margin-top: 0.5rem;
 }
 
+/* Warden: install card art and its lists. */
+.app .ext-art-warden {
+  background: #e4ebf7;
+}
+.app .warden-item {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.app .warden-item:last-child {
+  border-bottom: 0;
+}
+.app .warden-item h3 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.app .warden-meta {
+  font-size: 0.8125rem;
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+.app .warden-meta a {
+  text-decoration: underline;
+}
+.app .warden-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
 /* Circle: install card art and the people list. */
 .app .ext-art-circle {
   background: #e3f1ec;
