@@ -62,6 +62,8 @@ export interface ToolContext {
     facts?(site: Site): string;
     /** Slot: the hosted booking page and the owner's settings page. */
     booking?(site: Site): { page: string; settings: string };
+    /** Where the owner connects Google and Telegram. */
+    connectors?(site: Site): { google: string; telegram: string };
     /** Circle: where the owner manages people and approves changes. */
     circle?(site: Site): string;
     /** Quote: the hosted request page and the owner's requests and settings. */
@@ -903,6 +905,91 @@ const TOOLS: ToolDef[] = [
         { site: { id: site.id, slug: site.slug, url: site.externalUrl } },
       );
     },
+  },
+  {
+    name: 'connectors_get',
+    title: 'Read the connectors of a site',
+    description:
+      "Which of the owner's services this site reaches (Google Calendar, Google Sheets, Telegram), what is sent to each, and the page where the owner connects them. Keys are never shown.",
+    inputSchema: { type: 'object', properties: { site: siteProp }, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const links = ctx.urls.connectors?.(site);
+        if (!links || !site.accountId) return fail('Connectors need a signed-in owner.');
+        const have = new Set(
+          (await ctx.core.listExtensionConnections(site.accountId)).map((c) => c.extensionId),
+        );
+        const [telegram, calendar, sheets] = await Promise.all([
+          ctx.core.connectors.get(site.id, 'telegram'),
+          ctx.core.connectors.get(site.id, 'calendar'),
+          ctx.core.connectors.get(site.id, 'sheets'),
+        ]);
+        const state = {
+          google: { connected: have.has('google'), connectAt: links.google },
+          telegram: { connected: have.has('telegram'), connectAt: links.telegram },
+          settings: {
+            telegram: telegram.config,
+            calendar: calendar.config,
+            sheets: sheets.config,
+          },
+        };
+        return text(
+          `Google (calendar and sheets): ${state.google.connected ? 'connected' : `not connected, the owner connects it at ${links.google}`}.\nTelegram: ${state.telegram.connected ? 'connected' : `not connected, the owner connects it at ${links.telegram}`}.\nSettings: ${JSON.stringify(state.settings)}`,
+          state,
+        );
+      }),
+  },
+  {
+    name: 'connectors_set',
+    title: "Choose what a site sends to the owner's services",
+    description:
+      "Change what a site sends to services the owner already connected. Telegram: bookings, quotes, messages, approvals (true or false). Calendar: busy (busy time in the owner's calendar closes booking slots), events (bookings appear in a calendar named Eolian), person (the name of the one whose time the calendar closes; empty for everybody). Sheets: enabled (rows in a spreadsheet of the owner's Google Drive). Connecting and disconnecting is done by the owner only.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site: siteProp,
+        connector: { type: 'string', enum: ['telegram', 'calendar', 'sheets'] },
+        settings: { type: 'object', description: 'Only the choices to change.' },
+      },
+      required: ['connector', 'settings'],
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false,
+      idempotentHint: true,
+    },
+    run: (ctx, args) =>
+      withSite(ctx, args, async (site) => {
+        const links = ctx.urls.connectors?.(site);
+        if (!links || !site.accountId) return fail('Connectors need a signed-in owner.');
+        const id = str(args.connector) as 'telegram' | 'calendar' | 'sheets';
+        if (!['telegram', 'calendar', 'sheets'].includes(id)) return fail('Unknown connector.');
+        const changes = args.settings;
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes))
+          return fail('Pass "settings" with the choices to change.');
+        const input = { ...(changes as Record<string, unknown>) };
+        if (id === 'calendar' && typeof input.person === 'string' && input.person) {
+          const people = (await ctx.core.getSlot(site.id))?.config.staff ?? [];
+          const person = people.find(
+            (p) =>
+              p.id === input.person || p.name.toLowerCase() === String(input.person).toLowerCase(),
+          );
+          if (!person) return fail(`There is no one called "${input.person}" in booking.`);
+          input.person = person.id;
+        }
+        const config = await ctx.core.connectors.save(site.id, id, input);
+        const service = id === 'telegram' ? 'telegram' : 'google';
+        const connected = (await ctx.core.listExtensionConnections(site.accountId)).some(
+          (c) => c.extensionId === service,
+        );
+        return text(
+          `Saved.${connected ? '' : ` Nothing is sent until the owner connects it: ${links[service]}`}`,
+          { connected, config },
+        );
+      }),
   },
   {
     name: 'site_claim_link',

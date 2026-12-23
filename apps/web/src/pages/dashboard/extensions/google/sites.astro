@@ -1,0 +1,131 @@
+---
+import Dash from '../../../../layouts/Dash.astro';
+import Note from '../../../../components/app/Note.astro';
+import { CoreError } from '@eolian/core';
+import { getExtensionRuntime } from '../../../../lib/cms/runtime';
+import { accountFromRequest } from '../../../../lib/auth/flow';
+import { signInPath } from '../../../../lib/auth/next';
+import { isSameOrigin } from '../../../../lib/auth/cookies';
+import { google } from '../../../../lib/extensions/defs/google';
+
+export const prerender = false;
+
+const rt = await getExtensionRuntime();
+if (!rt) return new Response('Not found', { status: 404 });
+const core = rt.core;
+const account = await accountFromRequest(Astro.request, core);
+if (!account) return Astro.redirect(signInPath(google.home!));
+const conn = (await core.listExtensionConnections(account.id)).find(
+  (c) => c.extensionId === 'google',
+);
+if (!conn) return Astro.redirect('/dashboard/extensions/google');
+
+let problem: string | null = null;
+if (Astro.request.method === 'POST') {
+  if (!isSameOrigin(Astro.request, rt.dash)) return new Response('Forbidden', { status: 403 });
+  const form = await Astro.request.formData();
+  const site = await core.siteOfAccount(account.id, String(form.get('site') ?? ''));
+  if (site) {
+    try {
+      await core.connectors.save(site.id, 'calendar', {
+        busy: form.has('busy'),
+        events: form.has('events'),
+        person: String(form.get('person') ?? ''),
+      });
+      await core.connectors.save(site.id, 'sheets', { enabled: form.has('sheets') });
+      // Read the calendar again with the new choice.
+      await core.connectors.mark(site.id, 'calendar', 'synced_at', 0);
+      return Astro.redirect(`${google.home}?saved=1`, 303);
+    } catch (e) {
+      if (!(e instanceof CoreError)) throw e;
+      problem = e.message;
+    }
+  }
+}
+
+const sites = await core.listSitesForAccount(account.id);
+const rows = await Promise.all(
+  sites.map(async (s) => ({
+    site: s,
+    calendar: (await core.connectors.get(s.id, 'calendar')).config,
+    sheets: await core.connectors.get(s.id, 'sheets'),
+    staff: (await core.getSlot(s.id))?.config.staff ?? [],
+  })),
+);
+---
+
+<Dash
+  title={google.name}
+  eyebrow={account.email}
+  heading={google.name}
+  intro={google.tagline}
+  signedIn
+  tab="google"
+  ext={{ id: google.id, name: google.name }}
+>
+  <section class="mx-auto max-w-[77.5rem] space-y-6 px-5 py-7 md:px-8">
+    {Astro.url.searchParams.get('saved') && <Note tone="ok">Saved.</Note>}
+    {Astro.url.searchParams.get('installed') && <Note tone="ok">Google is connected.</Note>}
+    {conn.meta.broken && (
+      <Note tone="warn">
+        Google no longer accepts the connection.{' '}
+        <a href="/dashboard/extensions/google">Uninstall</a> and install it again.
+      </Note>
+    )}
+    {problem && <Note tone="warn">{problem}</Note>}
+    {rows.length === 0 && <Note tone="info">You have no sites yet.</Note>}
+    <div class="grid items-start gap-6 lg:grid-cols-2">
+      {rows.map((r) => (
+        <form method="post" class="card min-w-0 p-5">
+          <input type="hidden" name="site" value={r.site.id} />
+          <h2 class="display break-words">{r.site.name}</h2>
+          <label class="mt-3 flex gap-3">
+            <input type="checkbox" name="busy" checked={r.calendar.busy} />
+            <span>Close booking when my calendar is busy</span>
+          </label>
+          <label class="mt-2 flex gap-3">
+            <input type="checkbox" name="events" checked={r.calendar.events} />
+            <span>Put bookings into my calendar</span>
+          </label>
+          <label class="mt-2 flex gap-3">
+            <input type="checkbox" name="sheets" checked={r.sheets.config.enabled} />
+            <span>Log bookings, requests and messages in a spreadsheet</span>
+          </label>
+          {r.sheets.externalId && (
+            <a
+              href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(r.sheets.externalId)}`}
+              rel="noopener"
+              target="_blank"
+              class="mt-2 inline-block text-sm underline underline-offset-4"
+            >
+              Open the spreadsheet
+            </a>
+          )}
+          {r.staff.length > 1 && (
+            <label class="mt-3 block">
+              <span class="field-label">Whose calendar is it</span>
+              <select name="person" class="mt-1.5">
+                <option value="">Everybody's: busy closes all</option>
+                {r.staff.map((p) => (
+                  <option value={p.id} selected={p.id === r.calendar.person}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="submit" class="btn btn-solid mt-4">
+            Save
+          </button>
+        </form>
+      ))}
+    </div>
+    <p class="text-sm text-ink-soft">
+      Eolian reads only when your main calendar is busy, not what the events say, and sees only the
+      files and calendars it made.{' '}
+      <a href="/dashboard/extensions/google" class="underline underline-offset-4">
+        Disconnect Google
+      </a>
+    </p>
+  </section>
+</Dash>

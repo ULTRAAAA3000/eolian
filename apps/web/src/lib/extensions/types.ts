@@ -65,6 +65,8 @@ export interface ExtensionDef {
    */
   status: 'available' | 'soon' | 'builtin';
   connect?: ExtensionConnect;
+  /** Connected only through the provider's consent page: no "paste a key" form. */
+  noPaste?: boolean;
   /** Dashboard path of the extension's main screen, shown once connected. */
   home?: string;
   /**

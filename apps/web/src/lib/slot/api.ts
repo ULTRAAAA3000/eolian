@@ -33,6 +33,8 @@ export interface SlotDeps extends NotifyDeps {
   now?: () => number;
   /** Where a site's own files are served, ending in "/"; used for pictures of items. */
   filesBase?: (slug: string) => string;
+  /** Reads the owner's calendar again before free times are shown. */
+  refreshBusy?: (site: Site) => Promise<void>;
 }
 
 const MAX_BODY = 8_000;
@@ -378,6 +380,8 @@ export async function handleSlot(
       });
     }
     if (op === 'times' && request.method === 'GET') {
+      // A calendar that does not answer never stops booking; the last known times stand.
+      await d.refreshBusy?.(site).catch(() => undefined);
       const service = slot.config.services.find((s) => s.id === url.searchParams.get('service'));
       const units = Number(url.searchParams.get('units') ?? 1);
       // More than one booking may take would only reveal how much is left.

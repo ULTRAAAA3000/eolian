@@ -16,6 +16,13 @@ DASH_URL=https://dash.eolian.app
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# ---- Connectors: docs/connectors.md (the same values on eolian-serve) ----
+# Variable. "on" once the Calendar and Sheets APIs and the redirect address are set up.
+GOOGLE_CONNECTORS=
+# Secret. From @BotFather, and the bot's user name.
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_BOT_NAME=
+
 # ---- Email: 1.5 ----
 # Secret. Resend, API Keys (starts with re_).
 RESEND_API_KEY=

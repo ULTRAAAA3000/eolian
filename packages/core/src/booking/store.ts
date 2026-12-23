@@ -303,7 +303,9 @@ export function createBooking(
       throw new CoreError('invalid', 'The end of the closed time must be after its start.');
     if (end - start > 366 * DAY) throw new CoreError('invalid', 'Close at most one year at once.');
     const count = await db
-      .prepare(`SELECT COUNT(*) AS n FROM slot_timeoff WHERE site_id = ? AND end_at > ?`)
+      .prepare(
+        `SELECT COUNT(*) AS n FROM slot_timeoff WHERE site_id = ? AND end_at > ? AND source = ''`,
+      )
       .bind(siteId, rt.now())
       .first<{ n: number }>();
     if ((count?.n ?? 0) >= 200) throw new CoreError('limit', 'Too many closed times.');
@@ -327,7 +329,7 @@ export function createBooking(
     const { results } = await db
       .prepare(
         `SELECT id, staff_id, start_at, end_at, note FROM slot_timeoff
-         WHERE site_id = ? AND end_at > ? ORDER BY start_at LIMIT 200`,
+         WHERE site_id = ? AND end_at > ? AND source = '' ORDER BY start_at LIMIT 200`,
       )
       .bind(siteId, from)
       .all<{ id: string; staff_id: string; start_at: number; end_at: number; note: string }>();
@@ -399,7 +401,16 @@ export function createBooking(
         .bind(siteId, lo - LONGEST, hi, now, q.ignore ?? '')
         .all<Busy & { staff_id: string }>()
     ).results;
-    const off = await listTimeOff(siteId, lo);
+    // Closed times and the calendar's busy times alike, all of those the days can touch.
+    const off = (
+      await db
+        .prepare(
+          `SELECT staff_id AS staffId, start_at AS start, end_at AS end FROM slot_timeoff
+           WHERE site_id = ? AND end_at > ? AND start_at < ?`,
+        )
+        .bind(siteId, lo, hi + DAY)
+        .all<{ staffId: string; start: number; end: number }>()
+    ).results;
 
     const length = service.minutes * 60_000;
     const buffer = bufferMs(config, service);

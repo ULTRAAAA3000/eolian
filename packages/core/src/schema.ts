@@ -978,6 +978,38 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `ALTER TABLE sites ADD COLUMN external_seen_at INTEGER`,
     ],
   },
+  {
+    // Google Calendar, Sheets and Telegram (connectors.ts).
+    id: 39,
+    name: 'connectors',
+    statements: [
+      // 'calendar' marks busy times read from the owner's calendar.
+      `ALTER TABLE slot_timeoff ADD COLUMN source TEXT NOT NULL DEFAULT ''`,
+      `CREATE TABLE connector_settings (
+        site_id TEXT NOT NULL,
+        connector TEXT NOT NULL,
+        config TEXT NOT NULL,
+        since INTEGER NOT NULL,
+        external_id TEXT NOT NULL DEFAULT '',
+        synced_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (site_id, connector)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE connector_sent (
+        site_id TEXT NOT NULL,
+        connector TEXT NOT NULL,
+        ref TEXT NOT NULL,
+        state TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        at INTEGER NOT NULL,
+        PRIMARY KEY (site_id, connector, ref)
+      ) WITHOUT ROWID`,
+      `CREATE TABLE connector_codes (
+        code_hash TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      ) WITHOUT ROWID`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

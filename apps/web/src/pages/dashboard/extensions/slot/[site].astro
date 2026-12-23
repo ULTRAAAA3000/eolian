@@ -768,6 +768,16 @@ const DAY_LABEL = {
               ) : (
                 <p class="text-sm text-ink-soft">The site has no pages yet.</p>
               )}
+              <p class="mt-3 text-sm text-ink-soft">
+                <a href="/dashboard/extensions/google/sites" class="underline underline-offset-4">
+                  Google Calendar
+                </a>{' '}
+                can close your busy times, and{' '}
+                <a href="/dashboard/extensions/telegram" class="underline underline-offset-4">
+                  Telegram
+                </a>{' '}
+                can tell you about new bookings.
+              </p>
               {changes > 0 && (
                 <a href={`/dashboard/${site.id}/review`} class="btn btn-blue mt-3">
                   Review and publish <span class="arrow">→</span>

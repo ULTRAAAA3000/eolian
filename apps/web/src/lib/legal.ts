@@ -11,7 +11,7 @@ export const OPERATOR = {
 } as const;
 
 /** Date the current legal texts apply from. */
-export const LEGAL_DATE = '22 December 2026';
+export const LEGAL_DATE = '23 December 2026';
 
 export const LEGAL_PAGES = [
   { path: '/terms', label: 'Terms' },

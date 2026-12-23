@@ -21,6 +21,7 @@ import { circleFindings } from './circle/checks';
 import { allowed, areaFor, PUBLIC_VIEWER, type CircleArea, type Viewer } from './circle/config';
 import { askedPaths, closedAmong, privateHeaders, visibleCollection } from './circle/serve';
 import { createCircle } from './circle/store';
+import { createConnectors } from './connectors';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
@@ -153,6 +154,7 @@ export function createCore(
 
   const headScripts = createHeadScripts(db, rt);
   const circle = createCircle(db, rt, blobs);
+  const connectors = createConnectors(db, rt);
   const areasOf = async (siteId: string): Promise<CircleArea[]> =>
     (await circle.get(siteId))?.config.areas ?? [];
   const approvals = createApprovals(db, rt);
@@ -1667,6 +1669,7 @@ export function createCore(
     transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),
     circle,
+    connectors,
     ...createSocial(db, rt, { listFiles, readFile }, async (siteId) => {
       const areas = await areasOf(siteId);
       return (path) => !!areaFor(areas, path);

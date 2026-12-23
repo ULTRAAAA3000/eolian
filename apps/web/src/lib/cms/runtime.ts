@@ -16,6 +16,7 @@ import {
   type SqlDatabase,
   type ImagesBinding,
 } from '@eolian/core';
+import { readConnectorConfig, setConnectorConfig, type ConnectorEnv } from '../connectors/config';
 
 /** Bindings are declared in cloudflare.config.ts. Both are optional so deploys never break. */
 interface CmsEnv {
@@ -169,6 +170,7 @@ export async function getExtensionRuntime() {
   const cms = await getCms();
   if (!cms) return null;
   const { createVault } = await import('../extensions/vault');
+  setConnectorConfig(readConnectorConfig(env as unknown as ConnectorEnv));
   return {
     core: cms.core,
     dash: cms.dashOrigin,
