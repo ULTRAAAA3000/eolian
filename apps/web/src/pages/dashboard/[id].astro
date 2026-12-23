@@ -223,6 +223,7 @@ const [
   { submissions },
   status,
   canon,
+  watch,
 ] = await Promise.all([
   core.listDomains(site.id),
   core.translations(site.id),
@@ -234,7 +235,10 @@ const [
   core.listSubmissions(site.id, { limit: 20 }),
   core.draftStatus(site.id),
   core.getCanon(site.id),
+  core.watchState(site.id),
 ]);
+const broken =
+  watch.checkedCommit === site.liveCommitId ? watch.issues.filter((i) => !i.dismissed).length : 0;
 const waitingFacts = canon?.proposed ? proposalSize(canon.proposed) : 0;
 const untranslated = translations.languages.reduce(
   (n, l) => n + l.missing.length + l.outdated.length,
@@ -351,6 +355,19 @@ const fmt = (ms: number) =>
         </a>
       </div>
     )}
+    {broken > 0 && (
+      <div class="studio-note flex flex-wrap items-center gap-x-4 gap-y-2 border border-warn px-4 py-2.5">
+        <p class="min-w-0 flex-1 basis-56 text-sm">
+          <strong class="font-semibold">Something on your site needs a look.</strong>{' '}
+          <span class="text-ink-soft">
+            {broken} {broken === 1 ? 'thing' : 'things'}
+          </span>
+        </p>
+        <a href={`${here}/watch`} class="btn btn-blue min-h-11 w-full justify-center sm:w-auto">
+          Look
+        </a>
+      </div>
+    )}
     <BuildNote builds={cms.builds} site={site} />
 
     <div id="canvas-wrap" class="stage-canvas">
@@ -445,6 +462,10 @@ const fmt = (ms: number) =>
       </section>
       <section>
         <h3>Visitors</h3>
+        <a href={`${here}/watch`}>
+          <span>Watch</span>
+          <small>{broken ? `${broken} to look at` : 'All quiet'}</small>
+        </a>
         <a href={`${here}/messages`}>
           <span>Messages</span>
           <small>

@@ -11,6 +11,7 @@ import { createAnalytics } from './analytics';
 import { createFunnel } from './funnel';
 import type { RegionEdit } from './pages';
 import { createCanon } from './canon/store';
+import { createWatch } from './watch';
 import { createWarden } from './warden/store';
 import { reportOf, signalsOf, unreadable, wardenFindings } from './warden/run';
 import { addLang, addToFooter, unlockZoom, withdrawPage } from './warden/fixes';
@@ -29,6 +30,7 @@ import { createCircle } from './circle/store';
 import { isCollectionPath, parseCollection, publicItems } from './collections';
 import { dynamicInput, dynamicSite, type DynamicPage } from './dynamic';
 import { isTemplatePath } from './pages-config';
+import { TemplateError } from './template';
 import { createForms } from './forms';
 import { languageOfPath, languagesOf, localizePage, translationStatus } from './i18n';
 import {
@@ -156,6 +158,7 @@ export function createCore(
     (await circle.get(siteId))?.config.areas ?? [];
   const approvals = createApprovals(db, rt);
   const warden = createWarden(db, rt);
+  const domains = createDomains(db, rt);
   const canon = createCanon(db, rt, async (siteId) => {
     try {
       const json = new TextDecoder().decode(await readFile(siteId, 'site.json', 'draft'));
@@ -760,6 +763,32 @@ export function createCore(
       console.error('warden check failed', e);
       return [unreadable(state.blockers, 'it could not finish its check')];
     }
+  }
+
+  /** The pages visitors can open now, for Watch: files, and pages built from lists. */
+  async function livePages(siteId: string) {
+    const entries = await listFiles(siteId, 'live');
+    const pages: { path: string; html: string }[] = [];
+    const files = new Set<string>();
+    // It runs from the cron, so a huge site is looked at only so far.
+    const enough = () => pages.length >= 100;
+    for (const e of entries) {
+      if (enough() || !/\.html?$/i.test(e.path) || isTemplatePath(e.path)) continue;
+      files.add(e.path);
+      pages.push({
+        path: e.path,
+        html: new TextDecoder().decode(await readBlob(siteId, e.hash)),
+      });
+    }
+    for (const [path, page] of await builtPages(siteId, entries, undefined)) {
+      if (enough() || !/\.html?$/i.test(path)) continue;
+      try {
+        pages.push({ path, html: await page.render() });
+      } catch (e) {
+        if (!(e instanceof TemplateError)) throw e;
+      }
+    }
+    return { pages, files };
   }
 
   /** The Warden screen: the draft when there is one, otherwise what is live. */
@@ -1717,6 +1746,22 @@ export function createCore(
     ...createBooking(db, rt, canon.getCanon),
     ...createQuote(db, rt, blobs, canon.getCanon),
     ...canon,
+    ...createWatch(db, rt, {
+      getSite,
+      livePages,
+      listDomains: domains.listDomains,
+      canon: async (siteId) => (await canon.getCanon(siteId))?.doc ?? null,
+      warden: async (siteId) => {
+        const state = await warden.getWarden(siteId);
+        if (!state.enabled) return null;
+        const entries = await listFiles(siteId, 'live');
+        return reportOf(await wardenSignals(siteId, entries), state, rt.now());
+      },
+      hasDraft: async (siteId) => (await draftStatus(siteId)).exists,
+      readDraft: async (siteId, path) =>
+        new TextDecoder().decode(await readFile(siteId, path, 'draft')),
+      writeDraft,
+    }),
     ...warden,
     wardenReport,
     wardenFix,
@@ -1733,7 +1778,7 @@ export function createCore(
       if (facts.length) await canon.checkFacts(siteId, facts);
       return facts;
     },
-    ...createDomains(db, rt),
+    ...domains,
     ...createServing(db),
     transplant: createTransplants(db, rt, blobs),
     ...createExtensions(db, rt),

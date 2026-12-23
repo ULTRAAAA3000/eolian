@@ -992,6 +992,32 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
       `CREATE INDEX warden_journal_site ON warden_journal (site_id, id)`,
     ],
   },
+  {
+    // What Watch found after publishing (watch/).
+    id: 41,
+    name: 'watch',
+    statements: [
+      `CREATE TABLE watch_sites (
+        site_id TEXT PRIMARY KEY REFERENCES sites(id),
+        emails INTEGER NOT NULL DEFAULT 1,
+        next_at INTEGER NOT NULL,
+        checked_at INTEGER,
+        checked_commit TEXT,
+        mailed_at INTEGER
+      )`,
+      `CREATE INDEX watch_sites_next ON watch_sites (next_at)`,
+      `CREATE TABLE watch_issues (
+        site_id TEXT NOT NULL REFERENCES sites(id),
+        key TEXT NOT NULL,
+        body TEXT NOT NULL,
+        seen INTEGER NOT NULL,
+        first_at INTEGER NOT NULL,
+        mailed_at INTEGER,
+        dismissed INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (site_id, key)
+      )`,
+    ],
+  },
 ];
 
 export async function applyMigrations(db: SqlDatabase): Promise<number[]> {

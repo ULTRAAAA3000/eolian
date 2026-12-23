@@ -63,6 +63,9 @@ importers:
       '@eolian/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@eolian/doctor':
+        specifier: workspace:*
+        version: link:../../packages/doctor
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: ^2.2.0

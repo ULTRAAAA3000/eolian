@@ -19,6 +19,8 @@ export interface HomeSite {
   /** Files that differ from the live site. */
   changes: number;
   waiting: boolean;
+  /** Things Watch found that the owner has not dealt with. */
+  broken: number;
   /** When something last happened to it. */
   touched: number;
 }
@@ -35,14 +37,17 @@ export interface HomeEvent {
 }
 
 export interface Need {
-  kind: 'approval' | 'messages' | 'draft';
+  kind: 'approval' | 'watch' | 'messages' | 'draft';
   text: string;
   action: string;
   href: string;
 }
 
 export async function homeData(core: Core, accountId: string, sites: Site[], now = Date.now()) {
-  const waiting = await core.sitesAwaitingApproval(accountId);
+  const [waiting, broken] = await Promise.all([
+    core.sitesAwaitingApproval(accountId),
+    core.watchCounts(accountId),
+  ]);
   const events: HomeEvent[] = [];
   const cards: HomeSite[] = await Promise.all(
     sites.map(async (site) => {
@@ -104,6 +109,7 @@ export async function homeData(core: Core, accountId: string, sites: Site[], now
         fresh: inbox.submissions.filter((m) => m.createdAt > now - DAY).length,
         changes: draft.changes.length,
         waiting: waiting.has(site.id),
+        broken: broken.get(site.id) ?? 0,
         touched: Math.max(
           site.createdAt,
           history.commits[0]?.createdAt ?? 0,
@@ -150,7 +156,15 @@ export function needsOf(cards: HomeSite[]): Need[] {
       action: 'Review',
       href: `${at(c)}/review`,
     }));
-  return [...approvals, ...messages, ...drafts];
+  const watch: Need[] = cards
+    .filter((c) => c.broken > 0)
+    .map((c) => ({
+      kind: 'watch',
+      text: `${c.broken} ${c.broken === 1 ? 'thing needs' : 'things need'} a look on ${c.site.name}`,
+      action: 'Look',
+      href: `${at(c)}/watch`,
+    }));
+  return [...approvals, ...watch, ...messages, ...drafts];
 }
 
 /** How this week compares with the one before, such as `+18%`; nothing without a past week. */

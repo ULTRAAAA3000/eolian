@@ -3,6 +3,8 @@ import { observe, type ObserveOptions } from './observe';
 import type { Report } from './types';
 
 export { observe, type ObserveOptions } from './observe';
+export { DnsClient } from './observe/dns';
+export { observeRdap } from './observe/rdap';
 export { buildReport, runRules, computeScore } from './engine';
 export { defaultRules } from './rules';
 export { normalizeDomain, InvalidDomainError } from './domain';

@@ -39,6 +39,8 @@ import {
 } from '../../web/src/lib/circle/site';
 import { slotMail, type SlotMailEnv } from '../../web/src/lib/slot/transport';
 import { sendSilentReminders } from '../../web/src/lib/quote/notify';
+import { watchNet } from '../../web/src/lib/watch/net';
+import { runWatch } from '../../web/src/lib/watch/run';
 
 export interface Env extends SlotMailEnv {
   CMS_DB: SqlDatabase;
@@ -526,6 +528,25 @@ export async function handleScheduled(
       failed,
     );
   }
+  // Last: it waits on other people's servers and must not delay the rest.
+  await tracked(
+    core,
+    'watch',
+    () =>
+      runWatch(
+        {
+          core,
+          net: watchNet(),
+          mailer: mail?.mailer ?? null,
+          sitesDomain: sitesDomainOf(env.SITES_DOMAIN),
+          siteUrl: (env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+          dashUrl: env.DASH_URL,
+        },
+        due(60, 52),
+      ),
+    (r) => r.mailed > 0,
+    failed,
+  );
   if (failed.length) throw new Error(`Background jobs failed: ${failed.join(', ')}`);
   return { purged, verified };
 }

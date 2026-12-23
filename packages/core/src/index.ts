@@ -192,6 +192,14 @@ export * from './transplant';
 export { createBuilds, buildSourceKey, BUILD_LIMITS } from './builds';
 export type { Builds, BuildJob, BuildStatus } from './builds';
 export * from './canon';
+export {
+  CHECK_NOW_MS,
+  type LinkState,
+  type StoredIssue,
+  type WatchIssue,
+  type WatchNet,
+  type WatchState,
+} from './watch';
 export { withFacts } from './booking/config';
 export { etagMatches, type ServingState } from './serving';
 export { readCursor, writeCursor } from './cursors';
