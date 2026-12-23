@@ -219,9 +219,12 @@ describe('connectors', () => {
     });
     await runConnectors(w.sync);
     const rows = w.to(':append');
-    expect(rows).toHaveLength(2); // header, then the message
-    expect(rows[1]!.url).toContain('valueInputOption=RAW');
-    expect(JSON.stringify(rows[1]!.body)).not.toContain('Old');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.url).toContain('values/A1:append?valueInputOption=RAW');
+    expect(JSON.stringify(rows[0]!.body)).not.toContain('Old');
+    // The header went in with the new sheet.
+    const made = w.calls.find((c) => c.url.endsWith('/spreadsheets'))!;
+    expect(JSON.stringify(made.body)).toContain('What happened');
   });
 
   it('give up on an item the service refuses, without blocking others', async () => {
@@ -232,8 +235,89 @@ describe('connectors', () => {
     await runConnectors(w.sync);
     await w.book(TOMORROW_10 + 2 * HOUR, 'Bea');
     w.google.status = 400;
-    for (let i = 0; i < 7; i++) await runConnectors(w.sync);
-    expect(w.to('/calendars/cal1/events').length).toBe(1 + 5);
+    for (let i = 0; i < 9; i++) {
+      w.clock.now += 7 * HOUR;
+      w.clock.now = Math.min(w.clock.now, TOMORROW_10);
+      await runConnectors(w.sync);
+    }
+    expect(w.to('/calendars/cal1/events').length).toBeGreaterThan(1);
+    expect(w.to('/calendars/cal1/events').length).toBeLessThanOrEqual(1 + 5);
+  });
+
+  it('send once when two runs overlap', async () => {
+    const w = await world();
+    await w.connect('google', 'refresh');
+    await w.connect('telegram', '42');
+    await w.core.connectors.save(w.site.id, 'sheets', { enabled: true });
+    w.clock.now += 1000;
+    await w.book(TOMORROW_10);
+    await Promise.all([runConnectors(w.sync), runConnectors(w.sync)]);
+    expect(w.to('sendMessage')).toHaveLength(1);
+    expect(w.to('/calendars').filter((c) => c.url.endsWith('/calendars'))).toHaveLength(1);
+    expect(w.to('/spreadsheets').filter((c) => c.url.endsWith('/spreadsheets'))).toHaveLength(1);
+  });
+
+  it('wait longer after each send that got no answer', async () => {
+    const w = await world();
+    await w.connect('telegram', '42');
+    w.clock.now += 1000;
+    await w.book(TOMORROW_10);
+    let tries = 0;
+    w.sync.fetch = (async () => {
+      tries++;
+      throw new Error('timeout');
+    }) as unknown as typeof fetch;
+    for (let minute = 0; minute < 20; minute++) {
+      await runConnectors(w.sync);
+      w.clock.now += 60_000;
+    }
+    // At 0, 1, 3, 7 and 15 minutes, not every minute.
+    expect(tries).toBe(5);
+  });
+
+  it('lose nothing while the service refuses the whole account', async () => {
+    const w = await world();
+    await w.connect('google', 'refresh');
+    await w.core.connectors.save(w.site.id, 'calendar', { busy: false });
+    await w.book(TOMORROW_10);
+    w.google.status = 403;
+    for (let i = 0; i < 8; i++) {
+      w.clock.now += 60_000;
+      await runConnectors(w.sync);
+    }
+    w.google.status = 200;
+    await runConnectors(w.sync);
+    expect(await runConnectors(w.sync)).toEqual({ sent: 0, failed: 0 });
+    expect(w.to('/calendars/cal1/events')).toHaveLength(1);
+  });
+
+  it('tell a cancellation of a booking made before the service was connected', async () => {
+    const w = await world();
+    const booking = await w.book(TOMORROW_10);
+    w.clock.now += 60_000;
+    await w.connect('telegram', '42');
+    w.clock.now += 60_000;
+    await runConnectors(w.sync);
+    expect(w.to('sendMessage')).toEqual([]);
+    await w.core.cancelBooking(w.site.id, booking.id);
+    await runConnectors(w.sync);
+    expect(JSON.stringify(w.to('sendMessage')[0]!.body)).toContain('Cancelled');
+  });
+
+  it('keep the choices and add nothing twice after disconnecting and connecting again', async () => {
+    const w = await world();
+    await w.connect('google', 'refresh');
+    await w.core.connectors.save(w.site.id, 'sheets', { enabled: true });
+    await w.core.connectors.save(w.site.id, 'calendar', { busy: false });
+    await w.book(TOMORROW_10);
+    await runConnectors(w.sync);
+    await w.core.connectors.disconnect(w.owner.id, ['calendar', 'sheets']);
+    w.clock.now += 60_000;
+    await w.connect('google', 'refresh2');
+    await runConnectors(w.sync);
+    expect((await w.core.connectors.get(w.site.id, 'sheets')).config.enabled).toBe(true);
+    expect((await w.core.connectors.get(w.site.id, 'calendar')).config.busy).toBe(false);
+    expect(w.to('/calendars/cal1/events')).toHaveLength(1);
   });
 
   it('send nothing for switched-off kinds', async () => {

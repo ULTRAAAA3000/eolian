@@ -992,6 +992,7 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         since INTEGER NOT NULL,
         external_id TEXT NOT NULL DEFAULT '',
         synced_at INTEGER NOT NULL DEFAULT 0,
+        seeded INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (site_id, connector)
       ) WITHOUT ROWID`,
       `CREATE TABLE connector_sent (
@@ -1001,7 +1002,14 @@ export const MIGRATIONS: { id: number; name: string; statements: string[] }[] = 
         state TEXT NOT NULL,
         attempts INTEGER NOT NULL DEFAULT 0,
         at INTEGER NOT NULL,
+        tried TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (site_id, connector, ref)
+      ) WITHOUT ROWID`,
+      // One run at a time, and where the next one starts.
+      `CREATE TABLE connector_runs (
+        name TEXT PRIMARY KEY,
+        until INTEGER NOT NULL,
+        cursor TEXT NOT NULL DEFAULT ''
       ) WITHOUT ROWID`,
       `CREATE TABLE connector_codes (
         code_hash TEXT PRIMARY KEY,

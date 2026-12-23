@@ -63,7 +63,9 @@ export async function handleReport(
   if (where && 'slug' in where) site = await d.core.getSiteBySlug(where.slug);
   else if (where) {
     const id = await d.core.siteIdForHostname(where.hostname);
-    site = id ? await d.core.getSite(id).catch(() => null) : null;
+    site = id
+      ? await d.core.getSite(id).catch(() => null)
+      : await d.core.siteForExternalHost(where.hostname);
   }
   if (!site) {
     return fail(404, 'We could not find an Eolian site at that address. Paste the full link.');

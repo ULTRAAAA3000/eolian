@@ -2,7 +2,9 @@
 import Dash from '../../layouts/Dash.astro';
 import Sheet from '../../components/app/Sheet.astro';
 import Wind from '../../components/app/Wind.astro';
-import { getAuthDeps, getCms } from '../../lib/cms/runtime';
+import { getAuthDeps, getCms, getExtensionRuntime } from '../../lib/cms/runtime';
+import { CONNECTORS } from '../../lib/extensions/registry';
+import { disconnect } from '../../lib/extensions/flow';
 import { releaseHostname } from '../../lib/cms/domains';
 import { signOut } from '../../lib/auth/flow';
 import { renderResetEmail } from '../../lib/auth/password-emails';
@@ -32,6 +34,12 @@ if (Astro.request.method === 'POST') {
       return Astro.redirect('/dashboard/account?delete=confirm', 303);
     }
     const cms = await getCms();
+    // Access given to outside services is withdrawn before the keys are gone.
+    const ext = await getExtensionRuntime();
+    if (ext?.vault) {
+      for (const def of CONNECTORS)
+        await disconnect({ core: ext.core, vault: ext.vault, dash: ext.dash }, def, account);
+    }
     const gone = await deps.core.deleteAccount(account.id);
     if (cms?.saas) {
       for (const d of gone.domains) {

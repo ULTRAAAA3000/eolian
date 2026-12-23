@@ -29,6 +29,8 @@ export interface SavedConnector<K extends ConnectorId = ConnectorId> {
   /** The spreadsheet made for the site, and when the calendar was last read. */
   externalId: string;
   syncedAt: number;
+  /** The `since` for which existing bookings were last noted as already known. */
+  seeded: number;
 }
 
 export interface PendingItem {
@@ -41,19 +43,32 @@ export interface PendingItem {
   data: Record<string, unknown>;
 }
 
-/** How often a send is retried before it is given up. */
-export const MAX_ATTEMPTS = 5;
+/**
+ * A send that keeps failing is retried with a doubling pause (1, 2, 4 … 360 minutes) and given up
+ * at this weight, after about three days. A refusal of the item itself weighs more.
+ */
+export const MAX_ATTEMPTS = 20;
+export const REFUSED = 4;
 const MAX_BUSY = 400;
+const HOUR = 3_600_000;
+const pause = (now: string) =>
+  `c.at + 60000 * min(360, 1 << min(max(c.attempts - 1, 0), 9)) <= ${now}`;
 
 export function createConnectors(db: SqlDatabase, rt: Runtime) {
   async function get<K extends ConnectorId>(siteId: string, id: K): Promise<SavedConnector<K>> {
     const r = await db
       .prepare(
-        `SELECT config, since, external_id, synced_at FROM connector_settings
+        `SELECT config, since, external_id, synced_at, seeded FROM connector_settings
          WHERE site_id = ? AND connector = ?`,
       )
       .bind(siteId, id)
-      .first<{ config: string; since: number; external_id: string; synced_at: number }>();
+      .first<{
+        config: string;
+        since: number;
+        external_id: string;
+        synced_at: number;
+        seeded: number;
+      }>();
     return {
       config: {
         ...CONNECTOR_DEFAULTS[id],
@@ -62,6 +77,7 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
       since: r?.since ?? 0,
       externalId: r?.external_id ?? '',
       syncedAt: r?.synced_at ?? 0,
+      seeded: r?.seeded ?? 0,
     };
   }
 
@@ -92,13 +108,15 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
       )
       .bind(siteId, id, JSON.stringify(next), gained ? rt.now() : current.since)
       .run();
+    // Switched off means open again at once, also when the connection no longer works.
+    if (id === 'calendar' && next.busy === false) await clearBusy(siteId);
     return next as unknown as ConnectorSettings[K];
   }
 
   async function mark(
     siteId: string,
     id: ConnectorId,
-    field: 'external_id' | 'synced_at',
+    field: 'external_id' | 'synced_at' | 'seeded',
     value: string | number,
   ): Promise<void> {
     await db
@@ -124,14 +142,52 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
     await db.batch([
       db.prepare(`DELETE FROM slot_timeoff WHERE site_id = ? AND source = 'calendar'`).bind(siteId),
       ...rows.map((b) =>
+        // Not written back if the calendar was disconnected while it was being read.
         db
           .prepare(
             `INSERT INTO slot_timeoff (id, site_id, staff_id, start_at, end_at, note, source)
-             VALUES (?,?,?,?,?,'','calendar')`,
+             SELECT ?1,?2,?3,?4,?5,'','calendar' WHERE EXISTS (
+               SELECT 1 FROM extension_connections e JOIN sites s ON s.account_id = e.account_id
+               WHERE s.id = ?2 AND e.extension_id = 'google-calendar')`,
           )
           .bind(rt.id('off'), siteId, staffId, b.start, b.end),
       ),
     ]);
+  }
+
+  async function clearBusy(siteId: string) {
+    await db
+      .prepare(`DELETE FROM slot_timeoff WHERE site_id = ? AND source = 'calendar'`)
+      .bind(siteId)
+      .run();
+  }
+
+  /** The calendar stopped answering for good: nothing read from it keeps closing times. */
+  async function clearAccountBusy(accountId: string) {
+    await db
+      .prepare(
+        `DELETE FROM slot_timeoff WHERE source = 'calendar'
+         AND site_id IN (SELECT id FROM sites WHERE account_id = ?)`,
+      )
+      .bind(accountId)
+      .run();
+  }
+
+  /**
+   * Bookings made before a service was switched on are noted as known, without sending them, so
+   * a later move or cancellation is told as what it is.
+   */
+  async function seed(siteId: string, id: ConnectorId, before: number) {
+    await db
+      .prepare(
+        `INSERT INTO connector_sent (site_id, connector, ref, state, attempts, at)
+         SELECT site_id, ?2, 'booking:' || id, status || ':' || start_at || ':' || staff_id, 0, ?4
+         FROM slot_bookings
+         WHERE site_id = ?1 AND status = 'confirmed' AND created_at < ?3 AND end_at > ?4
+         ON CONFLICT (site_id, connector, ref) DO UPDATE SET state = excluded.state, attempts = 0, tried = ''`,
+      )
+      .bind(siteId, id, before, rt.now())
+      .run();
   }
 
   /** What has news for this connector: rows whose state differs from what was sent. */
@@ -145,8 +201,10 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
     const now = rt.now();
     const join = (ref: string) =>
       `LEFT JOIN connector_sent c ON c.site_id = ?1 AND c.connector = ?2 AND c.ref = ${ref}`;
+    // What failed before waits its turn; news about the same thing starts afresh.
     const due = (state: string) =>
-      `(c.state IS NULL OR c.state != ${state}) AND (c.attempts IS NULL OR c.attempts < ${MAX_ATTEMPTS})`;
+      `(c.state IS NULL OR c.state != ${state}) AND (c.tried IS NULL OR c.tried != ${state}
+         OR (c.attempts < ${MAX_ATTEMPTS} AND ${pause('?4')}))`;
     let sql: string;
     if (kind === 'booking') {
       const ref = `'booking:' || t.id`;
@@ -157,7 +215,8 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
                t.start_at, t.end_at, t.status, t.name, t.email, t.phone, t.note
              FROM slot_bookings t ${join(ref)}
              WHERE t.site_id = ?1 AND ${window} AND ?3 >= 0 AND ${due(state)}
-               AND (t.status = 'confirmed' OR (t.status = 'cancelled' AND c.state LIKE 'confirmed:%'))
+               AND (t.status = 'confirmed' OR (t.status = 'cancelled'
+                 AND (c.state LIKE 'confirmed:%' OR (?2 = 'calendar' AND c.state = ''))))
              ORDER BY t.updated_at LIMIT ?5`;
     } else if (kind === 'quote') {
       const ref = `'quote:' || t.id`;
@@ -176,9 +235,11 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
     } else {
       const ref = `'approval:' || t.site_id`;
       const state = `'pending:' || t.created_at`;
+      // One alert an hour, however often the agent asks again.
       sql = `SELECT ${ref} AS ref, ${state} AS state, c.state AS sent_state, t.message
              FROM publish_requests t ${join(ref)}
              WHERE t.site_id = ?1 AND t.created_at >= ?3 AND ?4 > 0 AND t.status = 'pending'
+               AND (c.state IS NULL OR c.state = '' OR c.at <= ?4 - ${HOUR})
                AND ${due(state)} LIMIT ?5`;
     }
     const { results } = await db
@@ -193,39 +254,47 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
     }));
   }
 
-  /** Bookings that were in the calendar and have since been erased. */
-  async function erased(siteId: string, limit = 20): Promise<string[]> {
+  /** Bookings that were in the calendar and have since been erased, with what was sent. */
+  async function erased(siteId: string, limit = 20): Promise<{ ref: string; state: string }[]> {
     const { results } = await db
       .prepare(
-        `SELECT c.ref FROM connector_sent c
+        `SELECT c.ref, c.state FROM connector_sent c
          WHERE c.site_id = ?1 AND c.connector = 'calendar' AND c.ref LIKE 'booking:%'
-           AND c.attempts < ${MAX_ATTEMPTS}
+           AND (c.tried = '' OR (c.attempts < ${MAX_ATTEMPTS} AND ${pause('?3')}))
            AND NOT EXISTS (SELECT 1 FROM slot_bookings b WHERE 'booking:' || b.id = c.ref)
          LIMIT ?2`,
       )
-      .bind(siteId, limit)
-      .all<{ ref: string }>();
-    return results.map((r) => r.ref);
+      .bind(siteId, limit, rt.now())
+      .all<{ ref: string; state: string }>();
+    return results;
   }
 
   async function sent(siteId: string, id: ConnectorId, ref: string, state: string) {
     await db
       .prepare(
         `INSERT INTO connector_sent (site_id, connector, ref, state, attempts, at) VALUES (?1,?2,?3,?4,0,?5)
-         ON CONFLICT (site_id, connector, ref) DO UPDATE SET state = ?4, attempts = 0, at = ?5`,
+         ON CONFLICT (site_id, connector, ref) DO UPDATE SET state = ?4, attempts = 0, at = ?5, tried = ''`,
       )
       .bind(siteId, id, ref, state, rt.now())
       .run();
   }
 
-  /** A failed send keeps the old state and counts, so that one bad item cannot loop for ever. */
-  async function failed(siteId: string, id: ConnectorId, ref: string) {
+  /** A failed send keeps the old state, and counts against `tried`: the state it tried to tell. */
+  async function failed(
+    siteId: string,
+    id: ConnectorId,
+    ref: string,
+    tried: string,
+    weight: number,
+  ) {
     await db
       .prepare(
-        `INSERT INTO connector_sent (site_id, connector, ref, state, attempts, at) VALUES (?1,?2,?3,'',1,?4)
-         ON CONFLICT (site_id, connector, ref) DO UPDATE SET attempts = attempts + 1, at = ?4`,
+        `INSERT INTO connector_sent (site_id, connector, ref, state, attempts, at, tried)
+         VALUES (?1,?2,?3,'',?5,?4,?6)
+         ON CONFLICT (site_id, connector, ref) DO UPDATE SET
+           attempts = CASE WHEN tried = ?6 THEN attempts + ?5 ELSE ?5 END, at = ?4, tried = ?6`,
       )
-      .bind(siteId, id, ref, rt.now())
+      .bind(siteId, id, ref, rt.now(), weight, tried)
       .run();
   }
 
@@ -236,26 +305,51 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
       .run();
   }
 
-  /** The account let a service go: what it read and the record of what it was sent go too. */
+  /** The other side lost what it was sent (a deleted calendar): send it all again. */
+  async function reset(siteId: string, id: ConnectorId) {
+    await db
+      .prepare(`DELETE FROM connector_sent WHERE site_id = ? AND connector = ?`)
+      .bind(siteId, id)
+      .run();
+  }
+
+  /**
+   * The account let a service go: what was read from it goes. The choices, and the record of what
+   * was sent, stay, so that connecting again neither forgets them nor doubles anything.
+   */
   async function disconnect(accountId: string, ids: ConnectorId[]) {
+    const mine = `site_id IN (SELECT id FROM sites WHERE account_id = ?1)`;
     for (const id of ids) {
-      const mine = `site_id IN (SELECT id FROM sites WHERE account_id = ?1)`;
-      const st = [
-        db
-          .prepare(`DELETE FROM connector_sent WHERE connector = ?2 AND ${mine}`)
-          .bind(accountId, id),
-        db
-          .prepare(`DELETE FROM connector_settings WHERE connector = ?2 AND ${mine}`)
-          .bind(accountId, id),
-      ];
-      if (id === 'calendar')
-        st.push(
-          db
-            .prepare(`DELETE FROM slot_timeoff WHERE source = 'calendar' AND ${mine}`)
-            .bind(accountId),
-        );
-      await db.batch(st);
+      await db
+        .prepare(`UPDATE connector_settings SET synced_at = 0 WHERE connector = ?2 AND ${mine}`)
+        .bind(accountId, id)
+        .run();
+      if (id === 'calendar') await clearAccountBusy(accountId);
     }
+  }
+
+  /** Takes the one turn to run, if nobody has it. Returns where the last run stopped. */
+  async function claim(name: string, ms: number): Promise<{ cursor: string } | null> {
+    const now = rt.now();
+    return db
+      .prepare(
+        `INSERT INTO connector_runs (name, until) VALUES (?1, ?2)
+         ON CONFLICT (name) DO UPDATE SET until = ?2 WHERE connector_runs.until <= ?3
+         RETURNING cursor`,
+      )
+      .bind(name, now + ms, now)
+      .first<{ cursor: string }>();
+  }
+
+  async function advance(name: string, cursor: string) {
+    await db
+      .prepare(`UPDATE connector_runs SET cursor = ? WHERE name = ?`)
+      .bind(cursor, name)
+      .run();
+  }
+
+  async function release(name: string) {
+    await db.prepare(`UPDATE connector_runs SET until = 0 WHERE name = ?`).bind(name).run();
   }
 
   /** Accounts that connected one of these services. */
@@ -304,6 +398,13 @@ export function createConnectors(db: SqlDatabase, rt: Runtime) {
     sent,
     failed,
     forget,
+    reset,
+    seed,
+    clearBusy,
+    clearAccountBusy,
+    claim,
+    advance,
+    release,
     disconnect,
     accounts,
     putLinkCode,

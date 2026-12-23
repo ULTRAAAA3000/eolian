@@ -61,7 +61,12 @@ Scopes: Calendar asks for `calendar.freebusy` and `calendar.app.created`, Sheets
 
 ## Limits
 
-- One run sends at most 100 items; the rest goes a minute later.
+- One run at a time (a lease in D1), at most 20 accounts, 30 items each and 100 in all; the next
+  run carries on where it stopped.
+- A send that fails is retried with a doubling pause (1 minute up to 6 hours) for about three days.
+  A refusal of access or quota does not count against the item.
+- Disconnecting keeps the choices and the record of what was sent, so connecting again doubles
+  nothing. Deleting the site or the account removes them.
 - Busy times are read up to 90 days ahead, from the main Google calendar only.
 - Deleting a site does not remove its events or rows from the owner's Google account.
 - Apple and Outlook calendars are not supported.

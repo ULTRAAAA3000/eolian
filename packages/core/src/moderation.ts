@@ -71,7 +71,8 @@ export function parseSiteAddress(
     return null;
   }
   const host = url.hostname.replace(/\.$/, '');
-  const preview = /^\/s\/([a-z0-9][a-z0-9-]{0,62})(?:\/|$)/.exec(url.pathname);
+  // Also the pages that serve a site's booking, estimate and form addresses.
+  const preview = /^\/(?:s|book|quote|f)\/([a-z0-9][a-z0-9-]{0,62})(?:\/|$)/.exec(url.pathname);
   if (preview) return { slug: preview[1]! };
   if (host.endsWith(`.${sitesDomain}`)) {
     const label = host.slice(0, -(sitesDomain.length + 1));
@@ -401,7 +402,7 @@ export async function scanLive(deps: {
   return { scanned, flagged };
 }
 
-async function saveFlag(
+export async function saveFlag(
   db: SqlDatabase,
   siteId: string,
   commitId: string,

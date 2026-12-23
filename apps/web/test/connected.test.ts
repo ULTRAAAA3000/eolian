@@ -4,6 +4,7 @@ import {
   callTool,
   createCore,
   MemoryBlobStore,
+  parseSiteAddress,
   type ToolContext,
 } from '@eolian/core';
 import { handleSlot, type SlotDeps } from '../src/lib/slot/api';
@@ -133,5 +134,23 @@ describe('a site hosted elsewhere', () => {
     expect(write.isError).toBe(true);
     const anonymous = await callTool(w.ctx(), 'site_connect', { url: 'a.example', name: 'A' });
     expect(anonymous.isError).toBe(true);
+  });
+
+  it('puts a site claiming a known brand in front of a person, and can be reported', async () => {
+    const w = await world();
+    await connect(w);
+    expect(await w.core.moderation.listFlags()).toEqual([]);
+    const bad = await w.core.connectSite({
+      url: 'https://paypal-help.example',
+      name: 'PayPal support',
+      accountId: w.owner.id,
+    });
+    const flags = await w.core.moderation.listFlags();
+    expect(flags.map((f) => f.siteId)).toEqual([bad.id]);
+    expect((await w.core.siteForExternalHost('www.paypal-help.example'))?.id).toBe(bad.id);
+    expect(await w.core.siteForExternalHost('help.example')).toBeNull();
+    expect(parseSiteAddress(`${ORIGIN}/book/${bad.slug}`, 'eolian.fyi')).toEqual({
+      slug: bad.slug,
+    });
   });
 });

@@ -79,6 +79,14 @@ const liveUrl = `/s/${site.slug}/`;
       <dd class="mt-1 font-mono text-xs">{site.expiresAt ? fmtTime(site.expiresAt) : 'never'}</dd>
     </div>
   </dl>
+  {site.externalUrl && (
+    <p class="mt-3 break-all text-sm">
+      Hosted elsewhere:{' '}
+      <a class="underline underline-offset-4" href={site.externalUrl} rel="noopener noreferrer">
+        {site.externalUrl}
+      </a>
+    </p>
+  )}
   {site.status !== 'suspended' && site.liveSeq && (
     <p class="mt-3 text-sm">
       <a class="underline underline-offset-4" href={liveUrl} rel="noopener">

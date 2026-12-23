@@ -52,7 +52,7 @@ import { safeFile } from './files';
 import { BETA_LIMITS, createLimits, type AccountLimits } from './limits';
 import { createPlans, siteLimitMessage } from './plans';
 import { createPasswords } from './passwords';
-import { createModeration } from './moderation';
+import { createModeration, saveFlag } from './moderation';
 import { injectReportBar } from './report-bar';
 import { injectBadge } from './badge';
 import { externalAddress, HOSTED_ELSEWHERE, sameWebsite } from './external';
@@ -60,7 +60,7 @@ import { CoreError } from './errors';
 import { blobKey, sha256Hex, shortHash } from './hash';
 import { SHRINK_MAX_INPUT, isShrinkable, shrinkPicture } from './shrink';
 import { candidates, validatePath, contentTypeOf } from './paths';
-import { analyzeAbuse } from './checks/abuse';
+import { analyzeAbuse, connectedSiteSignals } from './checks/abuse';
 import type { PreparedSite } from './import';
 import { transliterate } from './translit';
 import { createSocial } from './social';
@@ -276,7 +276,24 @@ export function createCore(
       accountId: input.accountId,
     });
     await db.prepare(`UPDATE sites SET external_url = ? WHERE id = ?`).bind(url, site.id).run();
+    const signals = connectedSiteSignals(site.name, url);
+    if (signals.length) {
+      const score = signals.reduce((n, s) => n + s.weight, 0);
+      await saveFlag(db, site.id, '', score, signals, rt.now());
+    }
     return getSite(site.id);
+  }
+
+  /** The connected site at this host name, for someone reporting it by its own address. */
+  async function siteForExternalHost(hostname: string): Promise<Site | null> {
+    const { results } = await db
+      .prepare(
+        `SELECT * FROM sites WHERE external_url LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT 20`,
+      )
+      .bind(`%${hostname.replace(/^www\./, '').replace(/[\\%_]/g, '\\$&')}%`)
+      .all<SiteRow>();
+    const hit = results.find((r) => sameWebsite(r.external_url!, `https://${hostname}`));
+    return hit ? toSite(hit) : null;
   }
 
   /** Our block asked for its settings from `origin`. Kept at most hourly, for the dashboard. */
@@ -1706,6 +1723,7 @@ export function createCore(
       deleteOwnedSite({ db, blobs }, accountId, siteId),
     createSite,
     connectSite,
+    siteForExternalHost,
     noteExternalSeen,
     plans,
     limits: platformLimits,

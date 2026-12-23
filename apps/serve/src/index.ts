@@ -468,25 +468,6 @@ export async function handleScheduled(
     );
   }
 
-  const connectors = readConnectorConfig(env);
-  const vault = await createVault(env.EXTENSIONS_SECRET || undefined);
-  if (vault && (connectors.google || connectors.telegram)) {
-    await tracked(
-      core,
-      'connectors',
-      () =>
-        runConnectors({
-          core,
-          vault,
-          dash: (env.DASH_URL || env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
-          google: connectors.google,
-          telegramToken: connectors.telegram?.token,
-        }),
-      (r) => r.sent > 0 || r.failed > 0,
-      failed,
-    );
-  }
-
   const http = env.LIVE_CHECK_MODE === 'http';
   const fetchLive = async (
     site: { id: string; slug: string },
@@ -557,6 +538,27 @@ export async function handleScheduled(
     );
   }
   if (failed.length) throw new Error(`Background jobs failed: ${failed.join(', ')}`);
+  // Last: it is the one job that talks to outside services for every account, so whatever it uses
+  // up or runs out of does not take the checks above with it.
+  const connectors = readConnectorConfig(env);
+  const vault = await createVault(env.EXTENSIONS_SECRET || undefined);
+  if (vault && (connectors.google || connectors.telegram)) {
+    await tracked(
+      core,
+      'connectors',
+      () =>
+        runConnectors({
+          core,
+          vault,
+          dash: (env.DASH_URL || env.SITE_URL || 'https://eolian.app').replace(/\/+$/, ''),
+          google: connectors.google,
+          telegramToken: connectors.telegram?.token,
+        }),
+      (r) => r.sent > 0 || r.failed > 0,
+      failed,
+    );
+  }
+
   return { purged, verified };
 }
 

@@ -33,6 +33,8 @@ export interface AdminSiteRow {
   commitSeq: number;
   liveSeq: number | null;
   bytes: number;
+  /** Set for a site hosted elsewhere. */
+  externalUrl: string | null;
 }
 
 export interface AdminSubmissionRow {
@@ -218,7 +220,7 @@ export function createAdminDirectory(db: SqlDatabase, rt: Runtime) {
       await db
         .prepare(
           `SELECT s.id, s.slug, s.name, s.status, s.account_id, a.email AS owner_email,
-                  s.created_at, s.expires_at, s.commit_seq,
+                  s.created_at, s.expires_at, s.commit_seq, s.external_url,
                   (SELECT seq FROM commits c WHERE c.id = s.live_commit_id) AS live_seq,
                   COALESCE((SELECT SUM(size) FROM blobs b WHERE b.site_id = s.id), 0) AS bytes
            FROM sites s LEFT JOIN accounts a ON a.id = s.account_id
@@ -238,6 +240,7 @@ export function createAdminDirectory(db: SqlDatabase, rt: Runtime) {
           commit_seq: number;
           live_seq: number | null;
           bytes: number;
+          external_url: string | null;
         }>()
     ).results;
     return {
@@ -253,6 +256,7 @@ export function createAdminDirectory(db: SqlDatabase, rt: Runtime) {
         commitSeq: r.commit_seq,
         liveSeq: r.live_seq,
         bytes: Number(r.bytes),
+        externalUrl: r.external_url,
       })),
       hasMore: rows.length > limit,
     };

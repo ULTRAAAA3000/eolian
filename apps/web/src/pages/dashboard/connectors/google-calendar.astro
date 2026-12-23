@@ -97,6 +97,12 @@ const rows = await Promise.all(
               </select>
             </label>
           )}
+          {r.calendar.person && !r.staff.some((p) => p.id === r.calendar.person) && (
+            <p class="mt-2 text-sm text-bad">
+              The person this calendar belonged to no longer takes bookings, so it closes nobody's
+              time. Choose again and save.
+            </p>
+          )}
           <button type="submit" class="btn btn-solid mt-4">
             Save
           </button>

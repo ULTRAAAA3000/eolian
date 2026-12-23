@@ -993,7 +993,9 @@ const TOOLS: ToolDef[] = [
           telegram: 'telegram',
         }[id];
         const connected = (await ctx.core.listExtensionConnections(site.accountId)).some(
-          (c) => c.extensionId === service,
+          // Telegram is installed before a chat is linked; until then nothing is sent.
+          (c) =>
+            c.extensionId === service && !c.meta.broken && (id !== 'telegram' || !!c.meta.linked),
         );
         return text(
           `Saved.${connected ? '' : ` Nothing is sent until the owner connects it: ${links[id]}`}`,

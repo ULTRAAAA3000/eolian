@@ -108,22 +108,19 @@ export function googleApi(access: string, fetcher: typeof fetch = fetch) {
       }
     },
     async createSheet(title: string, header: string[]): Promise<string> {
-      const id = String(
-        (
-          await call('POST', SHEETS, {
-            properties: { title },
-            sheets: [{ properties: { title: 'Eolian' } }],
-          })
-        ).spreadsheetId,
-      );
-      await this.appendRows(id, [header]);
-      return id;
+      // The header goes in with the sheet: one call, so a failure leaves nothing half made.
+      const values = header.map((v) => ({ userEnteredValue: { stringValue: v } }));
+      const r = await call('POST', SHEETS, {
+        properties: { title },
+        sheets: [{ properties: { title: 'Eolian' }, data: [{ rowData: [{ values }] }] }],
+      });
+      return String(r.spreadsheetId);
     },
     /** RAW: what a visitor typed is kept as text, never run as a formula. */
     async appendRows(sheet: string, rows: string[][]) {
       await call(
         'POST',
-        `${SHEETS}/${encodeURIComponent(sheet)}/values/Eolian:append?valueInputOption=RAW`,
+        `${SHEETS}/${encodeURIComponent(sheet)}/values/A1:append?valueInputOption=RAW`,
         { values: rows },
       );
     },

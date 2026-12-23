@@ -105,6 +105,8 @@ export async function getCms(): Promise<CmsRuntime | null> {
     await applyMigrations(e.CMS_DB);
     migrated.add(e.CMS_DB);
   }
+  // Any page may show which connectors there are, so they are told what is set up here.
+  setConnectorConfig(readConnectorConfig(env as unknown as ConnectorEnv));
   const core: Core = createCore({
     db: cachedDb(e.CMS_DB),
     blobs: cachedBlobs(r2BlobStore(e.CMS_FILES)),
@@ -170,7 +172,6 @@ export async function getExtensionRuntime() {
   const cms = await getCms();
   if (!cms) return null;
   const { createVault } = await import('../extensions/vault');
-  setConnectorConfig(readConnectorConfig(env as unknown as ConnectorEnv));
   return {
     core: cms.core,
     dash: cms.dashOrigin,
