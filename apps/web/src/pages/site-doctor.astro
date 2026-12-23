@@ -20,8 +20,8 @@ const checks = [
 ---
 
 <Page
-  title="Site Doctor"
-  description="Site Doctor is a free diagnostic for domains: registration, DNS, redirects, HTTPS, email and AI readiness. Every problem comes with a fix or an agent prompt."
+  title="Site Doctor: free domain and website check"
+  description="Free diagnostics for a domain: registration, DNS, redirects, HTTPS, email records and AI readiness. Each problem comes with a fix or an agent prompt."
   eyebrow="Free · no account"
   heading="Find out what is wrong with a <em>domain.</em>"
   lede="Type a domain. Get a score, a list of findings, and for every problem the exact fix, or a prompt your AI agent can run."
@@ -67,7 +67,7 @@ const checks = [
         <p>
           <strong>Over HTTP:</strong> send a POST request.
         </p>
-        <pre><code>curl -X POST https://eolian.app/api/doctor \
+        <pre tabindex="0"><code>curl -X POST https://eolian.app/api/doctor \
   -H "content-type: application/json" \
   -d '&#123;"domain":"example.com"&#125;'</code></pre>
         <p>

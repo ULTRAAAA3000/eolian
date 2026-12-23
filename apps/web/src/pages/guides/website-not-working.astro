@@ -33,7 +33,7 @@ curl -I https://example.com`;
   </p>
 
   <h2>3. Do the DNS records point to your host?</h2>
-  <pre><code>{dig}</code></pre>
+  <pre tabindex="0"><code>{dig}</code></pre>
   <p>
     Compare the answers with what your host asks for. Recent changes can take a while to reach
     everyone, because resolvers keep the old answer until it expires.
@@ -46,7 +46,7 @@ curl -I https://example.com`;
   </p>
 
   <h2>5. Does HTTPS answer?</h2>
-  <pre><code>{curl}</code></pre>
+  <pre tabindex="0"><code>{curl}</code></pre>
   <p>
     A certificate warning usually means the host has not issued a certificate for that exact name
     yet, or a CAA record does not allow its certificate authority. The plain HTTP address should
