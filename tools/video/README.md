@@ -27,11 +27,13 @@ joined in order) and `voices.npz` (the `.bin` files of npm `kokoro-js`, each res
 
 ## Long videos (YouTube, 1920x1080)
 
-`long/director.ts` uses the real product with a cursor and films it in step with the narration.
+`long/studio.ts` uses the real product with a cursor and films it in step with the narration. Each
+film is a story (`long/NAME.ts`) and its lines (`long/NAME.json`): `tour` shows publishing and
+editing, `ai` shows whether AI can read a site.
 
 ```sh
-python long/tts.py --models DIR                       # voice first: the film follows its length
-pnpm dlx vite-node@3.2.4 tools/video/long/director.ts  # from the repository root
-python long/assemble.py out/youtube.mp4               # also writes .srt and chapter times
-node long/thumbnail.mjs out/cover.jpg
+python long/tts.py NAME --models DIR                  # voice first: the film follows its length
+pnpm dlx vite-node@3.2.4 tools/video/long/NAME.ts     # from the repository root
+python long/assemble.py NAME out/NAME.mp4             # also writes .srt and chapter times
+node long/thumbnail.mjs NAME out/NAME.jpg
 ```

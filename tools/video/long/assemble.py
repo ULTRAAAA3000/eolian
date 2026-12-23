@@ -1,4 +1,4 @@
-"""Puts the film, the narration, subtitles and chapter times together.  python assemble.py OUT.mp4"""
+"""Puts the film, the narration, subtitles and chapter times together.  python assemble.py FILM OUT.mp4"""
 
 import json
 import os
@@ -8,8 +8,8 @@ import sys
 import numpy as np
 import soundfile as sf
 
-out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "out", "long")
-target = os.path.abspath(sys.argv[1])
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "out", sys.argv[1])
+target = os.path.abspath(sys.argv[2])
 timeline = json.load(open(os.path.join(out, "timeline.json"), encoding="utf-8"))
 track, rate = None, None
 for line in timeline["said"]:
