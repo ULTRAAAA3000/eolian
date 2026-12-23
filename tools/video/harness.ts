@@ -1,0 +1,47 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+export const R = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+const P = R + '/node_modules/.pnpm/';
+const mfDir =
+  P + readdirSync(P).find((d) => d.startsWith('miniflare@'))! + '/node_modules/miniflare';
+const { Miniflare, convertV4MiniflareOptions } = await import(mfDir + '/dist/src/index.js');
+const { createCore } = await import(R + '/packages/core/src/core.ts');
+const { createAccounts } = await import(R + '/packages/core/src/accounts.ts');
+const { r2BlobStore } = await import(R + '/packages/core/src/adapters.ts');
+const { applyMigrations } = await import(R + '/packages/core/src/schema.ts');
+const out = R + '/apps/web/.cloudflare/output/v1/workers/default';
+
+function walk(d: string): string[] {
+  return readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
+  );
+}
+export async function boot() {
+  const bundle = join(out, 'bundle');
+  const files = walk(bundle).filter((f) => f.endsWith('.mjs'));
+  files.sort((a) => (a.endsWith('/entry.mjs') ? -1 : 1));
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: files.map((f) => ({ type: 'ESModule', path: f, contents: readFileSync(f, 'utf8') })),
+      modulesRoot: bundle,
+      compatibilityDate: '2026-12-01',
+      compatibilityFlags: ['nodejs_compat'],
+      d1Databases: ['CMS_DB', 'WAITLIST_DB'],
+      r2Buckets: ['CMS_FILES'],
+      kvNamespaces: ['SESSION'],
+      bindings: { SITES_DOMAIN: 'eolian.fyi', EXTENSIONS_SECRET: 'x'.repeat(48) },
+      serviceBindings: {},
+    }),
+  );
+  const db = await mf.getD1Database('CMS_DB');
+  const bucket = await mf.getR2Bucket('CMS_FILES');
+  await applyMigrations(db);
+  const core = createCore({ db, blobs: r2BlobStore(bucket) });
+  const accounts = createAccounts(
+    db,
+    { now: () => Date.now(), id: (p: string) => p + '_' + Math.random().toString(16).slice(2, 12) },
+    core.getSite,
+  );
+  return { mf, db, core, accounts, assets: join(out, 'assets') };
+}
