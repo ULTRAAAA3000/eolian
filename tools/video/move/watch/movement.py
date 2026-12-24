@@ -1,5 +1,6 @@
 """A watch movement for the film about moving a website. Made up, but it could run.
-movement.py still OUT.png SHOT WIDTH SAMPLES [light ...]     one picture, or one per light (EXR)
+movement.py still OUT.png SHOT WIDTH SAMPLES [light ...]     one picture, or one per light (OUT-key.jpg); the film adds
+                                                             them up on a black ground, so light can move
 movement.py run OUT_DIR SHOT WIDTH SAMPLES FROM-TO[:STEP]    the 2 second loop, 120 frames
 """
 import sys, os, math, time
@@ -118,7 +119,7 @@ LIGHTS = {
     'low': [((-7, -5, 1.6), (0, -1, .8), 1.0, 420, (1, .70, .42), 4)],
 }
 which = rest if mode == 'still' and rest else list(LIGHTS)
-world((.05, .08, .16), .10)
+world((.05, .08, .16), .10 if not (mode == 'still' and rest) else .02)
 
 
 def lights(names):
@@ -140,9 +141,9 @@ s.cycles.denoising_quality = 'BALANCED'; s.cycles.denoising_prefilter = 'FAST'
 
 if mode == 'still':
     if rest:
-        s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'
+        s.render.image_settings.file_format = 'JPEG'; s.render.image_settings.quality = 97
         for n in rest:
-            lights([n]); s.render.filepath = f'{out}-{n}.exr'
+            lights([n]); s.render.filepath = f'{out}-{n}.jpg'
             q = time.time(); bpy.ops.render.render(write_still=True); print('L', n, round(time.time() - q, 1), flush=True)
     else:
         lights(LIGHTS); s.render.filepath = out

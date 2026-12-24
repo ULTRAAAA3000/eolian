@@ -1,6 +1,7 @@
 /* eslint-disable no-undef -- a script for Node and a bare page */
 /* global window */
 // node render.mjs OUT.mp4 [--size 1440] [--fps 60] [--from s] [--to s] [--jobs 3]
+// --film ../move draws another film with the same stage
 // node render.mjs OUT_PREFIX --stills 1,7.5,20      node render.mjs cues.json --cues
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -21,7 +22,7 @@ const open = async () => {
     console.error(e.message);
     process.exit(1);
   });
-  await page.goto(pathToFileURL(resolve(import.meta.dirname, 'film.html')).href);
+  await page.goto(pathToFileURL(resolve(import.meta.dirname, arg('film', '.'), 'film.html')).href);
   await page.evaluate(() => window.ready());
   const cdp = await page.context().newCDPSession(page);
   const frame = async (t) => {

@@ -1,14 +1,21 @@
-"""The score and the sounds of the main film, made from nothing but numpy.  python music.py OUT_DIR
-100 beats a minute: a bar is 2.4 s, and the cuts of the film fall on bars."""
-import json, os, sys
+"""The score and the sounds of a film, made from nothing but numpy.  python music.py OUT_DIR [FILM_DIR]
+100 beats a minute: a bar is 2.4 s, and the cuts of the film fall on bars. Another film brings its
+own score.py with BEAT and play(m), where m is this module: its instruments and its buses."""
+import importlib.util, json, os, sys
 import numpy as np
 import soundfile as sf
 from scipy.signal import butter, sosfilt, fftconvolve
 
 R = 48000
-BEAT = 0.6
 here = os.path.dirname(os.path.abspath(__file__))
 out = sys.argv[1]
+other = None
+if len(sys.argv) > 2:
+    here = os.path.abspath(sys.argv[2])
+    spec = importlib.util.spec_from_file_location("score", os.path.join(here, "score.py"))
+    other = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(other)
+BEAT = other.BEAT if other else 0.6
 cues = json.load(open(os.path.join(here, "cues.json")))
 LEN = cues["length"]
 N = int(LEN * R)
@@ -116,41 +123,47 @@ bars = int(np.ceil(LEN / BAR))
 sec = cues["sections"]  # name -> [first bar, last bar)
 inside = lambda b, *names: any(sec[n][0] <= b < sec[n][1] for n in names)
 MEL = [[(0, 78), (1.5, 76), (2.5, 74)], [(0.5, 73), (2, 74), (3, 69)], [(0, 71), (1.5, 74), (3, 76)], [(0.5, 76), (2, 73), (3, 71)]]
-for b in range(bars):
-    t = b * BAR
-    chord, root = (DARK[b % 2] if inside(b, "mess", "rules") else CH[b % 4])
-    quiet = inside(b, "open", "end")
-    if b >= bars - 2:
-        if b == bars - 2:
-            for i, m in enumerate([38, 50, 57, 62, 66, 69, 74]):
-                put(keys, t + i * 0.05, felt(m, 4.6, 0.8), (i - 3) / 8)
-            put(pads, t, pad([50, 57, 62, 66], 3.0), g=1.1)
-        continue
-    put(pads, t, pad(chord[:4], BAR), g=1.25 if quiet else 0.9)
-    # broken chords on the piano
-    pat = [0, 2, 3, 4, 2, 3, 4, 3] if not quiet else [0, None, 2, None, 3, None, 4, None]
-    for i, k in enumerate(pat):
-        if k is not None:
-            put(keys, t + i * BEAT / 2 + rng.uniform(0, 0.008), felt(chord[k] + (12 if not quiet and k else 0), 2.4, 0.55 + 0.25 * (i == 0) + rng.uniform(-0.06, 0.06)), (k - 2) / 5, 0.72)
-    if inside(b, "build", "draft", "touch", "book", "safe", "end"):
-        for q, m in MEL[b % 4]:
-            put(keys, t + q * BEAT, felt(m, 2.8, 0.75), 0.2, 0.62)
-    if not inside(b, "open", "mess", "end") and b >= sec["ask"][0]:
-        for q, d in ((0, 1.4), (1.5, 0.45), (2.5, 1.3)):
-            put(low, t + q * BEAT, bass(root, d * BEAT))
-    if inside(b, "build", "ask2", "draft", "touch", "book", "safe"):
-        for q in (0, 2, 2.5 if b % 2 else 2):
-            put(drums, t + q * BEAT, kick(), g=0.8)
-        for q in (1, 3):
-            put(drums, t + q * BEAT, snap(), 0.1)
-        for i in range(8):
-            put(drums, t + i * BEAT / 2, shaker(1.0 if i % 2 else 0.5), -0.25 if i % 4 else 0.25)
-    if inside(b, "touch", "book", "safe"):
-        for i in range(8):
-            put(bells, t + (i + 0.5) * BEAT / 2, marimba(chord[[1, 3, 2, 4, 3, 2, 4, 1][i]] + 12, 0.42), 0.5 * (-1) ** i)
-    if inside(b, "rules"):
-        for q in (0, 2):
-            put(drums, t + q * BEAT, kick(), g=0.55)
+
+
+def score():
+    for b in range(bars):
+        t = b * BAR
+        chord, root = (DARK[b % 2] if inside(b, "mess", "rules") else CH[b % 4])
+        quiet = inside(b, "open", "end")
+        if b >= bars - 2:
+            if b == bars - 2:
+                for i, m in enumerate([38, 50, 57, 62, 66, 69, 74]):
+                    put(keys, t + i * 0.05, felt(m, 4.6, 0.8), (i - 3) / 8)
+                put(pads, t, pad([50, 57, 62, 66], 3.0), g=1.1)
+            continue
+        put(pads, t, pad(chord[:4], BAR), g=1.25 if quiet else 0.9)
+        # broken chords on the piano
+        pat = [0, 2, 3, 4, 2, 3, 4, 3] if not quiet else [0, None, 2, None, 3, None, 4, None]
+        for i, k in enumerate(pat):
+            if k is not None:
+                put(keys, t + i * BEAT / 2 + rng.uniform(0, 0.008), felt(chord[k] + (12 if not quiet and k else 0), 2.4, 0.55 + 0.25 * (i == 0) + rng.uniform(-0.06, 0.06)), (k - 2) / 5, 0.72)
+        if inside(b, "build", "draft", "touch", "book", "safe", "end"):
+            for q, m in MEL[b % 4]:
+                put(keys, t + q * BEAT, felt(m, 2.8, 0.75), 0.2, 0.62)
+        if not inside(b, "open", "mess", "end") and b >= sec["ask"][0]:
+            for q, d in ((0, 1.4), (1.5, 0.45), (2.5, 1.3)):
+                put(low, t + q * BEAT, bass(root, d * BEAT))
+        if inside(b, "build", "ask2", "draft", "touch", "book", "safe"):
+            for q in (0, 2, 2.5 if b % 2 else 2):
+                put(drums, t + q * BEAT, kick(), g=0.8)
+            for q in (1, 3):
+                put(drums, t + q * BEAT, snap(), 0.1)
+            for i in range(8):
+                put(drums, t + i * BEAT / 2, shaker(1.0 if i % 2 else 0.5), -0.25 if i % 4 else 0.25)
+        if inside(b, "touch", "book", "safe"):
+            for i in range(8):
+                put(bells, t + (i + 0.5) * BEAT / 2, marimba(chord[[1, 3, 2, 4, 3, 2, 4, 1][i]] + 12, 0.42), 0.5 * (-1) ** i)
+        if inside(b, "rules"):
+            for q in (0, 2):
+                put(drums, t + q * BEAT, kick(), g=0.55)
+
+
+other.play(sys.modules[__name__]) if other else score()
 
 # ---- the room
 ir_n = int(2.4 * R)
@@ -210,14 +223,28 @@ MAKE = {
     "thud": lambda: tone([58, 87], 0.7, 8, 0.34) + np.pad(flt(rng.standard_normal(int(0.2 * R)) * np.exp(-np.arange(int(0.2 * R)) / R * 40), "lowpass", 700) * 0.4, (0, int(0.7 * R) - int(0.2 * R))),
     "paper": lambda: flt(rng.standard_normal(int(0.16 * R)) * np.exp(-np.arange(int(0.16 * R)) / R * 30), "bandpass", [700, 5200]) * 0.09,
 }
+
+
+def tock(n=[0]):
+    """The beat of a watch: two tiny knocks and the ring of the case, every other one lower."""
+    n[0] += 1
+    k = int(0.16 * R)
+    t = np.arange(k) / R
+    q = 0.84 if n[0] % 2 else 1.0
+    hit = lambda at: flt(rng.standard_normal(k), "bandpass", [2100 * q, 6800 * q]) * np.exp(-np.maximum(0, t - at) * 420) * (t >= at)
+    ring = np.sin(2 * np.pi * 3150 * q * t) * np.exp(-t * 60) * 0.10 + np.sin(2 * np.pi * 5230 * q * t) * np.exp(-t * 85) * 0.05
+    return (hit(0) * 0.30 + hit(0.011) * 0.42 + ring + np.sin(2 * np.pi * 190 * q * t) * np.exp(-t * 70) * 0.16) * 0.55
+
+
+MAKE["tock"] = tock
 for t, name, *g in cues["fx"]:
     put(fx, t, MAKE[name](), rng.uniform(-0.25, 0.25), g[0] if g else 1)
 fx = wet(fx, 0.16)
-# the wheel at the start, a low turning hum
+# at the start a low hum: the turning wheel, or an empty workshop
 o = sec["open"][1] * BAR
 n = int(o * R)
 t = np.arange(n) / R
-hum = flt(rng.standard_normal(n), "lowpass", 160) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.62 * t)) * env(n, 1.0, 1.2) * 0.55
+hum = flt(rng.standard_normal(n), "lowpass", 160) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.62 * t)) * env(n, 1.0, 1.2) * (0.3 if other else 0.55)
 put(fx, 0, hum)
 
 # ---- the voice, and the music that makes room for it

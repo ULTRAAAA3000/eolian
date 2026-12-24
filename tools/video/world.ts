@@ -2,12 +2,12 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { createRequire } from 'node:module';
-import { boot, R } from './harness';
+import { boot, R, type Outside } from './harness';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const L = R + '/apps/web/public/landing/';
-export async function world() {
-  const h = await boot();
+export async function world(outside?: Outside) {
+  const h = await boot(outside);
   const { core, accounts } = h;
   const acc = await accounts.upsertAccount({
     googleSub: 'g1',

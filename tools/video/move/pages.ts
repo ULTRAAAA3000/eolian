@@ -92,8 +92,8 @@ nav b{font:500 27px Display;letter-spacing:-.01em}
 nav span a{margin-left:32px}
 .hero{position:relative;height:700px;background:#d8d0c2;overflow:hidden}
 .hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:78% 40%}
-.hero div{position:absolute;left:5vw;bottom:76px;max-width:560px}
-h1{font:400 84px/.98 Display;letter-spacing:-.03em}
+.hero div{position:absolute;left:5vw;bottom:92px;max-width:480px}
+h1{font:400 74px/1 Display;letter-spacing:-.03em}
 h1 i,h2 i{font-style:italic}
 .hero p{margin-top:22px;max-width:400px;font-size:18px}
 .go{display:inline-block;margin-top:28px;background:#14241f;color:#f3efe7;border-radius:4px;padding:15px 26px;font-weight:500}
@@ -119,7 +119,7 @@ button{font:inherit}form>button{margin-top:18px;background:#14241f;color:#fff;bo
 footer{background:#0f1f1a;color:#cfd6cf;padding:54px 5vw;display:flex;justify-content:space-between;gap:40px;font-size:16px}
 footer b{font:500 24px Display;color:#f3efe7;display:block;margin-bottom:8px}
 footer .open{font:500 22px Display;color:#e3b873}
-@media(max-width:700px){nav{height:72px}nav span{display:none}.hero{height:620px}.hero img{object-position:88% 0}.hero div{bottom:36px;right:5vw}h1{font-size:52px}h2{font-size:38px}section{padding:56px 5vw}.top{padding-top:110px}.trio,.dark{grid-template-columns:1fr}.dark div{padding:44px 5vw}footer{display:block}footer div+div{margin-top:24px}}
+@media(max-width:700px){nav{height:72px}nav span{display:none}.hero{height:auto;background:none}.hero img{position:static;display:block;height:330px;object-position:82% 50%}.hero div{position:static;padding:26px 5vw 40px}.hero p{margin-top:14px}.go{margin-top:20px}h1{font-size:46px}h2{font-size:38px}section{padding:56px 5vw}.top{padding-top:110px}.trio,.dark{grid-template-columns:1fr}.dark div{padding:44px 5vw}footer{display:block}footer div+div{margin-top:24px}}
 `;
 const hours = '<span data-fact="hours">Tue-Fri 9:00-17:00</span>';
 export function newPage(i: number, o: { quote?: string } = {}): string {
@@ -136,7 +136,9 @@ export function newPage(i: number, o: { quote?: string } = {}): string {
     `${head('<i>Questions</i>')}<div class="qa" style="margin-top:34px">${QUESTIONS.map(([a, b]) => `<h3>${a}</h3><p>${b}</p>`).join('')}</div></section>`,
     `${head('Write <i>to us</i>')}${form}</section>`,
   ][i];
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${i ? NAMES[i] + ', ' : ''}Adler Watch Repair</title><meta name="description" content="Repair of mechanical watches since 1978."><link rel="stylesheet" href="/new.css"></head><body><nav><b><a href="/">Adler</a></b><span>${PATHS.slice(1)
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${i ? NAMES[i] + ', ' : ''}Adler Watch Repair</title><meta name="description" content="Repair of mechanical watches since 1978."><link rel="stylesheet" href="/new.css"></head><body><nav><b><a href="/">Adler</a></b><span>${PATHS.slice(
+    1,
+  )
     .map((p, n) => `<a href="${p}">${NAMES[n + 1]}</a>`)
     .join(
       '',
