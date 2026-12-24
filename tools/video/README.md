@@ -25,6 +25,28 @@ joined in order) and `voices.npz` (the `.bin` files of npm `kokoro-js`, each res
 `(-1, 1, 256)` float32 and saved with `numpy.savez`). Chosen voices: `af_heart`, `am_michael`,
 `bf_emma`.
 
+## Reels (vertical, 1080x1920, 60 fps, 3D)
+
+A step above the first short videos: a 3D phone or browser window under studio light, a moving
+camera, motion blur, a finger above the glass. Everything on the screens is the real product,
+driven by touch in the built Worker; the businesses are made up (`reels/sites.ts`).
+
+```sh
+npm i --prefix /tmp/three three@0.188 esbuild              # or THREE=/dir/with/node_modules
+(cd apps/web && pnpm build)
+node tools/video/reels/flowers.mjs                         # only for "move": grows its pictures
+pnpm dlx vite-node@3.2.4 tools/video/reels/film-night.ts   # films the pages: out/reels/NAME*/
+python tools/video/reels/voice.py --models DIR             # speaks reels/voice.json
+node tools/video/reels/render.mjs night silent.mp4         # or: out --stills 0.5,3,9
+python tools/video/reels/sound.py night silent.mp4 night.mp4
+```
+
+- `recorder.ts` films a page at exact 60 fps however slow the machine is, and saves the finger apart.
+- `stage.js` is the 3D scene, `reel-NAME.js` one reel: camera, cuts, words, sound cues.
+- `sound.py` makes every effect itself (no samples) and levels the mix to -14 LUFS.
+- `film-move.ts` stands in for Browser Run and the old site's DNS; the copying is Transplant's own.
+- Keep words and taps between y 130 and 1500: apps cover the bottom and the right edge.
+
 ## Long videos (YouTube, 1920x1080)
 
 `long/studio.ts` uses the real product with a cursor and films it in step with the narration. Each

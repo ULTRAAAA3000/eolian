@@ -1,0 +1,126 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: Geist;
+    font-weight: 100 900;
+    src: url(../fonts/geist.woff2);
+  }
+  @font-face {
+    font-family: Instr;
+    src: url(../fonts/serif.woff2);
+  }
+  @font-face {
+    font-family: Instr;
+    font-style: italic;
+    src: url(../fonts/serif-italic.woff2);
+  }
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    font-family: Geist, sans-serif;
+    background: #000;
+    color: #fff;
+  }
+  #words,
+  #grain {
+    position: absolute;
+    inset: 0;
+  }
+  .say {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 132px;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
+  }
+  .say i {
+    font-family: Instr;
+    font-weight: 400;
+    font-size: 1.24em;
+    line-height: 0.8;
+    letter-spacing: -0.02em;
+  }
+  .block {
+    display: inline-block;
+  }
+  .sticker .block {
+    background: var(--sticker);
+    border-radius: 46px;
+    padding: 34px 58px 42px;
+    box-shadow:
+      0 40px 70px -24px rgba(0, 0, 0, 0.55),
+      inset 0 2px 0 rgba(255, 255, 255, 0.25);
+  }
+  .w {
+    display: inline-block;
+    overflow: hidden;
+    padding: 0.04em 0.07em 0.2em;
+    margin: -0.04em -0.07em -0.2em;
+    vertical-align: bottom;
+  }
+  .w > span {
+    display: inline-block;
+    transform-origin: 0 100%;
+  }
+  #end {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding-top: 430px;
+    background: radial-gradient(circle at 50% 32%, #16284d, #0b1122 62%);
+    color: #f5f3ee;
+  }
+  #end svg {
+    width: 380px;
+    height: 380px;
+    overflow: visible;
+  }
+  #end h1 {
+    font: 400 220px/1 Instr;
+    margin-top: 24px;
+  }
+  #end p {
+    font-size: 60px;
+    font-weight: 400;
+    letter-spacing: -0.03em;
+    line-height: 1.22;
+    margin-top: 30px;
+  }
+  #end .url {
+    margin-top: 70px;
+    font-size: 60px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    background: #00a6ff;
+    color: #06101f;
+    border-radius: 99px;
+    padding: 30px 68px;
+  }
+  #end small {
+    margin-top: 38px;
+    font-size: 28px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+</style>
+<div id="words"></div>
+<div id="end">
+  <svg viewBox="0 0 64 64"></svg>
+  <h1>Eolian</h1>
+  <p></p>
+  <div class="url"></div>
+  <small></small>
+</div>

@@ -1,0 +1,34 @@
+{
+  "touch": {
+    "a": "Headline too small?",
+    "b": "Pull it.",
+    "c": "Button too shy?",
+    "d": "Paint it.",
+    "e": "Too square?",
+    "f": "Round it.",
+    "i": "And publish.",
+    "j": "No designer. No code. Just your finger."
+  },
+  "night": {
+    "a": "It's eleven forty-seven at night.",
+    "b": "The barbershop is closed.",
+    "c": "The website isn't.",
+    "d": "Pick a cut.",
+    "e": "Pick a time.",
+    "f": "Confirm by email, and the chair is yours.",
+    "g": "Eight in the morning.",
+    "h": "The barber wakes up. The booking is already there.",
+    "i": "Your website works the night shift."
+  },
+  "move": {
+    "a": "This website is from 2009.",
+    "b": "The password is lost. The developer is gone.",
+    "c": "Fine. Paste the address.",
+    "d": "Prove that it's yours.",
+    "e": "Every page, every picture, packed and moved.",
+    "f": "Same site. New home.",
+    "g": "And now, you just ask.",
+    "h": "Make it feel like today.",
+    "i": "Old site. New life."
+  }
+}
