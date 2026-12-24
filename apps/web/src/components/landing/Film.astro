@@ -1,0 +1,27 @@
+---
+// A quiet way into the film from the first screen. It opens over the page; without scripts the
+// link leads to the same film on /how-it-works.
+import { FILM } from '../../lib/film';
+import FilmVideo from '../FilmVideo.astro';
+---
+
+<a class="film-link" href="/how-it-works#film" data-film-open>
+  <span class="film-play" aria-hidden="true">
+    <svg viewBox="0 0 12 12" width="11" height="11">
+      <path d="M2.5 1.2v9.6L11 6z"></path>
+    </svg>
+  </span>
+  Watch how it works
+  <span class="film-time">2 min</span>
+</a>
+
+<dialog class="film" data-film aria-label={FILM.title}>
+  <button type="button" class="film-close" data-film-close aria-label="Close the film">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M3 3l10 10M13 3L3 13"></path>
+    </svg>
+  </button>
+  <template>
+    <FilmVideo />
+  </template>
+</dialog>

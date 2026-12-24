@@ -161,6 +161,91 @@
   margin-top: 28px;
   font-size: 16px;
 }
+.film-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 22px;
+  padding: 5px 18px 5px 6px;
+  border: 1px solid #dfe3ea;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 15px;
+  transition:
+    border-color 0.25s,
+    box-shadow 0.25s;
+  animation: settle 1s cubic-bezier(0.22, 1, 0.36, 1) 0.18s backwards;
+}
+.film-link:hover {
+  border-color: #b9d9ee;
+  box-shadow: 0 10px 30px -14px rgb(0 113 179 / 0.45);
+}
+.film-play {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #10141f;
+  transition: background 0.25s;
+}
+.film-link:hover .film-play {
+  background: #0071b3;
+}
+.film-play svg {
+  fill: #fff;
+  margin-left: 1px;
+}
+.film-time {
+  color: #6a7183;
+}
+.film {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.film[open] {
+  display: grid;
+  place-items: center;
+}
+.film::backdrop {
+  background: rgb(8 12 22 / 0.93);
+}
+.film video {
+  display: block;
+  width: min(94vw, calc((100dvh - 128px) * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  background: #0b1120;
+}
+.film-close {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+}
+.film-close:hover {
+  background: rgb(255 255 255 / 0.22);
+}
+.film-close svg {
+  stroke: #fff;
+  stroke-width: 1.5;
+  fill: none;
+}
 .stage {
   max-width: 1040px;
   margin: 56px auto 0;

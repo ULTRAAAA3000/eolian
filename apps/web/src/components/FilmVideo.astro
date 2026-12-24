@@ -1,0 +1,19 @@
+---
+// The film with the browser's own controls. Nothing but the poster loads until it is played.
+import { FILM } from '../lib/film';
+---
+
+<video
+  controls
+  playsinline
+  preload="none"
+  width="1920"
+  height="1080"
+  poster={FILM.poster}
+  aria-label={FILM.title}
+  {...Astro.props}
+>
+  <source src={FILM.small} type="video/mp4" media="(max-width: 700px)" />
+  <source src={FILM.large} type="video/mp4" />
+  <track kind="captions" src={FILM.captions} srclang="en" label="English" />
+</video>
