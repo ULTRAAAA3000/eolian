@@ -4,6 +4,7 @@ import '../styles/motion.css';
 import Logo from '../components/app/Logo.astro';
 import ThemeToggle from '../components/app/ThemeToggle.astro';
 import ExtLogo from '../components/app/ExtLogo.astro';
+import ExtRail from '../components/app/ExtRail.astro';
 import { installedTabs } from '../lib/extensions/installed';
 
 interface Props {
@@ -27,7 +28,6 @@ const { title, eyebrow, heading, signedIn, tab, intro, ext, bare, focus } = Astr
 const installed = signedIn ? await installedTabs(Astro.request) : [];
 const tabs = [
   { id: 'sites', label: 'Sites', href: '/dashboard' },
-  ...installed.map((e) => ({ id: e.id, label: e.name, href: e.href })),
   { id: 'extensions', label: 'Extensions', href: '/dashboard/extensions' },
   { id: 'settings', label: 'Settings', href: '/dashboard/account' },
 ];
@@ -38,24 +38,29 @@ const tabs = [
     <div class="nav-progress" aria-hidden="true"></div>
     {!focus && (
       <header class="sticky top-0 z-30 border-b border-rule bg-card">
-        <div class="mx-auto flex min-h-16 max-w-[77.5rem] flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-8 px-5 py-2.5 md:px-8">
-          <a href={Astro.site?.href ?? '/'} aria-label="Eolian home">
+        <div class="mx-auto flex min-h-16 max-w-[77.5rem] items-center gap-x-2 px-5 py-2.5 md:gap-x-8 md:px-8">
+          <a href={Astro.site?.href ?? '/'} aria-label="Eolian home" class="flex-none">
             <Logo />
           </a>
           {signedIn && (
-            <nav
-              aria-label="Dashboard"
-              class="order-3 -mx-2 flex w-full gap-1 overflow-x-auto md:order-none md:mx-0 md:w-auto"
-            >
+            <nav aria-label="Dashboard" class="flex min-w-0 md:gap-1">
               {tabs.map((t) => (
-                <a href={t.href} class="nav-link" aria-current={t.id === tab ? 'page' : undefined}>
+                <a
+                  href={t.href}
+                  class:list={['nav-link', t.id === 'settings' && 'nav-settings']}
+                  aria-current={t.id === tab ? 'page' : undefined}
+                >
                   {t.label}
                 </a>
               ))}
             </nav>
           )}
           {signedIn ? (
-            <a href="/dashboard/account" class="avatar-link ml-auto" aria-label="Account settings">
+            <a
+              href="/dashboard/account"
+              class="avatar-link ml-auto flex-none"
+              aria-label="Account settings"
+            >
               {eyebrow.charAt(0).toUpperCase()}
             </a>
           ) : (
@@ -64,6 +69,7 @@ const tabs = [
             </div>
           )}
         </div>
+        {installed.length > 0 && <ExtRail items={installed} tab={tab} />}
       </header>
     )}
     <main>

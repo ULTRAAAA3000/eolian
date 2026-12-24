@@ -76,7 +76,11 @@ export function makeFetch(world: World): typeof fetch {
     }
     return new Response(site.body ?? '<html><head><title>ok</title></head><body>hi</body></html>', {
       status: site.status ?? 200,
-      headers: { 'content-type': 'text/html', ...site.headers },
+      headers: {
+        'content-type': 'text/html',
+        'strict-transport-security': 'max-age=31536000',
+        ...site.headers,
+      },
     });
   }) as typeof fetch;
 }

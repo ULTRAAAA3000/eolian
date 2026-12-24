@@ -1,0 +1,43 @@
+---
+import Guide from '../../layouts/Guide.astro';
+---
+
+<Guide
+  title="Why is my website not showing on Google?"
+  description="Check whether your site is indexed, remove noindex and robots.txt blocks, submit a sitemap in Search Console and give a new site time."
+  heading="Not on <em>Google?</em>"
+  lede="First find out whether the site is missing entirely or just ranks low. The fixes are different."
+  updated="2026-12-24"
+>
+  <h2>Is it indexed at all?</h2>
+  <p>
+    Search for <code>site:example.com</code>. For a firm answer, add the site to{' '}
+    <a href="https://search.google.com/search-console">Google Search Console</a> and inspect the
+    address there.
+  </p>
+
+  <h2>Is something telling Google to stay away?</h2>
+  <ul>
+    <li>
+      A <code>noindex</code> robots tag or <code>X-Robots-Tag</code> header.{' '}
+      <a href="/doctor">Site Doctor</a> checks the home page for both.
+    </li>
+    <li>
+      <code>Disallow: /</code> in <code>robots.txt</code>.
+    </li>
+    <li>A password screen or “coming soon” mode left on.</li>
+    <li>A canonical tag pointing to another address.</li>
+  </ul>
+
+  <h2>Help it find the pages</h2>
+  <p>
+    Submit a sitemap in Search Console and link to your pages from each other. A link from a site
+    Google already visits helps a new one get found.
+  </p>
+
+  <h2>Wait, then improve</h2>
+  <p>
+    Indexing can take from days to weeks, and Google does not promise to index every page. If pages
+    are indexed but never seen, write pages that answer what people actually search for.
+  </p>
+</Guide>

@@ -1,0 +1,52 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const code1 = `dig NS example.com +short`;
+---
+
+<Guide
+  title="Domain not connecting to your hosting"
+  description="You pointed a domain at your host and the site still does not show. Check nameservers, A and CNAME records, conflicting records and verification, in order."
+  heading="Your domain will not <em>connect.</em>"
+  lede="You bought a domain and set it up at your host, but the old page or an error still shows. Work from the registrar outwards."
+  updated="2026-12-24"
+>
+  <p>
+    <a href="/doctor">Site Doctor</a> shows which nameservers answer for the domain and where its
+    records point.
+  </p>
+
+  <h2>1. Edit DNS in the right place</h2>
+  <p>
+    Records only count where the nameservers point. If the registrar lists another provider’s
+    nameservers, records typed into the registrar’s panel are ignored.
+  </p>
+
+  <pre tabindex="0"><code>{code1}</code></pre>
+
+  <h2>2. Use the values your host gives</h2>
+  <p>
+    Usually an <code>A</code> record (and sometimes <code>AAAA</code>) for the bare domain and a{' '}
+    <code>CNAME</code> for <code>www</code>. Copy them from your host’s domain screen, not from an
+    old tutorial.
+  </p>
+
+  <h2>3. Remove what conflicts</h2>
+  <p>
+    Delete old <code>A</code> and <code>AAAA</code> records for the same name, such as a registrar’s
+    parking page. A forgotten <code>AAAA</code> record can send some visitors to the old server
+    while others see the new one.
+  </p>
+
+  <h2>4. Finish at the host</h2>
+  <p>
+    Add the domain in the hosting project as well. Many hosts ask for a <code>TXT</code> record to
+    prove it is yours, and issue the certificate only after that.
+  </p>
+
+  <h2>5. Give it time</h2>
+  <p>
+    A changed record can take as long as its old TTL to reach everyone. Nameserver changes can take
+    up to a day or two.
+  </p>
+</Guide>
