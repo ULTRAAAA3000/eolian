@@ -393,12 +393,12 @@ run({
         ask.innerHTML = `${ASK.slice(0, n)}<span style="color:transparent">${ASK.slice(n)}</span>`;
         end(t);
       },
-      probe: () =>
-        [
-          pane.spot(0, 0),
-          pane.spot(800, 1200),
-          ...(phone.group.visible ? [phone.spot(0, 0), phone.spot(390, 844)] : []),
-        ].map(s.project),
+      probe: () => [
+        ...[pane.spot(0, 0), pane.spot(800, 1200)].map(s.project),
+        ...[phone.spot(0, 0), phone.spot(390, 844)].map((v) =>
+          phone.group.visible ? s.project(v) : [0, 0],
+        ),
+      ],
     };
   },
 });
