@@ -6,11 +6,53 @@ const mcpUrl = new URL('/mcp', Astro.site).href;
 const claudeCli = `claude mcp add --transport http eolian-doctor ${mcpUrl}`;
 const cursorJson = JSON.stringify({ mcpServers: { 'eolian-doctor': { url: mcpUrl } } }, null, 2);
 
+const checks = [
+  ['Domain registration', 'Is the domain registered, is it on hold, and when does it expire?'],
+  ['Nameservers', 'Do the nameservers set at the registrar exist and answer?'],
+  ['DNS records', 'Do A, AAAA and CNAME records point somewhere that responds?'],
+  ['Certificate authority (CAA)', 'Could a CAA record be blocking your certificate?'],
+  ['www and the bare domain', 'Do both addresses work, with one redirecting to the other?'],
+  ['HTTPS', 'Does the site answer securely, and does plain HTTP redirect to it?'],
+  ['Email records', 'Are SPF, DKIM and DMARC there, so your mail is less likely to land in spam?'],
+  ['Security headers', 'Are two basic protections for visitors switched on: HSTS and nosniff?'],
+  ['Search indexing', 'Is a noindex tag or header telling search engines to stay away?'],
+  [
+    'Hosting provider',
+    'Which provider appears to serve the site, and is it showing an error page?',
+  ],
+  [
+    'AI readiness',
+    'Can AI assistants read it: robots.txt, llms.txt, structured data, text without scripts, Markdown.',
+  ],
+];
+
+const questions = [
+  [
+    'Is Site Doctor free?',
+    'Yes. It needs no account and no card. Requests are rate limited so it stays free for everyone.',
+  ],
+  [
+    'What do you read about my domain?',
+    'Only public data: DNS answers, the domain registry and what the website itself sends. It does not log in anywhere and keeps no personal data from the registry.',
+  ],
+  [
+    'Can it fix the problem for me?',
+    'It cannot change your DNS or hosting. It writes the steps, and a prompt you can give to an AI agent that has access to them.',
+  ],
+  [
+    'What does it not check?',
+    'The certificate expiry date, speed, and pages other than the home page.',
+  ],
+];
+
 const ld = {
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
   name: 'Eolian Site Doctor',
+  alternateName: 'Site Doctor website checker',
   url: 'https://eolian.app/doctor',
+  description:
+    'A free website doctor: checks a domain for DNS, redirect, HTTPS, email and indexing problems and explains how to fix each one.',
   applicationCategory: 'DeveloperApplication',
   operatingSystem: 'Web',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
@@ -19,8 +61,8 @@ const ld = {
 ---
 
 <DoctorLayout
-  title="Why isn’t my website working? Free check — Eolian"
-  description="Free domain and website check: registration, DNS, redirects, HTTPS, email records and AI readiness, with step-by-step fixes and a prompt for your AI agent."
+  title="Site Doctor: free website check. Why is my site not working?"
+  description="Site Doctor is a free website doctor. Enter a domain to check DNS, HTTPS, redirects, email records and indexing, and get the steps to fix each problem."
 >
   <script slot="head" is:inline type="application/ld+json" set:html={jsonLd(ld)} />
   <main>
@@ -37,12 +79,16 @@ const ld = {
         />
       </div>
       <section class="wrap pb-10 pt-10 md:pb-16 md:pt-20">
-        <p class="eyebrow anim-rise !text-night-soft">Site Doctor · free · no account</p>
-        <h1
-          class="display anim-rise mt-5 max-w-[16ch] text-[3.25rem] sm:text-7xl lg:text-[7rem]"
-          style="--i:1"
-        >
-          Why isn’t my website <em>working?</em>
+        <h1>
+          <span class="eyebrow anim-rise block !text-night-soft">
+            Site Doctor · free website check
+          </span>
+          <span
+            class="display anim-rise mt-5 block max-w-[16ch] text-[3.25rem] sm:text-7xl lg:text-[7rem]"
+            style="--i:1"
+          >
+            Why isn’t my website <em>working?</em>
+          </span>
         </h1>
         <div class="mt-10 grid gap-8 md:grid-cols-12">
           <p
@@ -167,6 +213,9 @@ const ld = {
             >
               Re-check
             </button>
+            <button id="copy-link" type="button" class="btn btn-line mt-3 w-full md:ml-2 md:w-auto">
+              Copy link
+            </button>
             <p id="cached-note" class="mt-2 hidden text-xs text-ink-soft"></p>
           </div>
         </div>
@@ -197,6 +246,66 @@ const ld = {
           </div>
           <ul id="findings" class="border-t border-ink"></ul>
         </div>
+      </div>
+    </section>
+
+    <section class="py-14 md:py-24" aria-labelledby="checks-title">
+      <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+        <div class="md:col-span-5">
+          <p class="eyebrow">A website doctor for your domain</p>
+          <h2 id="checks-title" class="display mt-4 text-4xl md:text-6xl">
+            What Site Doctor <em>checks.</em>
+          </h2>
+          <p class="mt-5 max-w-[40ch] leading-relaxed text-ink-soft">
+            A site that will not load is usually broken in one of a few places. Site Doctor looks at
+            each of them from outside, the way a visitor’s browser does, and gives the domain a
+            score out of 100.
+          </p>
+        </div>
+        <ul class="border border-ink bg-white md:col-span-7">
+          {checks.map(([name, text]) => (
+            <li class="grid gap-1 border-b border-rule px-5 py-4 last:border-b-0 sm:grid-cols-[11rem_1fr] sm:gap-4">
+              <span class="font-medium">{name}</span>
+              <span class="text-ink-soft">{text}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <section class="border-t border-rule bg-paper-deep py-14 md:py-24">
+      <div class="wrap grid gap-10 md:grid-cols-12 md:gap-8">
+        <div class="md:col-span-5">
+          <p class="eyebrow">Questions</p>
+          <h2 class="display mt-4 text-4xl md:text-6xl">
+            Before you <em>check.</em>
+          </h2>
+          <p class="mt-5 max-w-[40ch] leading-relaxed text-ink-soft">
+            Prefer to look yourself? Read the{' '}
+            <a href="/guides/website-not-working" class="underline">
+              checklist for a website that is not working
+            </a>
+            .
+          </p>
+        </div>
+        <dl class="md:col-span-7">
+          {questions.map(([q, a]) => (
+            <div class="border-t border-ink py-5 last:border-b">
+              <dt class="text-lg font-medium">{q}</dt>
+              <dd class="mt-2 max-w-[60ch] leading-relaxed text-ink-soft">{a}</dd>
+            </div>
+          ))}
+          <div class="border-b border-ink py-5">
+            <dt class="text-lg font-medium">Can I call it from code?</dt>
+            <dd class="mt-2 max-w-[60ch] leading-relaxed text-ink-soft">
+              Yes, send a POST request to{' '}
+              <code class="font-mono text-sm break-all">https://eolian.app/api/doctor</code> with a
+              JSON body such as{' '}
+              <code class="font-mono text-sm break-all">{'{"domain":"example.com"}'}</code>, or use
+              the MCP server below.
+            </dd>
+          </div>
+        </dl>
       </div>
     </section>
 
@@ -499,6 +608,18 @@ const ld = {
     const old = btn.textContent;
     btn.textContent = 'Copied ✓';
     setTimeout(() => (btn.textContent = old), 1800);
+  });
+
+  $('copy-link').addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const link = `${location.origin}/doctor?domain=${encodeURIComponent(current)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      btn.textContent = 'Copied ✓';
+    } catch {
+      btn.textContent = 'Copy it from the address bar';
+    }
+    setTimeout(() => (btn.textContent = 'Copy link'), 1800);
   });
 
   const initial = new URLSearchParams(location.search).get('domain');

@@ -14,6 +14,7 @@ import { d012 } from './d012-llms-txt';
 import { d013 } from './d013-page-facts';
 import { d014 } from './d014-readable';
 import { d015 } from './d015-markdown';
+import { d016 } from './d016-security-headers';
 
 /** Registry order is report order. Add rules here. */
 export const defaultRules: Rule[] = [
@@ -32,6 +33,24 @@ export const defaultRules: Rule[] = [
   d013,
   d014,
   d015,
+  d016,
 ];
 
-export { d001, d002, d003, d004, d005, d006, d007, d008, d009, d010, d011, d012, d013, d014, d015 };
+export {
+  d001,
+  d002,
+  d003,
+  d004,
+  d005,
+  d006,
+  d007,
+  d008,
+  d009,
+  d010,
+  d011,
+  d012,
+  d013,
+  d014,
+  d015,
+  d016,
+};
