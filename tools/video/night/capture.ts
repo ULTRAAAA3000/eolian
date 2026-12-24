@@ -92,8 +92,6 @@ const button = (name: string | RegExp) =>
   p.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const card = (heading: string | RegExp) =>
   p.locator('section.card').filter({ has: p.getByRole('heading', { name: heading }) });
-/** The link in the newest email whose subject fits. */
-const mail = (re: RegExp) => [...outbox].reverse().find((m: any) => re.test(m.subject)) as any;
 const linkIn = (m: any) =>
   m.html
     .match(/https:\/\/[^"'<\s]*manage[^"'<\s]*|https:\/\/[^"'<\s]*#[^"'<\s]*/)?.[0]
