@@ -1,0 +1,80 @@
+---
+/**
+ * The header's second line: the installed extensions. It never wraps: what does not fit
+ * scrolls sideways, with an arrow on the side that has more, and the open one is brought
+ * into view.
+ */
+import ExtLogo from './ExtLogo.astro';
+import type { InstalledTab } from '../../lib/extensions/installed';
+
+interface Props {
+  items: InstalledTab[];
+  tab?: string;
+}
+const { items, tab } = Astro.props;
+---
+
+<div class="rail">
+  <div class="rail-inner mx-auto max-w-[77.5rem] px-5 md:px-8">
+    <button type="button" class="rail-arrow" data-rail-step="-1" aria-label="Scroll left" hidden>
+      ‹
+    </button>
+    <nav aria-label="Extensions" class="rail-track">
+      {items.map((e) => (
+        <a href={e.href} class="rail-link" aria-current={e.id === tab ? 'page' : undefined}>
+          <ExtLogo id={e.id} name={e.name} />
+          {e.name.replace(/^Eolian /, '')}
+        </a>
+      ))}
+    </nav>
+    <button type="button" class="rail-arrow" data-rail-step="1" aria-label="Scroll right" hidden>
+      ›
+    </button>
+  </div>
+</div>
+
+<script>
+  const track = document.querySelector<HTMLElement>('.rail-track');
+  if (track) {
+    const [back, on] = [
+      document.querySelector<HTMLButtonElement>('[data-rail-step="-1"]')!,
+      document.querySelector<HTMLButtonElement>('[data-rail-step="1"]')!,
+    ];
+    const max = () => track.scrollWidth - track.clientWidth;
+    const update = () => {
+      back.hidden = track.scrollLeft <= 1;
+      on.hidden = track.scrollLeft >= max() - 1;
+      track.classList.toggle('more-before', !back.hidden);
+      track.classList.toggle('more-after', !on.hidden);
+    };
+    for (const button of [back, on])
+      button.addEventListener('click', () =>
+        track.scrollBy({
+          left: Number(button.dataset.railStep) * track.clientWidth * 0.7,
+          behavior: 'smooth',
+        }),
+      );
+    // A mouse wheel only goes up and down; over the row it moves the row.
+    track.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        const step = e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+        if (step < 0 ? track.scrollLeft <= 0 : track.scrollLeft >= max() - 1) return;
+        e.preventDefault();
+        track.scrollLeft += step;
+      },
+      { passive: false },
+    );
+    track.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(() => {
+      const current = track.querySelector<HTMLElement>('[aria-current="page"]');
+      if (current)
+        track.scrollLeft +=
+          current.getBoundingClientRect().left -
+          track.getBoundingClientRect().left -
+          (track.clientWidth - current.offsetWidth) / 2;
+      update();
+    }).observe(track);
+  }
+</script>

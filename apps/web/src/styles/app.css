@@ -2467,3 +2467,115 @@ body:has(> .app) {
     margin-left: auto;
   }
 }
+
+/* The header's two lines. Neither wraps. */
+@media (max-width: 767px) {
+  /* The round account button leads to the same place. */
+  .app header .nav-settings {
+    display: none;
+  }
+  .app header .nav-link {
+    padding: 0 0.5rem;
+    font-size: 0.875rem;
+  }
+  .app header .nav-link[aria-current='page']::after {
+    right: 0.5rem;
+    left: 0.5rem;
+  }
+}
+.app .rail {
+  border-top: 1px solid var(--color-rule);
+}
+.app .rail-inner {
+  position: relative;
+}
+.app .rail-track {
+  display: flex;
+  gap: 0.25rem;
+  /* Lines the first mark up with the logo above. */
+  margin: 0 -0.5rem;
+  padding: 0.375rem 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app .rail-track::-webkit-scrollbar {
+  display: none;
+}
+.app .rail-track.more-before {
+  mask-image: linear-gradient(90deg, transparent 2rem, #000 4.5rem);
+}
+.app .rail-track.more-after {
+  mask-image: linear-gradient(270deg, transparent 2rem, #000 4.5rem);
+}
+.app .rail-track.more-before.more-after {
+  mask-image: linear-gradient(
+    90deg,
+    transparent 2rem,
+    #000 4.5rem,
+    #000 calc(100% - 4.5rem),
+    transparent calc(100% - 2rem)
+  );
+}
+.app .rail-link {
+  display: inline-flex;
+  flex: none;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.app .rail-link:hover {
+  background: var(--color-paper-deep);
+}
+.app .rail-link[aria-current='page'] {
+  border-color: color-mix(in srgb, #00a6ff 55%, var(--color-rule));
+  background: color-mix(in srgb, #00a6ff 11%, var(--color-card));
+  font-weight: 600;
+}
+.app .rail-link .ext-logo {
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 7px;
+  font-size: 0.75rem;
+}
+.app .rail-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid var(--color-rule);
+  border-radius: 50%;
+  background: var(--color-card);
+  box-shadow: 0 2px 8px rgb(15 23 41 / 0.14);
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+.app .rail-arrow[hidden] {
+  display: none;
+}
+.app .rail-arrow[data-rail-step='-1'] {
+  left: 0.75rem;
+}
+.app .rail-arrow[data-rail-step='1'] {
+  right: 0.75rem;
+}
+.app:has(.desk) .rail-inner {
+  max-width: 90rem;
+}
+/* The narrowest phones: the mark alone, so the tabs have room. */
+@media (max-width: 359px) {
+  .app header .logo-mark + span {
+    display: none;
+  }
+}
