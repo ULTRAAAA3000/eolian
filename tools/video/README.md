@@ -79,3 +79,20 @@ python long/tts.py move --models DIR
 cd main && node render.mjs ../move/cues.json --cues --film ../move && python music.py ../out/move ../move
 node render.mjs film.mp4 --film ../move --to 116
 ```
+
+## "The light stays on" (`night/`, 2560x1440, 60 fps, 117.5 s)
+
+A made-up boat operator with a site in two languages takes a booking while the owner sleeps. The
+business is invented (`night/pages.ts`); the booking is the real extension: `capture.ts` sets it up
+through the agent's tool, books as a guest in Czech, confirms from the email, closes a day and
+cancels a trip, and photographs every step. The lens and the island are rendered in Blender.
+
+```sh
+python night/light/optic.py run RENDERS_DIR/loop room 1440 10 0-299          # the lens, a 5 s loop
+python night/light/island.py RENDERS_DIR/wide-dusk.jpg wide 2560 20 dusk     # also night, asleep, dawn
+DSF=3 pnpm dlx vite-node@3.2.4 tools/video/night/capture.ts                  # from the repository root
+python night/prepare.py RENDERS_DIR
+python long/tts.py night --models DIR
+cd main && node render.mjs ../night/cues.json --cues --film ../night && python music.py ../out/night ../night
+node render.mjs film.mp4 --film ../night --to 117.5
+```
