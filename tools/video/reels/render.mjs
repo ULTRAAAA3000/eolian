@@ -17,15 +17,19 @@ execFileSync(
   { env: { ...process.env, NODE_PATH: join(from, 'node_modules') }, stdio: 'inherit' },
 );
 
-const browser = await chromium.launch({
+const options = {
   args: [
     '--use-gl=angle',
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
     '--allow-file-access-from-files',
   ],
-});
+};
+const browsers = [];
+/** Each page has a browser of its own: one browser draws all its pages in a single thread. */
 async function open() {
+  const browser = await chromium.launch(options);
+  browsers.push(browser);
   const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
   page.on('pageerror', (e) => {
     console.error(e.stack ?? e.message);
@@ -73,4 +77,4 @@ if (flag === '--stills') {
   ff.stdin.end();
   await new Promise((r) => ff.on('close', r));
 }
-await browser.close();
+await Promise.all(browsers.map((b) => b.close()));
