@@ -3,6 +3,9 @@ import Page from '../layouts/Page.astro';
 import Cta from '../components/Cta.astro';
 import Pipeline from '../components/Pipeline.astro';
 import Roadmap from '../components/Roadmap.astro';
+import FilmVideo from '../components/FilmVideo.astro';
+import { FILM_LD } from '../lib/film';
+import { jsonLd } from '../lib/seo';
 
 const steps = [
   {
@@ -35,6 +38,15 @@ const steps = [
   heading="A site your agent <em>can edit safely.</em>"
   lede="Eolian takes the usual CMS idea and removes the part you click through. Here is what is underneath."
 >
+  <script is:inline type="application/ld+json" set:html={jsonLd(FILM_LD)} />
+  <section id="film" class="scroll-mt-8 py-12 md:py-20">
+    <div class="wrap">
+      <FilmVideo class="block h-auto w-full rounded-xl bg-night shadow-2xl" />
+      <p class="mt-4 text-sm text-ink-soft">
+        Two minutes, start to finish. The pottery studio is made up, the Eolian screens are real.
+      </p>
+    </div>
+  </section>
   <Pipeline steps={steps} />
 
   <section class="border-t border-rule bg-paper-deep py-16 md:py-28">
