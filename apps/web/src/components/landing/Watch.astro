@@ -1,0 +1,28 @@
+---
+// "Watch how it works": opens the film over the page. Without JavaScript it is a plain link.
+import { FILM } from '../../lib/video';
+---
+
+<p class="watch">
+  <a href="/how-it-works#video" data-watch>
+    <span aria-hidden="true">▶</span> Watch how it works <span class="mono">2 min</span>
+  </a>
+</p>
+<dialog class="film" data-film aria-label="Eolian in two minutes">
+  <form method="dialog">
+    <button autofocus aria-label="Close the video">
+      Close ✕
+    </button>
+  </form>
+  <video
+    controls
+    playsinline
+    preload="none"
+    width={FILM.width}
+    height={FILM.height}
+    poster={FILM.poster}
+  >
+    <source src={FILM.src} type="video/mp4" />
+    <track kind="captions" srclang="en" label="English" src={FILM.captions} />
+  </video>
+</dialog>

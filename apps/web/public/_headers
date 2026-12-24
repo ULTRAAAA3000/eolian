@@ -18,3 +18,6 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /apple-touch-icon.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+# The film and its poster keep their names, like the pictures above.
+/media/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

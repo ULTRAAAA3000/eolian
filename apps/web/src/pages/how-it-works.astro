@@ -3,6 +3,9 @@ import Page from '../layouts/Page.astro';
 import Cta from '../components/Cta.astro';
 import Pipeline from '../components/Pipeline.astro';
 import Roadmap from '../components/Roadmap.astro';
+import Film from '../components/Film.astro';
+import { jsonLd } from '../lib/seo';
+import { FILM_LD } from '../lib/video';
 
 const steps = [
   {
@@ -35,6 +38,13 @@ const steps = [
   heading="A site your agent <em>can edit safely.</em>"
   lede="Eolian takes the usual CMS idea and removes the part you click through. Here is what is underneath."
 >
+  <script is:inline type="application/ld+json" set:html={jsonLd(FILM_LD)} />
+  <section id="video" class="bg-night pb-12 md:pb-20" aria-label="Video">
+    <div class="wrap">
+      <Film />
+    </div>
+  </section>
+
   <Pipeline steps={steps} />
 
   <section class="border-t border-rule bg-paper-deep py-16 md:py-28">

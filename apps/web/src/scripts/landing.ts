@@ -160,6 +160,25 @@ for (const tab of all('[data-tab]')) {
   });
 }
 
+// The film opens over the page; its file is fetched only from here on.
+const film = one<HTMLDialogElement>('[data-film]');
+const video = film?.querySelector('video');
+one('[data-watch]')?.addEventListener('click', (e) => {
+  const click = e as MouseEvent;
+  // A new tab or window is still a normal link.
+  if (!film || !video || click.metaKey || click.ctrlKey || click.shiftKey) return;
+  e.preventDefault();
+  takeOver();
+  film.showModal();
+  // Where playing with sound is not allowed, the player's own button is there.
+  video.play().catch(() => {});
+});
+// A click on the dimmed page around the film closes it.
+film?.addEventListener('click', (e) => {
+  if (e.target === film) film.close();
+});
+film?.addEventListener('close', () => video?.pause());
+
 const menu = one('[data-menu]');
 const toggle = one('[data-menu-toggle]');
 const setMenu = (open: boolean) => {

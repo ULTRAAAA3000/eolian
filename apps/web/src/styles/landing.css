@@ -161,9 +161,58 @@
   margin-top: 28px;
   font-size: 16px;
 }
+.watch {
+  position: relative;
+  margin-top: 14px;
+}
+.watch a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: #0071b3;
+  font-size: 15px;
+}
+.watch a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.film {
+  /* As wide as fits, without the 16:9 picture ever being taller than the screen. */
+  width: min(1200px, 100vw - 24px, (100dvh - 90px) * 16 / 9);
+  margin: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.film::backdrop {
+  background: rgba(8, 12, 22, 0.88);
+}
+.film form {
+  text-align: right;
+}
+.film button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 14px;
+}
+.film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: #0d1424;
+  border-radius: 8px;
+}
 .stage {
   max-width: 1040px;
-  margin: 56px auto 0;
+  margin: 42px auto 0;
   position: relative;
   text-align: left;
 }
