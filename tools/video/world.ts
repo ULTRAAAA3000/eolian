@@ -106,7 +106,7 @@ export async function browser(w: Awaited<ReturnType<typeof world>>, extra: any =
         const body = Buffer.from(await w.core.readFile(siteId, path, 'draft'));
         return route.fulfill({
           body,
-          contentType: path.endsWith('.webp') ? 'image/webp' : 'text/html',
+          contentType: MIME[extname(path)] ?? 'text/html',
         });
       }
       const r = await w.core.serve(siteId, u.pathname, { baseUrl: u.origin });

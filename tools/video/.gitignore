@@ -1,3 +1,7 @@
 shots/
 fonts/
 out/
+main/shots
+main/art
+main/out
+main/cues.json
