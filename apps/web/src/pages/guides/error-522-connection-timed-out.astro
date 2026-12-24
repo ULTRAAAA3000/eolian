@@ -1,0 +1,52 @@
+---
+import Guide from '../../layouts/Guide.astro';
+---
+
+<Guide
+  title="How to fix error 522 and other 5xx errors"
+  description="Cloudflare error 522 means your server did not answer in time. Check the server, firewall and DNS address, and learn what 500, 502, 503, 521 and 524 mean."
+  heading="Error 522: <em>connection timed out.</em>"
+  lede="Cloudflare reached for your server and got no answer in time. The fault is between Cloudflare and the server, not in the visitor’s browser."
+  updated="2026-12-24"
+>
+  <p>
+    <a href="/doctor">Site Doctor</a> shows the status each address of the domain returns.
+  </p>
+
+  <h2>Fixing a 522</h2>
+  <ol>
+    <li>Check that the server is running and not overloaded.</li>
+    <li>
+      Allow <a href="https://www.cloudflare.com/ips/">Cloudflare’s IP ranges</a> in the firewall.
+      Blocking or rate limiting them is the most common cause.
+    </li>
+    <li>Compare the address in Cloudflare’s DNS records with the server’s current IP.</li>
+    <li>
+      If it still fails, ask your host to check connections from Cloudflare.{' '}
+      <a href="https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-522/">
+        Cloudflare’s 522 page
+      </a>{' '}
+      lists the rarer causes.
+    </li>
+  </ol>
+
+  <h2>The neighbouring codes</h2>
+  <ul>
+    <li>
+      <strong>500</strong>: the application failed. Read the server logs.
+    </li>
+    <li>
+      <strong>502</strong> and <strong>504</strong>: a server in front could not get a good or
+      timely answer from the one behind.
+    </li>
+    <li>
+      <strong>503</strong>: unavailable, often overload or maintenance.
+    </li>
+    <li>
+      <strong>521</strong>: the server refused Cloudflare’s connection.
+    </li>
+    <li>
+      <strong>524</strong>: it connected, but the reply took too long.
+    </li>
+  </ul>
+</Guide>

@@ -1,0 +1,48 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const code1 = `dig TXT example.com +short
+dig TXT _dmarc.example.com +short
+
+_dmarc  TXT  "v=DMARC1; p=none; rua=mailto:you@example.com"`;
+---
+
+<Guide
+  title="Why emails from your domain go to spam"
+  description="Set up SPF, DKIM and DMARC so mail from your own domain is trusted. What each record does, how to check them and what Gmail asks of senders."
+  heading="Your mail lands in <em>spam.</em>"
+  lede="Mail providers want proof that a message really comes from your domain. Three DNS records give that proof."
+  updated="2026-12-24"
+>
+  <p>
+    <a href="/doctor">Site Doctor</a> reads the mail records of a domain and names what is missing.
+  </p>
+
+  <h2>SPF: who may send</h2>
+  <p>
+    One <code>TXT</code> record on the domain listing the services that send your mail. Take the
+    value from your mail provider. There must be only one SPF record; merge them if you have two.
+  </p>
+
+  <h2>DKIM: a signature</h2>
+  <p>
+    Your provider signs each message and gives you a record that lets others verify it. Turn signing
+    on in the provider’s settings.
+  </p>
+
+  <h2>DMARC: what to do with fakes</h2>
+  <p>
+    A <code>TXT</code> record at <code>_dmarc</code>. Start by only collecting reports, then tighten
+    to <code>quarantine</code> once your real mail passes.
+  </p>
+
+  <pre tabindex="0"><code>{code1}</code></pre>
+
+  <h2>What Gmail asks for</h2>
+  <p>
+    Google requires SPF or DKIM from every sender, and SPF, DKIM and DMARC from anyone sending more
+    than 5,000 messages a day to Gmail. See{' '}
+    <a href="https://support.google.com/mail/answer/81126">Google’s sender guidelines</a>.
+  </p>
+  <p>Records are not the whole story. Mail people did not ask for still goes to spam.</p>
+</Guide>
