@@ -30,6 +30,7 @@ describe('healthy site', () => {
       'D-013:passed',
       'D-014:passed',
       'D-015:passed',
+      'D-016:passed',
     ]);
     expect(r.score).toBe(100);
     expect(r.grade).toBe('healthy');
@@ -388,7 +389,7 @@ describe('robustness and SSRF through the full pipeline', () => {
       throw new TypeError('network down');
     }) as unknown as typeof fetch;
     const r = await diagnose(D, { fetch: failing, now: () => NOW });
-    expect(r.findings).toHaveLength(15);
+    expect(r.findings).toHaveLength(16);
     expect(r.findings.every((f) => f.status !== 'failed' || f.ruleId === 'D-003')).toBe(true);
   });
   it('a throwing rule is isolated as skipped', async () => {
@@ -405,6 +406,26 @@ describe('robustness and SSRF through the full pipeline', () => {
       },
     ]);
     expect(out[0]!.status).toBe('skipped');
+  });
+});
+
+describe('D-016 security headers', () => {
+  const page = (headers: Record<string, string>) => {
+    const w = healthyWorld();
+    w.sites[`https://${D}/`] = { headers };
+    return run(w);
+  };
+
+  it('warns only when both headers are missing', async () => {
+    const r = await page({ 'strict-transport-security': '' });
+    expect(status(r, 'D-016').status).toBe('warning');
+    expect(status(r, 'D-016').fix?.steps.length).toBe(2);
+  });
+
+  it('passes with one of them and names the other', async () => {
+    const r = await page({ 'strict-transport-security': '', 'x-content-type-options': 'nosniff' });
+    expect(status(r, 'D-016').status).toBe('passed');
+    expect(status(r, 'D-016').message).toContain('Strict-Transport-Security');
   });
 });
 

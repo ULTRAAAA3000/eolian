@@ -14,6 +14,7 @@ const KEEP_HEADERS = [
   'via',
   'content-type',
   'strict-transport-security',
+  'x-content-type-options',
 ];
 
 /** Extracts the merged content of <meta name="robots|googlebot"> tags. */
