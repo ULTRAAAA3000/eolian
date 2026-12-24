@@ -1,0 +1,54 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const code1 = `curl -vI https://example.com
+dig CAA example.com +short`;
+---
+
+<Guide
+  title="Fix “Not secure” and ERR_SSL_PROTOCOL_ERROR"
+  description="Why a browser says a site is not secure or shows ERR_SSL_PROTOCOL_ERROR, and how to fix the certificate, CAA records, redirects and mixed content."
+  heading="“Not secure” and <em>SSL errors.</em>"
+  lede="These messages mean the browser could not set up a safe connection, or the page was not served over one. Find out which of the two you have."
+  updated="2026-12-24"
+>
+  <p>
+    <a href="/doctor">Run the domain through Site Doctor</a>. It tries HTTP and HTTPS on both the
+    bare domain and <code>www</code>.
+  </p>
+
+  <h2>“Not secure” in the address bar</h2>
+  <p>
+    The page was loaded over plain HTTP. Turn on HTTPS at your host, then redirect HTTP to HTTPS. If
+    the address starts with <code>https</code> and the warning stays, the page is loading images or
+    scripts over <code>http://</code>. Change those addresses to <code>https://</code>.
+  </p>
+
+  <h2>ERR_SSL_PROTOCOL_ERROR or a certificate warning</h2>
+  <ul>
+    <li>
+      <strong>No certificate for this exact name.</strong> Add both the bare domain and{' '}
+      <code>www</code> at your host.
+    </li>
+    <li>
+      <strong>The certificate expired.</strong> Renew it, and find out why renewal did not run by
+      itself.
+    </li>
+    <li>
+      <strong>A CAA record forbids your host’s certificate authority.</strong> Add the authority to
+      the record or remove the restriction.
+    </li>
+    <li>
+      <strong>A proxy cannot talk to your server.</strong> Behind Cloudflare, errors 525 and 526
+      mean the server’s own certificate is missing or invalid.
+    </li>
+  </ul>
+
+  <pre tabindex="0"><code>{code1}</code></pre>
+
+  <h2>Only one visitor sees it</h2>
+  <p>
+    Check that the computer’s clock is right, try another network, and turn off antivirus HTTPS
+    scanning for a moment.
+  </p>
+</Guide>

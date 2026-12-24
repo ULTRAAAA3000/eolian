@@ -1,0 +1,66 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const code1 = `dig NS example.com +short
+dig A example.com +short
+dig A www.example.com +short`;
+const code2 = `# Windows
+ipconfig /flushdns
+# macOS
+sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`;
+---
+
+<Guide
+  title="How to fix DNS_PROBE_FINISHED_NXDOMAIN"
+  description="NXDOMAIN means DNS has no record for the name you typed. How site owners and visitors can find the cause: typos, expiry, nameservers, missing records and cache."
+  heading="How to fix <em>DNS_PROBE_FINISHED_NXDOMAIN.</em>"
+  lede="The browser asked for the address of a name, and the answer was that no such name exists. The page was never reached, so the fix is in the domain or DNS."
+  updated="2026-12-24"
+>
+  <p>
+    <a href="/doctor">Check the domain in Site Doctor</a> first. It looks up the registry and the
+    DNS records from outside your network, which tells you whether the problem is the domain or your
+    own computer.
+  </p>
+
+  <h2>If it is your website</h2>
+  <p>
+    <strong>The domain has expired or is on hold.</strong> Look in your registrar account. A
+    registry hold (<code>clientHold</code> or <code>serverHold</code>) also removes the name from
+    DNS.
+  </p>
+  <p>
+    <strong>The nameservers are wrong.</strong> The registrar must list the nameservers of the
+    service where you edit DNS records.
+  </p>
+  <p>
+    <strong>The record is missing.</strong> The bare domain and <code>www</code> each need their own
+    record.
+  </p>
+
+  <pre tabindex="0"><code>{code1}</code></pre>
+
+  <p>
+    An empty answer to the first command points to registration or delegation. An empty answer to
+    the others points to missing records.
+  </p>
+
+  <h2>If it is someone else’s website</h2>
+  <p>
+    Check the spelling, then try mobile data instead of your network. If it works there, clear the
+    DNS cache.
+  </p>
+
+  <pre tabindex="0"><code>{code2}</code></pre>
+
+  <p>
+    In Chrome, open <code>chrome://net-internals/#dns</code> and clear the host cache. A VPN or a
+    filtering DNS service can also block a name.
+  </p>
+
+  <h2>You just changed the records</h2>
+  <p>
+    Resolvers remember answers, including “no such name”, until the time set on the record or zone
+    runs out. Wait, then check again.
+  </p>
+</Guide>

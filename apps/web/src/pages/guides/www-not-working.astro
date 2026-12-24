@@ -1,0 +1,47 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const code1 = `dig A example.com +short
+dig A www.example.com +short`;
+const code2 = `curl -I https://example.com
+curl -I https://www.example.com`;
+---
+
+<Guide
+  title="www works but the bare domain does not"
+  description="When example.com fails but www.example.com loads, or the other way round: add the missing record, issue the certificate and redirect one name to the other."
+  heading="One works, the other <em>does not.</em>"
+  lede="To DNS and to certificates, example.com and www.example.com are two different names. Each has to be set up."
+  updated="2026-12-24"
+>
+  <p>
+    <a href="/doctor">Site Doctor</a> checks both names and shows where each redirect goes.
+  </p>
+
+  <h2>1. Both names need a record</h2>
+
+  <pre tabindex="0"><code>{code1}</code></pre>
+
+  <p>
+    The bare domain cannot normally have a <code>CNAME</code>. Use your host’s <code>A</code>{' '}
+    records, or the <code>ALIAS</code> or CNAME flattening your DNS provider offers.
+  </p>
+
+  <h2>2. Both names need a certificate</h2>
+  <p>
+    Add both at the host. A redirect from a name without a certificate still shows a warning first.
+  </p>
+
+  <h2>3. Pick one and redirect the other</h2>
+  <p>
+    Choose the address you want people to see and send the other to it with a permanent redirect
+    (301 or 308). Search engines then treat them as one site.
+  </p>
+
+  <pre tabindex="0"><code>{code2}</code></pre>
+
+  <p>
+    If each redirects to the other, the browser reports too many redirects. Turn off one of the two
+    rules.
+  </p>
+</Guide>
