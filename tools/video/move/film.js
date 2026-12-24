@@ -556,7 +556,7 @@ scene(49.9, 68.6, (n) => {
   const A = B['dash.ask'];
   const S = B['dash.send'];
   return (t) => {
-    h.at(t, 50.4, 51.7, { x: 960, y: 54, c: 1 });
+    h.at(t, 50.4, 51.15, { x: 960, y: 54, c: 1 });
     w.set('dash.jpg');
     const i = Math.floor(((t - T0) / (T1 - T0)) * WISH);
     typed.forEach((e, k) => show(e, t >= T0 && k === Math.min(WISH - 1, i)));
@@ -855,7 +855,7 @@ scene(79.8, 98.2, (n) => {
     b.at(t, 84.2, 87.9, { x: 170, y: 400 });
     c.at(t, 88.4, 91.5, { x: 150, y: 90 });
     d.at(t, 93.6, 97.0, { x: 170, y: 400 });
-    const k = seg(t, 80.0, 81.1, out);
+    const k = seg(t, 80.3, 81.4, out);
     const go = seg(t, 97.2, 97.9, inn);
     const p = K(t, [
       [80.0, { ry: -26, s: 1.12, y: 560 }],
@@ -880,6 +880,14 @@ scene(79.8, 98.2, (n) => {
     show(top, t < 83.05);
     top.style.transform = `translateY(${-y}px)`;
     flip(S, t);
+    // the page scrolls on to the rest of the form, and the quote slides in over it
+    const down = seg(t, 86.4, 87.3);
+    const over = seg(t, 91.6, 92.0, out);
+    if (down < 1) show(S[2][1], t >= 85.2);
+    if (over < 1) show(S[3][1], t >= 86.4);
+    S[2][1].style.transform = `translateY(${-down * 180.0}px)`;
+    S[3][1].style.transform = `translateY(${(1 - down) * 180.0}px)`;
+    S[4][1].style.transform = `translateY(${(1 - over) * 780}px)`;
     tap(
       t,
       [

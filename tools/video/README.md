@@ -60,3 +60,22 @@ node render.mjs film.mp4                            # picture; add out/main/mix.
 
 `art/wheel/0001.jpg…` are the wheel frames brought to 60 fps with ffmpeg `minterpolate`.
 Everything in `film.js` is a function of time. Cuts fall on bars of the music (2.4 s).
+
+## "Bring the website you have" (`move/`, 2560x1440, 60 fps, 116 s)
+
+A made-up watch repair shop moves its site from 2012 with Transplant, gets a new look by a request,
+changes its hours once and answers with a quote. The old site and the shop are invented
+(`move/pages.ts`); the move itself is the real extension, run locally by `capture.ts` against a
+fake outside world. The watch is modelled and rendered in Blender. Helpers of both films live in
+`main/stage.js`, the music in `move/score.py`.
+
+```sh
+python move/watch/movement.py run loop balance 1440 10 0-119        # the balance wheel, a 2 s loop
+python move/watch/movement.py still wide wide 2560 20 key rim soft low   # one picture per lamp
+python move/watch/movement.py still bal balance 2560 16 key rim soft low
+DSF=3 pnpm dlx vite-node@3.2.4 tools/video/move/capture.ts          # from the repository root
+python move/prepare.py RENDERS_DIR                                  # cuts shots/ into art/
+python long/tts.py move --models DIR
+cd main && node render.mjs ../move/cues.json --cues --film ../move && python music.py ../out/move ../move
+node render.mjs film.mp4 --film ../move --to 116
+```
