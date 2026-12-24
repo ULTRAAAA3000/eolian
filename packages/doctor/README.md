@@ -27,6 +27,7 @@ const report = await diagnose('example.com');
 | D-008 | MX, SPF (duplicates, lookup limit), DMARC, DKIM hints                                       |
 | D-009 | noindex in `X-Robots-Tag` / `<meta name="robots">`                                          |
 | D-010 | Vercel / Netlify specific setup errors                                                      |
+| D-016 | HSTS and `X-Content-Type-Options` on the home page (warns only when both are missing)       |
 
 ## Security and privacy
 

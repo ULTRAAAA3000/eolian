@@ -11,7 +11,7 @@ export interface PageEntry {
 export const NAV = [
   { href: '/start', label: 'Publish' },
   { href: '/how-it-works', label: 'How it works' },
-  { href: '/site-doctor', label: 'Site Doctor' },
+  { href: '/doctor', label: 'Site Doctor' },
   { href: '/docs', label: 'Docs' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/about', label: 'About' },
@@ -23,8 +23,7 @@ export const FOOTER_GROUPS = [
     links: [
       { href: '/start', label: 'Put a site online' },
       { href: '/how-it-works', label: 'How it works' },
-      { href: '/site-doctor', label: 'Site Doctor' },
-      { href: '/doctor', label: 'Check a domain' },
+      { href: '/doctor', label: 'Site Doctor' },
       { href: '/warden', label: 'Check with Warden' },
       { href: '/pricing', label: 'Pricing' },
       { href: '/changelog', label: 'Changelog' },
@@ -56,8 +55,7 @@ export const SITEMAP: PageEntry[] = [
   { path: '/', label: 'Home', priority: 1 },
   { path: '/start', label: 'Put a site online', priority: 0.9 },
   { path: '/how-it-works', label: 'How it works', priority: 0.8 },
-  { path: '/site-doctor', label: 'Site Doctor', priority: 0.8 },
-  { path: '/doctor', label: 'Check a domain', priority: 0.8 },
+  { path: '/doctor', label: 'Site Doctor', priority: 0.9 },
   { path: '/warden', label: 'Check with Warden', priority: 0.7 },
   { path: '/docs', label: 'Docs', priority: 0.7 },
   { path: '/pricing', label: 'Pricing', priority: 0.7 },
