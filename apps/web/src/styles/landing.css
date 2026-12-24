@@ -201,7 +201,7 @@
 .film-time {
   color: #6a7183;
 }
-.film {
+.film-dialog {
   width: 100vw;
   height: 100dvh;
   max-width: none;
@@ -211,14 +211,14 @@
   border: 0;
   background: transparent;
 }
-.film[open] {
+.film-dialog[open] {
   display: grid;
   place-items: center;
 }
-.film::backdrop {
+.film-dialog::backdrop {
   background: rgb(8 12 22 / 0.93);
 }
-.film video {
+.film-dialog video {
   display: block;
   width: min(94vw, calc((100dvh - 128px) * 16 / 9));
   height: auto;
