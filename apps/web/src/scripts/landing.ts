@@ -92,6 +92,27 @@ if (hero && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   play();
 }
 
+// The film opens over the page. Its player is only created now, so nobody loads it unasked.
+const film = one<HTMLDialogElement>('[data-film]');
+one('[data-film-open]')?.addEventListener('click', (e) => {
+  const click = e as MouseEvent;
+  if (!film?.showModal || click.metaKey || click.ctrlKey || click.shiftKey) return;
+  e.preventDefault();
+  takeOver();
+  const template = film.querySelector('template');
+  if (template) template.replaceWith(template.content.cloneNode(true));
+  film.showModal();
+  const video = film.querySelector('video');
+  video?.focus();
+  // A browser may still refuse to start by itself; then the controls are there.
+  video?.play().catch(() => {});
+});
+film?.addEventListener('close', () => film.querySelector('video')?.pause());
+film?.addEventListener('click', (e) => {
+  // The dark area around the player is the dialog itself.
+  if (e.target === film || (e.target as Element).closest('[data-film-close]')) film.close();
+});
+
 // The old admin panel: a click on the room or the button sends it off, or brings it back.
 const room = one('[data-room]');
 const sweep = one('[data-sweep]');

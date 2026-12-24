@@ -10,6 +10,8 @@
 # Pictures and icons keep their names, so they are cached for a day and refreshed in the background.
 /landing/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/film/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /logo-mark.svg
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /og.png

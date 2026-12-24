@@ -1,6 +1,7 @@
 ---
 // First screen: the headline is the editor, and the made-up bakery below answers to it.
 import Streams from '../Streams.astro';
+import Film from './Film.astro';
 
 const t = (en: string, de: string) => ({ 'data-en': en, 'data-de': de });
 const prices = [
@@ -50,6 +51,7 @@ const prices = [
   <p class="hint">
     That sentence is the whole editor. Tap the underlined words and watch the site below.
   </p>
+  <Film />
   <div class="stage">
     <div class="ticket" data-ticket aria-live="polite">
       live · mila’s bakery (made up)
