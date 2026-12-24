@@ -648,14 +648,16 @@ scene(49.9, 68.6, (n) => {
       fy: 422,
     };
     const leave = 1 - seg(t, 67.7, 68.2, soft);
-    was.set('moved-live.jpg');
-    put(was, { ...place, o: (t >= 62 && t < 65 ? 1 : 0) * leave });
-    now.set('new-full-0.jpg', seg(t, 65.1, 67.6) * 800);
     const turn = seg(t, 63.0, 64.6) * 360;
+    was.set('moved-live.jpg');
+    put(was, { ...place, o: (t >= 62 && turn < 360 ? 1 : 0) * leave });
+    now.set('new-full-0.jpg', seg(t, 65.1, 67.6) * 800);
     now.style.maskImage =
       turn >= 360
         ? 'none'
         : `conic-gradient(from 0deg at 640px 422px,#000 ${turn}deg,transparent ${turn + 0.4}deg)`;
+    // one shadow at a time: the old page's until it is gone
+    show(now.sh, turn >= 360);
     put(now, { ...place, o: (turn > 0 ? 1 : 0) * leave });
     const e = seg(t, 62.7, 63.0, soft) * (1 - seg(t, 64.6, 64.95, soft));
     // the hand only shows over the window
@@ -870,7 +872,7 @@ scene(79.8, 98.2, (n) => {
     put(ph, {
       x: 1400 + (1 - k) * 600,
       ...p,
-      y: p.y - go * 900,
+      y: p.y - go * 1120,
       rz: 1.2,
       fx: 195,
       fy: 390,
@@ -942,7 +944,7 @@ scene(79.8, 98.2, (n) => {
 // ================================================================ 10. running again
 let run;
 const START = 99.4;
-scene(97.6, 116.1, (n) => {
+scene(98.1, 116.1, (n) => {
   run = img(`loop/${String(window.LOOP[0]).padStart(4, '0')}.jpg`, n, 1920);
   const dim = shade(n, '#0d1424');
   const dark = shade(n, LEFT);
@@ -969,9 +971,10 @@ scene(97.6, 116.1, (n) => {
     run.style.transform = `scale(${1.03 + 0.07 * seg(t, 98, 108.5, (v) => v)})`;
     run.style.filter = `brightness(${0.42 + 0.6 * seg(t, START - 0.1, START + 1.2, soft)})`;
     const away = seg(t, 107.2, 108.1, soft);
-    show(run, t < 108.2);
-    op(dark, (1 - away) * 0.95);
-    op(dim, Math.max(1 - seg(t, 97.9, 98.9, soft), away));
+    const come = seg(t, 98.1, 99.0, soft);
+    op(run, t < 108.2 ? come : 0);
+    op(dark, come * (1 - away) * 0.95);
+    op(dim, away);
     a.at(t, 99.6, 102.7, { x: 130, y: 400 });
     b.at(t, 103.1, 106.9, { x: 130, y: 400 });
     m.at(t, 107.8);
