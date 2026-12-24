@@ -199,6 +199,16 @@ function afar(n, look) {
   };
   return e;
 }
+/** The air around the lens lights up as a panel turns to us, every 5 s. */
+function halo(n) {
+  const e = shade(
+    n,
+    'radial-gradient(circle at 78% 52%,rgba(255,226,186,.62),rgba(255,206,150,.26) 24%,rgba(255,190,130,.09) 46%,rgba(255,180,120,0) 74%)',
+  );
+  e.style.mixBlendMode = 'screen';
+  e.at = (t, o) => op(e, o * Math.exp(-Math.pow(((((t % 5) + 5) % 5) - 2.5) / 0.62, 2)));
+  return e;
+}
 /** The flash of the lamp over the whole picture. */
 const glare = (n) => {
   const e = shade(n, 'none');
@@ -216,6 +226,7 @@ let lens1;
 scene(0, 12.5, (n) => {
   lens1 = img(`loop/${String(window.LOOP[0]).padStart(4, '0')}.jpg`, n, 1920);
   const dark = shade(n, LEFT);
+  const air1 = halo(n);
   const a = title(n, 'At night,<br>everyone <i>goes home</i>.', 112, { cls: 'w8' });
   const b = title(n, 'One light<br>keeps <i>working</i>.', 120, { cls: 'w8' });
   const c = title(n, 'Your website<br>can do <i>that too</i>.', 116, { cls: 'w8' });
@@ -228,6 +239,7 @@ scene(0, 12.5, (n) => {
     lens1.style.transform = `scale(${1.02 + 0.2 * seg(t, 0, 12.8, (v) => v * v * 0.6 + v * 0.4)})`;
     op(lens1, seg(t, 0, 1.4, soft));
     op(dark, 0.75 * seg(t, 0.8, 1.8, soft) * (1 - seg(t, 11.9, 12.5, soft)));
+    air1.at(t, 1);
     a.at(t, 1.2, 4.3, { x: 130, y: 400 });
     b.at(t, 4.9, 8.1, { x: 130, y: 400 });
     c.at(t, 8.7, 11.9, { x: 130, y: 400 });
@@ -946,6 +958,7 @@ scene(97.1, LENGTH + 0.1, (n) => {
   const sea = island(n, ['asleep']);
   lens2 = img(`loop/${String(window.LOOP[0]).padStart(4, '0')}.jpg`, n, 1920);
   const dark = shade(n, LEFT);
+  const air2 = halo(n);
   const a = title(n, 'You don’t have to<br><i>stay awake</i>.', 108, { cls: 'w8' });
   const b = title(n, 'Something just has to<br>keep <i>the light on</i>.', 100, { cls: 'w8' });
   const m = mark(n, 150);
@@ -976,6 +989,7 @@ scene(97.1, LENGTH + 0.1, (n) => {
       sea.at(t, { asleep: 1 }, 1, { s: 1.12 - 0.09 * seg(t, 107.4, LENGTH, out), o: 1 });
     else show(sea, false);
     op(dark, 0.8 * seg(t, 97.8, 98.6, soft));
+    air2.at(t - 92.5, t < 107.5 ? 1 : 0);
     a.at(t, 98.6, 102.0, { x: 130, y: 400 });
     b.at(t, 102.6, 106.4, { x: 130, y: 400 });
     m.at(t, 108.0);

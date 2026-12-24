@@ -88,7 +88,8 @@ through the agent's tool, books as a guest in Czech, confirms from the email, cl
 cancels a trip, and photographs every step. The lens and the island are rendered in Blender.
 
 ```sh
-python night/light/optic.py run RENDERS_DIR/loop room 1440 10 0-299          # the lens, a 5 s loop
+python night/light/optic.py run RENDERS_DIR/loop room 1440 10 0-299:2        # the lens, a 5 s loop
+sh night/light/between.sh RENDERS_DIR/loop                                   # the frames between
 python night/light/island.py RENDERS_DIR/wide-dusk.jpg wide 2560 20 dusk     # also night, asleep, dawn
 DSF=3 pnpm dlx vite-node@3.2.4 tools/video/night/capture.ts                  # from the repository root
 python night/prepare.py RENDERS_DIR

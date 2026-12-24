@@ -78,11 +78,10 @@ for n in ("dusk", "night", "asleep", "dawn"):
 for n in ("asleep", "dawn"):
     i = Image.open(f"{R}/wide-{n}.jpg").convert("RGB").resize((1280, 720), Image.LANCZOS)
     i.filter(ImageFilter.GaussianBlur(9)).save(f"art/blur-{n}.jpg", quality=93)
-loop = sorted(glob.glob(f"{R}/loop/*.jpg"))
-for f in loop:
+for f in sorted(glob.glob(f"{R}/loop/*.jpg")):
     n = os.path.basename(f)
     if not os.path.exists("art/loop/" + n):
         Image.open(f).save("art/loop/" + n, quality=95)
-have = sorted(int(os.path.basename(f)[:-4]) for f in loop)
+have = sorted(int(os.path.basename(f)[:-4]) for f in glob.glob("art/loop/*.jpg"))
 with open("art/data.js", "w") as f:
     f.write(f"window.BOXES={json.dumps(B)};window.CROPS={json.dumps(C)};window.LOOP={json.dumps(have)};\n")
