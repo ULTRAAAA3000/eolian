@@ -75,6 +75,12 @@ export const SITEMAP: PageEntry[] = [
     lastmod: '2026-12-22',
   },
   {
+    path: '/guides/add-contact-form-static-website',
+    label: 'Contact form on a static site',
+    priority: 0.8,
+    lastmod: '2026-12-29',
+  },
+  {
     path: '/guides/website-not-working',
     label: 'Website not working',
     priority: 0.8,
