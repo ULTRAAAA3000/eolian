@@ -1,0 +1,85 @@
+---
+import Guide from '../../layouts/Guide.astro';
+
+const form = `<form method="post" action="https://eolian.app/f/your-site/contact">
+  <label>Name <input name="name" required></label>
+  <label>Email <input name="email" type="email" required></label>
+  <label>Message <textarea name="message" required></textarea></label>
+  <input name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true"
+         style="position:absolute;left:-9999px">
+  <button type="submit">Send</button>
+</form>`;
+---
+
+<Guide
+  title="How to add a contact form to a static website"
+  description="A static website has no server to receive a form. Why a form does nothing on its own, the options you have, and the HTML that works on a site hosted on Eolian."
+  heading="Add a contact form to a <em>static site.</em>"
+  lede="The form is easy to draw. The part that is missing is something to receive what the visitor typed."
+  updated="2026-12-29"
+>
+  <h2>Why the form does nothing</h2>
+  <p>
+    A static website is a set of files. The browser can show them, but nothing on the host reads a
+    submitted form. A form made by an AI tool often looks finished and still sends the message
+    nowhere. Send yourself a test message before you rely on it.
+  </p>
+
+  <h2>Your options</h2>
+  <ul>
+    <li>
+      <strong>A mail link.</strong> <code>mailto:</code> opens the visitor’s mail program. It needs
+      no setup, but it does nothing for people without one, and your address is public.
+    </li>
+    <li>
+      <strong>A form service.</strong> Another company receives the message and forwards it to you.
+    </li>
+    <li>
+      <strong>Your host’s own forms.</strong> Some hosts receive forms for the sites they serve.
+      Eolian does this.
+    </li>
+  </ul>
+
+  <h2>A form on a site hosted on Eolian</h2>
+  <p>
+    If you work with an agent, ask it: “Add a contact form to my site and publish it.” It gets the
+    exact HTML from Eolian. To write it yourself, replace <code>your-site</code> with your site’s
+    name:
+  </p>
+  <pre><code>{form}</code></pre>
+  <p>
+    Keep the hidden <code>_gotcha</code> field: people do not see it, bots fill it in, and their
+    messages are dropped. You can add your own fields as plain text inputs.
+  </p>
+  <p>
+    Forms work only on a site that has an owner. If you made the site without an account, open the
+    claim link and sign in first.
+  </p>
+
+  <h2>Where the messages go</h2>
+  <ul>
+    <li>They are emailed to you, and you can switch that off.</li>
+    <li>You can read them in the dashboard and download them as a CSV file.</li>
+    <li>You can also send each one to your own web address (a webhook).</li>
+    <li>Messages that look like spam are set aside, and you can block words.</li>
+  </ul>
+
+  <h2>Limits</h2>
+  <ul>
+    <li>In the free beta an account can receive 500 form messages a month.</li>
+    <li>The newest 500 messages of a site are kept.</li>
+    <li>Files cannot be attached.</li>
+    <li>A message with a password or a payment card number is refused.</li>
+    <li>
+      The form address works for sites hosted on Eolian. For a site hosted elsewhere, use your
+      host’s forms or a form service.
+    </li>
+  </ul>
+
+  <h2>Tell visitors what you do with it</h2>
+  <p>
+    A contact form collects personal data. Say near the form what you use it for and link your
+    privacy notice. In the EU this is required. An agent can draft the notice on Eolian from your
+    company facts; have it checked before you rely on it.
+  </p>
+</Guide>

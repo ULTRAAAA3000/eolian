@@ -18,6 +18,7 @@
 - [How it works](https://eolian.app/how-it-works)
 - [Publish a website made with ChatGPT](https://eolian.app/guides/publish-chatgpt-website)
 - [Publish a website from Claude](https://eolian.app/guides/publish-website-from-claude)
+- [Add a contact form to a static website](https://eolian.app/guides/add-contact-form-static-website)
 - [Why is my website not working?](https://eolian.app/guides/website-not-working)
 - [How to fix DNS_PROBE_FINISHED_NXDOMAIN](https://eolian.app/guides/dns-probe-finished-nxdomain)
 - [“Not secure” and SSL errors](https://eolian.app/guides/ssl-protocol-error)
